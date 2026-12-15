@@ -91,14 +91,24 @@ export interface InitialPlanData {
   days: BuilderDay[];
 }
 
+export interface InitialTemplateData {
+  id: string;
+  name: string;
+  goal: string | null;
+  days: BuilderDay[];
+}
+
 export function WorkoutBuilder({
   initialPlan,
+  initialTemplate,
   preselectedStudentId,
 }: {
   initialPlan?: InitialPlanData;
+  initialTemplate?: InitialTemplateData;
   preselectedStudentId?: string;
 }) {
   const router = useRouter();
+  const isTemplateMode = Boolean(initialTemplate);
   const [needsAuth, setNeedsAuth] = useState(false);
 
   const [students, setStudents] = useState<StudentOpt[]>([]);
@@ -111,22 +121,25 @@ export function WorkoutBuilder({
     initialPlan?.studentId ?? preselectedStudentId ?? "",
   );
   const [planName, setPlanName] = useState(
-    initialPlan?.name ?? "Protocolo Hipertrofia ABC",
+    initialPlan?.name ?? initialTemplate?.name ?? "Protocolo Hipertrofia ABC",
   );
-  const [goal, setGoal] = useState(initialPlan?.goal ?? "Hipertrofia");
+  const [goal, setGoal] = useState(
+    initialPlan?.goal ?? initialTemplate?.goal ?? "Hipertrofia",
+  );
   const [endsAt, setEndsAt] = useState(
     initialPlan?.endsAt ? initialPlan.endsAt.slice(0, 10) : "",
   );
   const [days, setDays] = useState<BuilderDay[]>(
-    initialPlan?.days ?? [
-      {
-        uid: "day-a",
-        label: "Treino A",
-        name: "Peito, Ombro e Tríceps",
-        notes: "",
-        exercises: [],
-      },
-    ],
+    initialPlan?.days ??
+      initialTemplate?.days ?? [
+        {
+          uid: "day-a",
+          label: "Treino A",
+          name: "Peito, Ombro e Tríceps",
+          notes: "",
+          exercises: [],
+        },
+      ],
   );
   const [activeDayIndex, setActiveDayIndex] = useState(0);
   const [previewExercise, setPreviewExercise] =
@@ -234,6 +247,23 @@ export function WorkoutBuilder({
         exercises: [],
       },
     ]);
+    setActiveDayIndex(days.length);
+  }
+
+  function duplicateActiveDivision() {
+    const letters = ["A", "B", "C", "D", "E", "F"];
+    const nextLetter = letters[days.length] ?? String(days.length + 1);
+    const cloned: BuilderDay = {
+      uid: nextUid("day-copy"),
+      label: `Treino ${nextLetter}`,
+      name: `${activeDay.name} (Cópia)`,
+      notes: activeDay.notes,
+      exercises: activeDay.exercises.map((ex) => ({
+        ...ex,
+        uid: nextUid("ex-copy"),
+      })),
+    };
+    setDays((prev) => [...prev, cloned]);
     setActiveDayIndex(days.length);
   }
 
@@ -423,8 +453,12 @@ export function WorkoutBuilder({
     setFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch("/api/trainer/templates", {
-        method: "POST",
+      const endpoint = initialTemplate
+        ? `/api/trainer/templates/${initialTemplate.id}`
+        : "/api/trainer/templates";
+      const method = initialTemplate ? "PATCH" : "POST";
+      const res = await fetch(endpoint, {
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: planName,
@@ -437,7 +471,11 @@ export function WorkoutBuilder({
         setErrorMsg(data.error ?? "Erro ao salvar modelo.");
         return;
       }
-      setFeedback("Modelo reutilizável salvo com sucesso!");
+      setFeedback(
+        initialTemplate
+          ? "Modelo atualizado! Fichas já publicadas permanecem intactas."
+          : "Modelo reutilizável salvo com sucesso!",
+      );
       await loadMetadata();
     } finally {
       setSaving(false);
@@ -467,58 +505,62 @@ export function WorkoutBuilder({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="wb-student"
-                className="block text-sm font-medium text-[#F5F5F5]"
-              >
-                Aluno
-              </label>
-              <select
-                id="wb-student"
-                value={studentId}
-                disabled={Boolean(initialPlan)}
-                onChange={(e) => setStudentId(e.target.value)}
-                className="mt-1.5 min-h-[48px] w-full rounded-[12px] border border-white/10 bg-[#090909] px-3 text-sm text-[#F5F5F5]"
-              >
-                {students.length === 0 ? (
-                  <option value="">Nenhum aluno vinculado</option>
-                ) : (
-                  students.map((s) => (
-                    <option key={s.student.id} value={s.student.id}>
-                      {s.student.user.name}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
+            {!isTemplateMode && (
+              <div>
+                <label
+                  htmlFor="wb-student"
+                  className="block text-sm font-medium text-[#F5F5F5]"
+                >
+                  Aluno
+                </label>
+                <select
+                  id="wb-student"
+                  value={studentId}
+                  disabled={Boolean(initialPlan)}
+                  onChange={(e) => setStudentId(e.target.value)}
+                  className="mt-1.5 min-h-[48px] w-full rounded-[12px] border border-white/10 bg-[#090909] px-3 text-sm text-[#F5F5F5]"
+                >
+                  {students.length === 0 ? (
+                    <option value="">Nenhum aluno vinculado</option>
+                  ) : (
+                    students.map((s) => (
+                      <option key={s.student.id} value={s.student.id}>
+                        {s.student.user.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            )}
 
-            <div>
-              <label
-                htmlFor="wb-template"
-                className="block text-sm font-medium text-[#F5F5F5]"
-              >
-                Carregar de modelo (opcional)
-              </label>
-              <select
-                id="wb-template"
-                defaultValue=""
-                onChange={(e) => {
-                  if (e.target.value) applyTemplateSelection(e.target.value);
-                }}
-                className="mt-1.5 min-h-[48px] w-full rounded-[12px] border border-white/10 bg-[#090909] px-3 text-sm text-[#F5F5F5]"
-              >
-                <option value="">Selecionar modelo...</option>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!isTemplateMode && (
+              <div>
+                <label
+                  htmlFor="wb-template"
+                  className="block text-sm font-medium text-[#F5F5F5]"
+                >
+                  Carregar de modelo (opcional)
+                </label>
+                <select
+                  id="wb-template"
+                  defaultValue=""
+                  onChange={(e) => {
+                    if (e.target.value) applyTemplateSelection(e.target.value);
+                  }}
+                  className="mt-1.5 min-h-[48px] w-full rounded-[12px] border border-white/10 bg-[#090909] px-3 text-sm text-[#F5F5F5]"
+                >
+                  <option value="">Selecionar modelo...</option>
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <Input
-              label="Nome da ficha"
+              label={isTemplateMode ? "Nome do modelo" : "Nome da ficha"}
               value={planName}
               onChange={(e) => setPlanName(e.target.value)}
               required
@@ -529,12 +571,14 @@ export function WorkoutBuilder({
               onChange={(e) => setGoal(e.target.value)}
               placeholder="Hipertrofia, Força..."
             />
-            <Input
-              label="Validade (opcional)"
-              type="date"
-              value={endsAt}
-              onChange={(e) => setEndsAt(e.target.value)}
-            />
+            {!isTemplateMode && (
+              <Input
+                label="Validade (opcional)"
+                type="date"
+                value={endsAt}
+                onChange={(e) => setEndsAt(e.target.value)}
+              />
+            )}
           </div>
         </Card>
 
@@ -566,15 +610,24 @@ export function WorkoutBuilder({
               </button>
             </div>
 
-            {days.length > 1 && (
+            <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => removeDivision(activeDayIndex)}
-                className="text-xs text-red-400 hover:underline"
+                onClick={duplicateActiveDivision}
+                className="text-xs text-[#CDFA48] hover:underline"
               >
-                Remover divisão
+                Duplicar divisão
               </button>
-            )}
+              {days.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => removeDivision(activeDayIndex)}
+                  className="text-xs text-red-400 hover:underline"
+                >
+                  Remover divisão
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -762,35 +815,51 @@ export function WorkoutBuilder({
             </p>
           )}
 
-          <div className="grid gap-2.5 pt-2 sm:grid-cols-3">
-            <Button
-              type="button"
-              variant="secondary"
-              loading={saving}
-              onClick={() => persistPlan("DRAFT")}
-            >
-              <Save className="h-4 w-4" />
-              Salvar rascunho
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              loading={saving}
-              onClick={saveAsTemplate}
-            >
-              <BookMarked className="h-4 w-4" />
-              Salvar modelo
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              loading={saving}
-              onClick={() => persistPlan("PUBLISHED")}
-            >
-              <Send className="h-4 w-4" />
-              Publicar ficha
-            </Button>
-          </div>
+          {isTemplateMode ? (
+            <div className="pt-2">
+              <Button
+                type="button"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={saving}
+                onClick={saveAsTemplate}
+              >
+                <Save className="h-4 w-4" />
+                Salvar alterações no modelo
+              </Button>
+            </div>
+          ) : (
+            <div className="grid gap-2.5 pt-2 sm:grid-cols-3">
+              <Button
+                type="button"
+                variant="secondary"
+                loading={saving}
+                onClick={() => persistPlan("DRAFT")}
+              >
+                <Save className="h-4 w-4" />
+                Salvar rascunho
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                loading={saving}
+                onClick={saveAsTemplate}
+              >
+                <BookMarked className="h-4 w-4" />
+                Salvar modelo
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                loading={saving}
+                onClick={() => persistPlan("PUBLISHED")}
+              >
+                <Send className="h-4 w-4" />
+                Publicar ficha
+              </Button>
+            </div>
+          )}
         </Card>
       </div>
 

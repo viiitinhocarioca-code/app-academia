@@ -28,6 +28,7 @@ import {
   updateTrainerTemplate,
 } from "../src/modules/trainer/service";
 import { startWorkoutSessionFromDay } from "../src/modules/workouts/service";
+import { translateExerciseName } from "../src/modules/exercises/translator";
 
 describe("Fases 03 e 04 — Biblioteca de Exercícios e Portal do Personal", () => {
   before(async () => {
@@ -416,5 +417,14 @@ describe("Fases 03 e 04 — Biblioteca de Exercícios e Portal do Personal", () 
     await db.workoutPlan.delete({ where: { id: duplicated.id } });
     await db.workoutPlan.delete({ where: { id: draftPlan.id } });
     await db.workoutTemplate.delete({ where: { id: tpl.id } });
+  });
+
+  it("8. Tradutor sintático PT-BR gera ordem natural sem termos híbridos invertidos", () => {
+    const t1 = translateExerciseName("barbell close-grip bench press", "Barra Livre", "Peitoral");
+    assert.equal(t1.namePt, "Supino Pegada Fechada com Barra");
+
+    const t2 = translateExerciseName("dumbbell alternating bicep curl", "Halteres", "Bíceps");
+    assert.ok(t2.namePt.startsWith("Rosca"), `Esperado iniciar com Rosca, veio: ${t2.namePt}`);
+    assert.ok(t2.namePt.includes("com Halteres"), `Esperado equipamento no fim, veio: ${t2.namePt}`);
   });
 });

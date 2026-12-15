@@ -1,4 +1,4 @@
-// Normalização, tradução PT-BR e apelidos populares de academias brasileiras
+// Normalização, tradução sintática PT-BR e apelidos populares de academias brasileiras
 // para os registros importados do dataset hasaneyldrm/exercises-dataset (licença MIT para dados e textos).
 
 export interface NormalizedMuscleGroup {
@@ -127,7 +127,7 @@ export function normalizeMuscleGroup(
 
   return {
     slug: slugify(bp || "geral"),
-    namePt: capitalize(translateToken(bp)),
+    namePt: capitalize(translateRawTokens(bp)),
     nameEn: capitalize(bp),
     category: "Geral",
   };
@@ -140,14 +140,14 @@ export function normalizeEquipment(equipment: string): NormalizedEquipment {
   }
   return {
     slug: slugify(key || "outros"),
-    namePt: capitalize(translateToken(key)),
+    namePt: capitalize(translateRawTokens(key)),
     nameEn: capitalize(key),
   };
 }
 
 export function translateMuscleTerm(term: string): string {
   const k = term.trim().toLowerCase();
-  return TARGET_TO_MUSCLE_PT[k] ?? capitalize(translateToken(k));
+  return TARGET_TO_MUSCLE_PT[k] ?? capitalize(translateRawTokens(k));
 }
 
 // Dicionário curado para os exercícios mais populares das academias brasileiras + apelidos de busca
@@ -160,6 +160,10 @@ const CURATED_EXERCISES: Record<string, CuratedEntry> = {
   "barbell bench press": {
     namePt: "Supino Reto com Barra",
     aliases: ["supino reto", "supino livre", "supino barra", "supino horizontal"],
+  },
+  "barbell close-grip bench press": {
+    namePt: "Supino Pegada Fechada com Barra",
+    aliases: ["supino fechado", "supino tríceps", "close grip bench press"],
   },
   "barbell incline bench press": {
     namePt: "Supino Inclinado com Barra",
@@ -371,74 +375,168 @@ const CURATED_EXERCISES: Record<string, CuratedEntry> = {
   },
 };
 
-const WORD_REPLACEMENTS: Array<[RegExp, string]> = [
-  [/\bbarbell\b/gi, "com barra"],
-  [/\bez barbell\b/gi, "com barra W"],
-  [/\bdumbbell\b/gi, "com halteres"],
-  [/\bcable\b/gi, "na polia"],
-  [/\blever\b/gi, "na máquina articulada"],
-  [/\bsmith\b/gi, "no Smith"],
-  [/\bsled\b/gi, "no leg press / trenó"],
-  [/\bkettlebell\b/gi, "com kettlebell"],
-  [/\bband\b/gi, "com elástico"],
-  [/\bresistance band\b/gi, "com faixa elástica"],
-  [/\bbody weight\b/gi, "com peso corporal"],
-  [/\bmedicine ball\b/gi, "com medicine ball"],
-  [/\bstability ball\b/gi, "na bola suíça"],
-  [/\bbench press\b/gi, "supino"],
-  [/\bincline\b/gi, "inclinado"],
-  [/\bdecline\b/gi, "declinado"],
-  [/\bseated\b/gi, "sentado"],
-  [/\bstanding\b/gi, "em pé"],
-  [/\blying\b/gi, "deitado"],
-  [/\bbent-over\b/gi, "curvado"],
-  [/\bbent over\b/gi, "curvado"],
-  [/\bone arm\b/gi, "unilateral"],
-  [/\bsingle leg\b/gi, "unilateral"],
-  [/\bwide grip\b/gi, "pegada aberta"],
-  [/\bclose grip\b/gi, "pegada fechada"],
-  [/\breverse grip\b/gi, "pegada supinada"],
-  [/\bneutral grip\b/gi, "pegada neutra"],
-  [/\bunderhand\b/gi, "supinado"],
-  [/\boverhand\b/gi, "pronado"],
-  [/\boverhead\b/gi, "acima da cabeça"],
-  [/\bpulldown\b/gi, "puxada"],
-  [/\bpull-up\b/gi, "barra fixa"],
-  [/\bchin-up\b/gi, "barra fixa supinada"],
-  [/\brow\b/gi, "remada"],
-  [/\bfly\b/gi, "crucifixo"],
-  [/\bsquat\b/gi, "agachamento"],
-  [/\bdeadlift\b/gi, "levantamento terra"],
-  [/\blunge\b/gi, "afundo"],
-  [/\bleg press\b/gi, "leg press"],
-  [/\bleg extension\b/gi, "extensão de joelhos"],
-  [/\bleg curl\b/gi, "flexão de joelhos"],
-  [/\bcalf raise\b/gi, "elevação de panturrilha"],
-  [/\bshoulder press\b/gi, "desenvolvimento"],
-  [/\blateral raise\b/gi, "elevação lateral"],
-  [/\bfront raise\b/gi, "elevação frontal"],
-  [/\bshrug\b/gi, "encolhimento"],
-  [/\bbiceps curl\b/gi, "rosca bíceps"],
-  [/\bhammer curl\b/gi, "rosca martelo"],
-  [/\bpreacher curl\b/gi, "rosca Scott"],
-  [/\bcurl\b/gi, "rosca"],
-  [/\bpushdown\b/gi, "extensão na polia"],
-  [/\btriceps extension\b/gi, "extensão de tríceps"],
-  [/\bpush-up\b/gi, "flexão de braços"],
-  [/\bdip\b/gi, "mergulho"],
-  [/\bplank\b/gi, "prancha"],
-  [/\bcrunch\b/gi, "abdominal"],
-  [/\braise\b/gi, "elevação"],
-  [/\bextension\b/gi, "extensão"],
-  [/\bflexion\b/gi, "flexão"],
-  [/\bstretch\b/gi, "alongamento"],
-  [/\btwist\b/gi, "rotação"],
-  [/\bpress\b/gi, "desenvolvimento / pressão"],
+// Prefixos de equipamento extraídos do início para posicionar naturalmente no fim em PT-BR
+const LEADING_EQUIPMENT_PHRASES: Array<[RegExp, string]> = [
+  [/^ez barbell\b/i, "com Barra W"],
+  [/^olympic barbell\b/i, "com Barra Olímpica"],
+  [/^trap bar\b/i, "com Barra Hexagonal"],
+  [/^barbell\b/i, "com Barra"],
+  [/^dumbbell\b/i, "com Halteres"],
+  [/^kettlebell\b/i, "com Kettlebell"],
+  [/^cable\b/i, "na Polia"],
+  [/^smith machine\b/i, "no Smith"],
+  [/^smith\b/i, "no Smith"],
+  [/^lever\b/i, "na Máquina Articulada"],
+  [/^sled\b/i, "no Trenó / Leg Press"],
+  [/^resistance band\b/i, "com Faixa Elástica"],
+  [/^band\b/i, "com Elástico"],
+  [/^medicine ball\b/i, "com Medicine Ball"],
+  [/^stability ball\b/i, "na Bola Suíça"],
+  [/^exercise ball\b/i, "na Bola Suíça"],
+  [/^bosu ball\b/i, "no Bosu"],
+  [/^bodyweight\b/i, "com Peso Corporal"],
+  [/^body weight\b/i, "com Peso Corporal"],
+  [/^assisted\b/i, "Assistido"],
+  [/^weighted\b/i, "com Sobrecarga"],
+  [/^wheel roller\b/i, "com Roda Abdominal"],
+  [/^rope\b/i, "com Corda"],
 ];
 
-function translateToken(input: string): string {
+// Movimentos principais ordenados do mais específico para o mais genérico
+const CORE_MOVEMENTS: Array<[RegExp, string]> = [
+  [/\bromanian deadlift\b/gi, "Stiff / Terra Romeno"],
+  [/\bstraight leg deadlift\b/gi, "Stiff"],
+  [/\bsumo deadlift\b/gi, "Levantamento Terra Sumô"],
+  [/\bdeadlift\b/gi, "Levantamento Terra"],
+  [/\bbench press\b/gi, "Supino"],
+  [/\bchest press\b/gi, "Supino"],
+  [/\bmilitary press\b/gi, "Desenvolvimento Militar"],
+  [/\bshoulder press\b/gi, "Desenvolvimento de Ombros"],
+  [/\barnold press\b/gi, "Desenvolvimento Arnold"],
+  [/\bleg press\b/gi, "Leg Press"],
+  [/\bfloor press\b/gi, "Supino no Solo"],
+  [/\bgood morning\b/gi, "Good Morning (Bom Dia)"],
+  [/\bhip thrust\b/gi, "Elevação Pélvica"],
+  [/\bglute bridge\b/gi, "Ponte de Glúteos"],
+  [/\bstep-up\b|\bstep up\b/gi, "Subida no Banco (Step-Up)"],
+  [/\bbulgarian split squat\b/gi, "Agachamento Búlgaro"],
+  [/\bsplit squat\b/gi, "Agachamento Afundo Fixo"],
+  [/\bgoblet squat\b/gi, "Agachamento Goblet"],
+  [/\bhack squat\b/gi, "Agachamento Hack"],
+  [/\bfront squat\b/gi, "Agachamento Frontal"],
+  [/\bfull squat\b/gi, "Agachamento Livre"],
+  [/\bsquat\b/gi, "Agachamento"],
+  [/\blat pulldown\b/gi, "Puxada Frontal"],
+  [/\bpulldown\b/gi, "Puxada"],
+  [/\bpull-up\b|\bpull up\b/gi, "Barra Fixa"],
+  [/\bchin-up\b|\bchin up\b/gi, "Barra Fixa Supinada"],
+  [/\bpullover\b/gi, "Pullover"],
+  [/\bface pull\b/gi, "Face Pull"],
+  [/\bpushdown\b/gi, "Tríceps Pulley"],
+  [/\bskull crusher\b/gi, "Tríceps Testa"],
+  [/\bkickback\b/gi, "Tríceps Coice"],
+  [/\bpreacher curl\b/gi, "Rosca Scott"],
+  [/\bconcentration curl\b/gi, "Rosca Concentrada"],
+  [/\bhammer curl\b/gi, "Rosca Martelo"],
+  [/\bspider curl\b/gi, "Rosca Spider"],
+  [/\bwrist curl\b/gi, "Flexão de Punho"],
+  [/\breverse curl\b/gi, "Rosca Inversa"],
+  [/\bbiceps curl\b|\bbicep curl\b/gi, "Rosca Bíceps"],
+  [/\bleg curl\b/gi, "Flexora"],
+  [/\bcurl\b/gi, "Rosca"],
+  [/\bleg extension\b/gi, "Extensora de Joelhos"],
+  [/\btriceps extension\b|\btricep extension\b/gi, "Extensão de Tríceps"],
+  [/\bback extension\b/gi, "Extensão Lombar"],
+  [/\bextension\b/gi, "Extensão"],
+  [/\blateral raise\b/gi, "Elevação Lateral"],
+  [/\bfront raise\b/gi, "Elevação Frontal"],
+  [/\brear delt fly\b|\breverse fly\b/gi, "Crucifixo Inverso"],
+  [/\bcalf raise\b/gi, "Panturrilha"],
+  [/\bleg raise\b/gi, "Elevação de Pernas"],
+  [/\braise\b/gi, "Elevação"],
+  [/\bpush-up\b|\bpush up\b/gi, "Flexão de Braços"],
+  [/\bsit-up\b|\bsit up\b/gi, "Abdominal Completo"],
+  [/\bcrunch\b/gi, "Abdominal"],
+  [/\bplank\b/gi, "Prancha"],
+  [/\brow\b/gi, "Remada"],
+  [/\bfly\b/gi, "Crucifixo"],
+  [/\blunge\b/gi, "Afundo"],
+  [/\bshrug\b/gi, "Encolhimento de Ombros"],
+  [/\bdip\b/gi, "Mergulho"],
+  [/\btwist\b/gi, "Rotação de Tronco"],
+  [/\bstretch\b/gi, "Alongamento"],
+  [/\bpress\b/gi, "Desenvolvimento / Press"],
+  [/\bclean\b/gi, "Arremesso (Clean)"],
+  [/\bsnatch\b/gi, "Arranco (Snatch)"],
+];
+
+const MODIFIER_TOKENS: Array<[RegExp, string]> = [
+  [/\((male|female)\)/gi, ""],
+  [/\bmale\b|\bfemale\b/gi, ""],
+  [/\bclose-grip\b|\bclose grip\b/gi, "Pegada Fechada"],
+  [/\bwide-grip\b|\bwide grip\b/gi, "Pegada Aberta"],
+  [/\breverse-grip\b|\breverse grip\b/gi, "Pegada Supinada"],
+  [/\bneutral grip\b/gi, "Pegada Neutra"],
+  [/\bunderhand\b/gi, "Supinado"],
+  [/\boverhand\b/gi, "Pronado"],
+  [/\balternating\b|\balternate\b/gi, "Alternado"],
+  [/\bone arm\b|\bsingle arm\b/gi, "Unilateral"],
+  [/\bsingle leg\b|\bone leg\b/gi, "Unilateral"],
+  [/\bincline\b/gi, "Inclinado"],
+  [/\bdecline\b/gi, "Declinado"],
+  [/\bseated\b/gi, "Sentado"],
+  [/\bstanding\b/gi, "Em Pé"],
+  [/\blying\b/gi, "Deitado"],
+  [/\bkneeling\b/gi, "Ajoelhado"],
+  [/\bhanging\b/gi, "Suspenso na Barra"],
+  [/\bbent-over\b|\bbent over\b/gi, "Curvado"],
+  [/\boverhead\b/gi, "Acima da Cabeça"],
+  [/\bstraight arm\b/gi, "Braços Estendidos"],
+  [/\bstraight\b/gi, "Reto"],
+  [/\breverse\b/gi, "Inverso"],
+  [/\bside\b/gi, "Lateral"],
+  [/\brear\b/gi, "Posterior"],
+  [/\bfront\b/gi, "Frontal"],
+  [/\bhigh\b/gi, "Alto"],
+  [/\blow\b/gi, "Baixo"],
+  [/\bupright\b/gi, "Alta"],
+  [/\bbehind neck\b/gi, "Atrás da Nuca"],
+  [/\bwith rope\b|\brope\b/gi, "com Corda"],
+  [/\bon stability ball\b|\bon exercise ball\b/gi, "na Bola Suíça"],
+  [/\bon bench\b/gi, "no Banco"],
+  [/\bon floor\b|\bfloor\b/gi, "no Solo"],
+  [/\bwith band\b/gi, "com Elástico"],
+  [/\bchest\b/gi, "Peitoral"],
+  [/\bback\b/gi, "Costas"],
+  [/\bshoulder\b|\bshoulders\b/gi, "Ombros"],
+  [/\bdelt\b|\bdelts\b/gi, "Deltóide"],
+  [/\bbiceps\b|\bbicep\b/gi, "Bíceps"],
+  [/\btriceps\b|\btricep\b/gi, "Tríceps"],
+  [/\bwrist\b/gi, "Punho"],
+  [/\bforearm\b/gi, "Antebraço"],
+  [/\bhip\b/gi, "Quadril"],
+  [/\bleg\b/gi, "Perna"],
+  [/\bknee\b/gi, "Joelho"],
+  [/\bcalf\b|\bcalves\b/gi, "Panturrilha"],
+  [/\barm\b/gi, "Braço"],
+  [/\btwo\b/gi, "Dois"],
+  [/\bone\b/gi, "Um"],
+  [/\bto\b/gi, "para"],
+  [/\bwith\b/gi, "com"],
+  [/\bon\b/gi, "em"],
+  [/\bexercise\b/gi, "Exercício"],
+  [/\bbar\b/gi, "Barra"],
+  [/\bbench\b/gi, "Banco"],
+  [/\bjump\b/gi, "com Salto"],
+  [/\bfull\b/gi, "Completo"],
+];
+
+function translateRawTokens(input: string): string {
   let out = input.trim();
-  for (const [pattern, replacement] of WORD_REPLACEMENTS) {
+  for (const [pattern, replacement] of CORE_MOVEMENTS) {
+    out = out.replace(pattern, replacement);
+  }
+  for (const [pattern, replacement] of MODIFIER_TOKENS) {
     out = out.replace(pattern, replacement);
   }
   return out.replace(/\s+/g, " ").trim();
@@ -449,25 +547,69 @@ export function translateExerciseName(
   equipmentPt: string,
   targetPt: string,
 ): { namePt: string; aliases: string[] } {
-  const key = nameEn.trim().toLowerCase();
+  const cleanedEn = nameEn
+    .replace(/\((male|female)\)/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const key = cleanedEn.toLowerCase();
+
   const curated = CURATED_EXERCISES[key];
   if (curated) {
     return {
       namePt: curated.namePt,
       aliases: Array.from(
-        new Set([...curated.aliases, nameEn.toLowerCase(), targetPt.toLowerCase()]),
+        new Set([
+          ...curated.aliases,
+          nameEn.toLowerCase(),
+          cleanedEn.toLowerCase(),
+          targetPt.toLowerCase(),
+        ]),
       ),
     };
   }
 
-  // Tradução lexical estruturada preservando clareza em PT-BR
-  let translated = translateToken(nameEn);
+  // 1. Extrai prefixo de equipamento (ex: "barbell", "dumbbell", "cable") para colocar no final em PT-BR
+  let remainder = cleanedEn;
+  let equipmentSuffix = "";
+  for (const [pattern, ptSuffix] of LEADING_EQUIPMENT_PHRASES) {
+    if (pattern.test(remainder)) {
+      remainder = remainder.replace(pattern, "").trim();
+      equipmentSuffix = ptSuffix;
+      break;
+    }
+  }
+
+  // 2. Identifica o movimento principal para trazê-lo para o início da frase em PT-BR
+  let movementCore = "";
+  for (const [pattern, ptMovement] of CORE_MOVEMENTS) {
+    const match = remainder.match(pattern);
+    if (match) {
+      movementCore = ptMovement;
+      remainder = remainder.replace(pattern, " ").replace(/\s+/g, " ").trim();
+      break;
+    }
+  }
+
+  // 3. Traduz modificadores restantes
+  let modifiersPt = remainder;
+  for (const [pattern, replacement] of MODIFIER_TOKENS) {
+    modifiersPt = modifiersPt.replace(pattern, replacement);
+  }
+  modifiersPt = modifiersPt.replace(/\s+/g, " ").trim();
+
+  // 4. Monta ordem sintática natural: <Movimento> <Modificadores> <Equipamento>
+  const parts = [movementCore, modifiersPt, equipmentSuffix].filter(Boolean);
+  let translated = parts.join(" ").replace(/\s+/g, " ").trim();
+  if (!translated) {
+    translated = translateRawTokens(cleanedEn);
+  }
   translated = capitalize(translated);
 
   const aliases = Array.from(
     new Set(
       [
         nameEn.toLowerCase(),
+        cleanedEn.toLowerCase(),
         translated.toLowerCase(),
         `${translated.toLowerCase()} ${equipmentPt.toLowerCase()}`,
         targetPt.toLowerCase(),
@@ -481,6 +623,7 @@ export function translateExerciseName(
 const STEP_PHRASES: Array<[RegExp, string]> = [
   [/^Stand with your feet shoulder-width apart/i, "Fique em pé com os pés afastados na largura dos ombros"],
   [/^Lie flat on a bench/i, "Deite-se de costas em um banco plano"],
+  [/^Lie back on a/i, "Deite-se de costas em um(a)"],
   [/^Lie down on/i, "Deite-se em"],
   [/^Sit on/i, "Sente-se em"],
   [/^Stand up straight/i, "Fique em pé com a postura ereta"],

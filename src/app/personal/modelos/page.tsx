@@ -180,14 +180,23 @@ export default function PersonalTemplatesPage() {
                           {tpl.daysPerWeek} dia(s) · {tpl.goal || "Geral"}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => deleteTemplate(tpl.id)}
-                        aria-label={`Excluir modelo ${tpl.name}`}
-                        className="flex h-9 w-9 items-center justify-center rounded-[10px] text-[#A1A1AA] hover:bg-red-400/15 hover:text-red-400"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <Link
+                          href={`/personal/modelos/${tpl.id}/editar`}
+                          aria-label={`Editar modelo ${tpl.name}`}
+                          className="flex h-9 w-9 items-center justify-center rounded-[10px] text-[#A1A1AA] hover:bg-[#242424] hover:text-[#CDFA48]"
+                        >
+                          <Edit3 className="h-4 w-4" />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => deleteTemplate(tpl.id)}
+                          aria-label={`Excluir modelo ${tpl.name}`}
+                          className="flex h-9 w-9 items-center justify-center rounded-[10px] text-[#A1A1AA] hover:bg-red-400/15 hover:text-red-400"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
 
                     {students.length > 0 && (
