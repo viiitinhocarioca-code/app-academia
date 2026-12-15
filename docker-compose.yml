@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: app-academia-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-academia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-academia_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-app_academia}
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - pgdata_academia:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-academia} -d ${POSTGRES_DB:-app_academia}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: app-academia-web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-academia}:${POSTGRES_PASSWORD:-academia_dev}@db:5432/${POSTGRES_DB:-app_academia}?schema=public
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      SESSION_SECRET: ${SESSION_SECRET:-dev-local-academia-secret-9c8d7a6f5e4d3c2b1a0987654321fedc}
+      NODE_ENV: production
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  pgdata_academia:

@@ -1,0 +1,153 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  ClipboardPlus,
+  Dumbbell,
+  LayoutDashboard,
+  Palette,
+  Smartphone,
+  Users,
+} from "lucide-react";
+
+const TRAINER_NAV = [
+  { href: "/personal", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { href: "/personal/alunos", label: "Alunos", icon: Users, exact: false },
+  { href: "/personal/exercicios", label: "Exercícios", icon: Dumbbell, exact: false },
+  { href: "/personal/fichas/nova", label: "Nova Ficha", icon: ClipboardPlus, exact: false },
+];
+
+export function TrainerShell({
+  title,
+  subtitle,
+  action,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+
+  return (
+    <div className="min-h-dvh bg-[#090909] text-[#F5F5F5] lg:grid lg:grid-cols-[248px_1fr]">
+      {/* Sidebar Desktop / Tablet Largo */}
+      <aside className="hidden border-r border-white/[0.08] bg-[#171717] p-5 lg:flex lg:flex-col lg:justify-between">
+        <div className="space-y-6">
+          <Link href="/" className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#CDFA48] text-[#090909] font-bold">
+              A
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-[#F5F5F5]">ApexFit Pro</p>
+              <p className="text-xs text-[#A1A1AA]">RM Performance</p>
+            </div>
+          </Link>
+
+          <nav aria-label="Menu do Personal Trainer" className="space-y-1.5">
+            {TRAINER_NAV.map((item) => {
+              const isActive = item.exact
+                ? pathname === item.href
+                : pathname.startsWith(item.href);
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex min-h-[46px] items-center gap-3 rounded-[12px] px-3.5 text-sm font-medium transition-colors ${
+                    isActive
+                      ? "bg-[#CDFA48] text-[#090909] font-semibold"
+                      : "text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="space-y-2 border-t border-white/[0.08] pt-4">
+          <Link
+            href="/app"
+            className="flex min-h-[44px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <Smartphone className="h-4 w-4 text-[#CDFA48]" />
+            <span>Ver App do Aluno</span>
+          </Link>
+          <Link
+            href="/design-system"
+            className="flex min-h-[44px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <Palette className="h-4 w-4" />
+            <span>Design System</span>
+          </Link>
+        </div>
+      </aside>
+
+      {/* Conteúdo Principal */}
+      <div className="flex min-h-dvh flex-col">
+        <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#090909]/92 px-4 py-4 backdrop-blur-md sm:px-6 lg:px-8">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight text-[#F5F5F5] sm:text-2xl">
+                {title}
+              </h1>
+              {subtitle && (
+                <p className="mt-0.5 text-sm text-[#A1A1AA]">{subtitle}</p>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {action}
+              <Link
+                href="/app"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#171717] px-3 text-xs font-medium text-[#F5F5F5] hover:bg-[#242424] lg:hidden"
+              >
+                <Smartphone className="h-4 w-4 text-[#CDFA48]" />
+                <span>Aluno</span>
+              </Link>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:pb-10">
+          {children}
+        </main>
+
+        {/* Navegação Inferior Mobile do Personal */}
+        <nav
+          aria-label="Navegação mobile do Personal"
+          className="safe-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-white/[0.08] bg-[#171717]/95 px-2 pt-2 backdrop-blur-md lg:hidden"
+        >
+          <ul className="grid grid-cols-4 gap-1">
+            {TRAINER_NAV.map((item) => {
+              const isActive = item.exact
+                ? pathname === item.href
+                : pathname.startsWith(item.href);
+              const Icon = item.icon;
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    className={`flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-[12px] px-1 text-[11px] font-medium transition-colors ${
+                      isActive
+                        ? "bg-[#CDFA48]/12 text-[#CDFA48]"
+                        : "text-[#A1A1AA]"
+                    }`}
+                  >
+                    <Icon className="h-5 w-5" />
+                    <span>{item.label}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      </div>
+    </div>
+  );
+}

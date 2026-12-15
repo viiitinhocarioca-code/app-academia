@@ -1,0 +1,50 @@
+:root {
+  /* Superfícies e fundos (tema escuro nativo de treino) */
+  --bg: #090909;
+  --surface: #171717;
+  --card: #242424;
+  --card-elevated: #2c2c2c;
+
+  /* Cor primária e semânticas */
+  --primary: #CDFA48;
+  --primary-hover: #d8ff66;
+  --primary-active: #b7e235;
+  --primary-fg: #090909;
+  --primary-muted: rgba(205, 250, 72, 0.14);
+
+  /* Tipografia */
+  --text-primary: #F5F5F5;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
+
+  /* Bordas discretas */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-primary: rgba(205, 250, 72, 0.35);
+
+  /* Estados semânticos */
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.12);
+
+  /* Raios (12px a 24px conforme componente) */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+
+  /* Sombras suaves e reais */
+  --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --shadow-floating: 0 18px 40px rgba(0, 0, 0, 0.65);
+
+  /* Espaçamento e alvos de toque */
+  --touch-min: 44px;
+  --touch-comfort: 48px;
+  --bottom-nav-height: 72px;
+
+  /* Transições */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+}

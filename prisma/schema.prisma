@@ -1,0 +1,424 @@
+// Schema Prisma — ApexFit (Plataforma de Treinos & Personal Trainers)
+// Fase 02: Fundação, Autenticação, Multitenancy e Separação Prescrição vs. Execução
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ───────────────────────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  TRAINER
+  STUDENT
+}
+
+enum LinkStatus {
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum MediaType {
+  IMAGE
+  ANIMATION
+  VIDEO
+}
+
+enum MediaLicenseStatus {
+  LICENSED
+  ORIGINAL_AI
+  PENDING
+  UNAUTHORIZED
+}
+
+enum MediaReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SessionStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum Difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+// ─── Autenticação, Perfis e Multitenancy ─────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String
+  name          String
+  role          UserRole  @default(STUDENT)
+  isActive      Boolean   @default(true)
+  lgpdConsentAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  trainerProfile      TrainerProfile?
+  studentProfile      StudentProfile?
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+  auditLogs           AuditLog[]           @relation("AuditActor")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  userAgent String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model TrainerProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  cref      String?
+  bio       String?
+  brandName String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentLinks     TrainerStudent[]
+  invites          StudentInvite[]
+  exercises        Exercise[]
+  workoutTemplates WorkoutTemplate[]
+  workoutPlans     WorkoutPlan[]
+  workoutSessions  WorkoutSession[]
+  feedbacks        WorkoutFeedback[]
+  auditLogs        AuditLog[]        @relation("AuditTenant")
+}
+
+model StudentProfile {
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  birthDate DateTime?
+  heightCm  Int?
+  weightKg  Float?
+  goal      String?
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trainerLinks    TrainerStudent[]
+  workoutPlans    WorkoutPlan[]
+  workoutSessions WorkoutSession[]
+  feedbacks       WorkoutFeedback[]
+}
+
+model TrainerStudent {
+  id        String     @id @default(cuid())
+  trainerId String
+  studentId String
+  status    LinkStatus @default(ACTIVE)
+  startedAt DateTime   @default(now())
+  endedAt   DateTime?
+  createdAt DateTime   @default(now())
+
+  trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([trainerId, studentId])
+  @@index([trainerId, status])
+  @@index([studentId, status])
+}
+
+model StudentInvite {
+  id          String    @id @default(cuid())
+  trainerId   String
+  email       String
+  studentName String
+  goal        String?
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+
+  @@index([trainerId, email])
+}
+
+// ─── Biblioteca de Exercícios e Mídias ───────────────────────────
+
+model MuscleGroup {
+  id       String @id @default(cuid())
+  slug     String @unique
+  namePt   String
+  nameEn   String
+  category String
+
+  exercises Exercise[]
+}
+
+model Equipment {
+  id     String @id @default(cuid())
+  slug   String @unique
+  namePt String
+  nameEn String
+
+  exercises Exercise[]
+}
+
+model Exercise {
+  id              String     @id @default(cuid())
+  trainerId       String?
+  slug            String     @unique
+  namePt          String
+  nameEn          String
+  primaryMuscleId String
+  equipmentId     String
+  instructions    String?
+  tips            String?
+  difficulty      Difficulty @default(INTERMEDIATE)
+  isActive        Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  trainer          TrainerProfile?   @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  primaryMuscle    MuscleGroup       @relation(fields: [primaryMuscleId], references: [id])
+  equipment        Equipment         @relation(fields: [equipmentId], references: [id])
+  media            ExerciseMedia[]
+  workoutExercises WorkoutExercise[]
+  exerciseSessions ExerciseSession[]
+
+  @@index([trainerId])
+  @@index([primaryMuscleId])
+  @@index([equipmentId])
+}
+
+model ExerciseMedia {
+  id            String             @id @default(cuid())
+  exerciseId    String
+  type          MediaType
+  url           String
+  thumbnailUrl  String?
+  licenseStatus MediaLicenseStatus @default(PENDING)
+  promptUsed    String?
+  referenceUrls String[]
+  reviewStatus  MediaReviewStatus  @default(PENDING)
+  isPrimary     Boolean            @default(false)
+  createdAt     DateTime           @default(now())
+
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@index([exerciseId, isPrimary])
+}
+
+// ─── Treino Prescrito (Versionado) ───────────────────────────────
+
+model WorkoutTemplate {
+  id            String   @id @default(cuid())
+  trainerId     String
+  name          String
+  description   String?
+  goal          String?
+  level         String?
+  daysPerWeek   Int      @default(3)
+  structureJson Json
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  plans   WorkoutPlan[]
+
+  @@index([trainerId])
+}
+
+model WorkoutPlan {
+  id         String    @id @default(cuid())
+  trainerId  String
+  studentId  String
+  templateId String?
+  name       String
+  goal       String?
+  version    Int       @default(1)
+  isActive   Boolean   @default(true)
+  startsAt   DateTime  @default(now())
+  endsAt     DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  trainer  TrainerProfile   @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  student  StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  template WorkoutTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  days     WorkoutDay[]
+  sessions WorkoutSession[]
+
+  @@index([trainerId, studentId])
+  @@index([studentId, isActive])
+}
+
+model WorkoutDay {
+  id         String  @id @default(cuid())
+  planId     String
+  label      String
+  name       String
+  dayOfWeek  String?
+  orderIndex Int
+  notes      String?
+
+  plan      WorkoutPlan       @relation(fields: [planId], references: [id], onDelete: Cascade)
+  exercises WorkoutExercise[]
+  sessions  WorkoutSession[]
+
+  @@index([planId, orderIndex])
+}
+
+model WorkoutExercise {
+  id           String  @id @default(cuid())
+  dayId        String
+  exerciseId   String
+  orderIndex   Int
+  sets         Int
+  repsRange    String
+  targetLoadKg Float?
+  restSeconds  Int     @default(60)
+  rpeTarget    Float?
+  notes        String?
+
+  day      WorkoutDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  exercise Exercise   @relation(fields: [exerciseId], references: [id])
+
+  @@index([dayId, orderIndex])
+}
+
+// ─── Treino Executado (Snapshot Imutável) ────────────────────────
+
+model WorkoutSession {
+  id                   String        @id @default(cuid())
+  trainerId            String
+  studentId            String
+  planId               String?
+  dayId                String?
+  planVersion          Int
+  prescriptionSnapshot Json
+  status               SessionStatus @default(IN_PROGRESS)
+  startedAt            DateTime      @default(now())
+  finishedAt           DateTime?
+  durationSeconds      Int?
+  totalVolumeKg        Float?
+  notes                String?
+
+  trainer   TrainerProfile    @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  student   StudentProfile    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  plan      WorkoutPlan?      @relation(fields: [planId], references: [id], onDelete: SetNull)
+  day       WorkoutDay?       @relation(fields: [dayId], references: [id], onDelete: SetNull)
+  exercises ExerciseSession[]
+  feedback  WorkoutFeedback?
+
+  @@index([trainerId, studentId])
+  @@index([studentId, startedAt])
+}
+
+model ExerciseSession {
+  id                    String  @id @default(cuid())
+  sessionId             String
+  exerciseId            String?
+  exerciseNameSnapshot  String
+  muscleGroupSnapshot   String
+  equipmentSnapshot     String
+  orderIndex            Int
+  prescribedSets        Int
+  prescribedReps        String
+  prescribedTargetLoadKg Float?
+  prescribedRestSeconds Int
+  status                String  @default("PENDING")
+  notes                 String?
+
+  session  WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exercise Exercise?      @relation(fields: [exerciseId], references: [id], onDelete: SetNull)
+  sets     SetLog[]
+
+  @@index([sessionId, orderIndex])
+}
+
+model SetLog {
+  id                String    @id @default(cuid())
+  exerciseSessionId String
+  setNumber         Int
+  reps              Int
+  loadKg            Float
+  rpe               Float?
+  completed         Boolean   @default(true)
+  restUsedSeconds   Int?
+  completedAt       DateTime? @default(now())
+
+  exerciseSession ExerciseSession @relation(fields: [exerciseSessionId], references: [id], onDelete: Cascade)
+
+  @@index([exerciseSessionId, setNumber])
+}
+
+model WorkoutFeedback {
+  id              String   @id @default(cuid())
+  sessionId       String   @unique
+  trainerId       String
+  studentId       String
+  perceivedEffort Int
+  mood            String
+  painReported    Boolean  @default(false)
+  comment         String?
+  createdAt       DateTime @default(now())
+
+  session WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([trainerId, createdAt])
+}
+
+// ─── Auditoria e Segurança ───────────────────────────────────────
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  trainerId   String?
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json     @default("{}")
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  actor   User?           @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  trainer TrainerProfile? @relation("AuditTenant", fields: [trainerId], references: [id], onDelete: SetNull)
+
+  @@index([trainerId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action])
+}
