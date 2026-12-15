@@ -3,11 +3,13 @@ import { z } from "zod";
 import { handleApiError } from "@/lib/api-utils";
 import { getRequestMeta } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { startOrResumeStudentSession } from "@/modules/student/service";
 import { getStudentScopeId, requireAuth } from "@/modules/tenant/guard";
-import { startWorkoutSessionFromDay } from "@/modules/workouts/service";
 
 const startSchema = z.object({
   dayId: z.string().min(1),
+  clientSessionUuid: z.string().min(4).max(120).optional(),
+  forceNew: z.boolean().optional(),
 });
 
 export async function GET() {
@@ -40,16 +42,18 @@ export async function POST(request: Request) {
     const studentId = getStudentScopeId(user);
     const meta = await getRequestMeta();
     const body = await request.json();
-    const { dayId } = startSchema.parse(body);
+    const parsed = startSchema.parse(body);
 
-    const session = await startWorkoutSessionFromDay({
+    const result = await startOrResumeStudentSession({
       studentId,
       actorUserId: user.id,
-      dayId,
+      dayId: parsed.dayId,
+      clientSessionUuid: parsed.clientSessionUuid,
+      forceNew: parsed.forceNew,
       ipAddress: meta.ipAddress,
     });
 
-    return NextResponse.json({ session }, { status: 201 });
+    return NextResponse.json(result, { status: result.resumed ? 200 : 201 });
   } catch (error) {
     return handleApiError(error);
   }

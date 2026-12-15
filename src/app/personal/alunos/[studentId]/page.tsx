@@ -47,12 +47,15 @@ interface StudentDetailResponse {
     feedbacks: Array<{
       id: string;
       perceivedEffort: number;
+      difficultyRating?: "TOO_EASY" | "ADEQUATE" | "TOO_HARD" | null;
       mood: string;
       painReported: boolean;
       comment: string | null;
       createdAt: string;
     }>;
   };
+  workoutStats?: { completedCount: number; partialCount: number };
+  weeklyFrequency?: Array<{ weekStart: string; weekLabel: string; count: number }>;
   loadProgression: Array<{
     exerciseKey: string;
     exerciseName: string;
@@ -404,9 +407,31 @@ export default function PersonalStudentDetailPage({
             </Card>
 
             <Card padding="lg">
-              <h2 className="text-base font-semibold text-[#F5F5F5]">
-                Histórico e feedbacks recentes
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-[#F5F5F5]">
+                  Histórico, frequência e feedbacks
+                </h2>
+                {detail.workoutStats && (
+                  <span className="tabular-nums text-xs text-[#A1A1AA]">
+                    {detail.workoutStats.completedCount} completos ·{" "}
+                    {detail.workoutStats.partialCount} parciais
+                  </span>
+                )}
+              </div>
+
+              {detail.weeklyFrequency && detail.weeklyFrequency.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {detail.weeklyFrequency.slice(-6).map((w) => (
+                    <span
+                      key={w.weekStart}
+                      className="rounded-[10px] bg-[#242424] px-2.5 py-1 tabular-nums text-xs text-[#F5F5F5]"
+                    >
+                      Sem. {w.weekLabel}: <strong className="text-[#CDFA48]">{w.count}x</strong>
+                    </span>
+                  ))}
+                </div>
+              )}
+
               <div className="mt-4 space-y-2.5">
                 {detail.student.workoutSessions.slice(0, 5).map((s) => (
                   <div
@@ -422,8 +447,13 @@ export default function PersonalStudentDetailPage({
                       </span>
                     </div>
                     <p className="mt-1 text-[#A1A1AA]">
-                      Status: {s.status} · Volume:{" "}
-                      {Math.round(s.totalVolumeKg ?? 0)} kg
+                      Status:{" "}
+                      {s.status === "COMPLETED"
+                        ? "Concluído"
+                        : s.status === "PARTIALLY_COMPLETED"
+                          ? "Encerrado parcial"
+                          : s.status}{" "}
+                      · Volume: {Math.round(s.totalVolumeKg ?? 0)} kg
                     </p>
                   </div>
                 ))}
@@ -435,7 +465,14 @@ export default function PersonalStudentDetailPage({
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-[#CDFA48]">
-                        RPE {fb.perceivedEffort}/10 · {fb.mood}
+                        {fb.difficultyRating === "TOO_EASY"
+                          ? "Muito fácil"
+                          : fb.difficultyRating === "ADEQUATE"
+                            ? "Adequado"
+                            : fb.difficultyRating === "TOO_HARD"
+                              ? "Muito difícil"
+                              : `RPE ${fb.perceivedEffort}/10`}{" "}
+                        · {fb.mood}
                       </span>
                       {fb.painReported && (
                         <Badge tone="danger">Dor relatada</Badge>

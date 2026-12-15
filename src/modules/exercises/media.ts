@@ -108,6 +108,19 @@ export async function attachExternalAuthorizedMedia(params: {
     );
   }
 
+  const trimmedUrl = params.url.trim();
+  const isSafeUrl =
+    trimmedUrl.startsWith("/uploads/") ||
+    trimmedUrl.startsWith("/media/") ||
+    /^https:\/\/[a-zA-Z0-9.-]+/.test(trimmedUrl);
+  if (!isSafeUrl) {
+    throw new HttpError(
+      400,
+      "INVALID_MEDIA_URL",
+      "Informe uma URL HTTPS válida ou caminho local autorizado.",
+    );
+  }
+
   const mimeMap: Record<string, { mime: string; type: MediaType }> = {
     gif: { mime: "image/gif", type: "ANIMATION" },
     webp: { mime: "image/webp", type: "ANIMATION" },

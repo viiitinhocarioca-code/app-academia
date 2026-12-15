@@ -44,7 +44,10 @@ export default function LoginPage() {
     }
   }
 
+const ALLOW_DEMO_SEED = process.env.NODE_ENV !== "production";
+
   function fillDemo(role: "student" | "trainer") {
+    if (!ALLOW_DEMO_SEED) return;
     setError(null);
     if (role === "trainer") {
       setEmail("personal1@academia.dev");
@@ -133,27 +136,29 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-6 border-t border-white/[0.08] pt-4">
-            <p className="text-xs font-medium text-[#A1A1AA]">
-              Contas de desenvolvimento (seed):
-            </p>
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => fillDemo("student")}
-              >
-                Preencher Aluno
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => fillDemo("trainer")}
-              >
-                Preencher Personal
-              </Button>
+          {ALLOW_DEMO_SEED && (
+            <div className="mt-6 border-t border-white/[0.08] pt-4">
+              <p className="text-xs font-medium text-[#A1A1AA]">
+                Contas de desenvolvimento (seed):
+              </p>
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => fillDemo("student")}
+                >
+                  Preencher Aluno
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => fillDemo("trainer")}
+                >
+                  Preencher Personal
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
         </Card>
       </div>
     </div>

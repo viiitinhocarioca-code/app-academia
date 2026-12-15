@@ -182,6 +182,7 @@ export async function getExerciseDetail(params: {
 
   return {
     ...exercise,
+    media: distributableMedia,
     distributableMedia,
     hasAuthorizedMedia: distributableMedia.length > 0,
     mediaComplianceNotes: exercise.media

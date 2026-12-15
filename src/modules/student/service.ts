@@ -1,0 +1,1153 @@
+import {
+  type DifficultyRating,
+  Prisma,
+  type SessionStatus,
+} from "@/generated/prisma/client";
+import { recordAuditLog } from "@/lib/audit";
+import { db } from "@/lib/db";
+import type {
+  ExecutionCommand,
+  ExecutionExerciseState,
+  ExecutionMachineState,
+  RestTimerState,
+  WorkoutExecutionState,
+} from "@/modules/execution/contracts";
+import {
+  applyExecutionCommand,
+  buildExecutionSummary,
+  reconcileExecutionClock,
+} from "@/modules/execution/engine";
+import { assertStudentOwnsSession, HttpError } from "@/modules/tenant/guard";
+
+type SessionWithExercises = Prisma.WorkoutSessionGetPayload<{
+  include: {
+    day: { select: { id: true; label: true; name: true } };
+    plan: { select: { id: true; name: true } };
+    exercises: {
+      orderBy: { orderIndex: "asc" };
+      include: {
+        sets: { orderBy: { setNumber: "asc" } };
+        exercise: {
+          include: {
+            media: {
+              where: {
+                isDistributable: true,
+                reviewStatus: "APPROVED",
+              };
+              orderBy: { isPrimary: "desc" };
+              take: 1;
+            };
+          };
+        };
+      };
+    };
+    feedback: true;
+  };
+}>;
+
+function parseInstructions(jsonVal: Prisma.JsonValue | null | undefined): string[] {
+  if (!Array.isArray(jsonVal)) return [];
+  return jsonVal.filter((item): item is string => typeof item === "string");
+}
+
+function parseRestState(jsonVal: Prisma.JsonValue | null | undefined): RestTimerState | null {
+  if (!jsonVal || typeof jsonVal !== "object" || Array.isArray(jsonVal)) return null;
+  const obj = jsonVal as Record<string, unknown>;
+  if (
+    typeof obj.exerciseSessionId !== "string" ||
+    typeof obj.durationSeconds !== "number" ||
+    typeof obj.startedAtMs !== "number" ||
+    typeof obj.endsAtMs !== "number"
+  ) {
+    return null;
+  }
+  return {
+    exerciseSessionId: obj.exerciseSessionId,
+    exerciseName: typeof obj.exerciseName === "string" ? obj.exerciseName : "Exercício",
+    durationSeconds: obj.durationSeconds,
+    startedAtMs: obj.startedAtMs,
+    endsAtMs: obj.endsAtMs,
+    pausedAtMs: typeof obj.pausedAtMs === "number" ? obj.pausedAtMs : null,
+    pausedRemainingSeconds:
+      typeof obj.pausedRemainingSeconds === "number" ? obj.pausedRemainingSeconds : null,
+  };
+}
+
+function normalizeMachineState(
+  rawState: string,
+  status: SessionStatus,
+): ExecutionMachineState {
+  if (status === "COMPLETED") return "COMPLETED";
+  if (status === "PARTIALLY_COMPLETED") return "PARTIALLY_COMPLETED";
+  if (status === "PAUSED") return "PAUSED";
+
+  const allowed: ExecutionMachineState[] = [
+    "NOT_STARTED",
+    "SET_IN_PROGRESS",
+    "RESTING",
+    "EXERCISE_COMPLETED",
+    "PAUSED",
+    "COMPLETED",
+    "PARTIALLY_COMPLETED",
+  ];
+  if (allowed.includes(rawState as ExecutionMachineState)) {
+    return rawState as ExecutionMachineState;
+  }
+  return "SET_IN_PROGRESS";
+}
+
+export function mapSessionToExecutionState(
+  session: SessionWithExercises,
+): WorkoutExecutionState {
+  const exercises: ExecutionExerciseState[] = session.exercises.map((ex) => ({
+    id: ex.id,
+    exerciseId: ex.exerciseId,
+    name: ex.exerciseNameSnapshot,
+    englishName: ex.exercise?.nameEn ?? null,
+    muscleGroup: ex.muscleGroupSnapshot,
+    equipment: ex.equipmentSnapshot,
+    orderIndex: ex.orderIndex,
+    prescribedSets: ex.prescribedSets,
+    prescribedReps: ex.prescribedReps,
+    prescribedTargetLoadKg: ex.prescribedTargetLoadKg,
+    lastLoadKg: ex.lastLoadKgSnapshot,
+    prescribedRestSeconds: ex.prescribedRestSeconds,
+    instructions:
+      parseInstructions(ex.instructionsSnapshot).length > 0
+        ? parseInstructions(ex.instructionsSnapshot)
+        : ex.exercise?.instructionStepsPt?.length
+          ? ex.exercise.instructionStepsPt
+          : ex.exercise?.instructions
+            ? [ex.exercise.instructions]
+            : [],
+    trainerNotes: ex.notesSnapshot ?? ex.notes,
+    status:
+      ex.status === "COMPLETED" ||
+      ex.status === "IN_PROGRESS" ||
+      ex.status === "SKIPPED"
+        ? ex.status
+        : ex.sets.length >= ex.prescribedSets
+          ? "COMPLETED"
+          : ex.sets.length > 0
+            ? "IN_PROGRESS"
+            : "PENDING",
+    skippedReason: ex.skippedReason,
+    completedAt: ex.completedAt ? ex.completedAt.toISOString() : null,
+    sets: ex.sets.map((st) => ({
+      id: st.id,
+      setNumber: st.setNumber,
+      reps: st.reps,
+      loadKg: st.loadKg,
+      completedAt: (st.completedAt ?? session.startedAt).toISOString(),
+      restUsedSeconds: st.restUsedSeconds,
+      notes: st.notes,
+      clientMutationId: st.clientMutationId ?? `db_set_${st.id}`,
+    })),
+  }));
+
+  const processedMutationIds = session.exercises.flatMap((ex) =>
+    ex.sets
+      .map((s) => s.clientMutationId)
+      .filter((id): id is string => typeof id === "string"),
+  );
+
+  const rawState: WorkoutExecutionState = {
+    sessionId: session.id,
+    clientSessionUuid: session.clientSessionUuid ?? session.id,
+    planId: session.planId,
+    planName: session.planNameSnapshot ?? session.plan?.name ?? "Ficha de Treino",
+    planVersion: session.planVersion,
+    dayId: session.dayId,
+    dayLabel:
+      session.dayLabelSnapshot ??
+      (session.day ? `${session.day.label} — ${session.day.name}` : "Treino"),
+    machineState: normalizeMachineState(session.machineState, session.status),
+    stateBeforePause: null,
+    currentExerciseIndex: Math.min(
+      Math.max(0, session.currentExerciseIndex),
+      Math.max(0, exercises.length - 1),
+    ),
+    startedAtMs: session.startedAt.getTime(),
+    pausedAtMs: session.pausedAt ? session.pausedAt.getTime() : null,
+    finishedAtMs: session.finishedAt ? session.finishedAt.getTime() : null,
+    rest: parseRestState(session.restStateJson),
+    exercises,
+    processedMutationIds,
+    notes: session.notes,
+  };
+
+  return reconcileExecutionClock(rawState);
+}
+
+async function fetchFullSession(sessionId: string): Promise<SessionWithExercises> {
+  return db.workoutSession.findUniqueOrThrow({
+    where: { id: sessionId },
+    include: {
+      day: { select: { id: true, label: true, name: true } },
+      plan: { select: { id: true, name: true } },
+      exercises: {
+        orderBy: { orderIndex: "asc" },
+        include: {
+          sets: { orderBy: { setNumber: "asc" } },
+          exercise: {
+            include: {
+              media: {
+                where: {
+                  isDistributable: true,
+                  reviewStatus: "APPROVED",
+                },
+                orderBy: { isPrimary: "desc" },
+                take: 1,
+              },
+            },
+          },
+        },
+      },
+      feedback: true,
+    },
+  });
+}
+
+// ─── Home do Aluno ───────────────────────────────────────────────
+
+export async function getStudentHomeData(studentId: string) {
+  const [student, activeLink, activePlans, inProgressSession, recentSessions] =
+    await Promise.all([
+      db.studentProfile.findUniqueOrThrow({
+        where: { id: studentId },
+        include: { user: { select: { name: true, email: true } } },
+      }),
+      db.trainerStudent.findFirst({
+        where: { studentId, status: "ACTIVE" },
+        include: {
+          trainer: {
+            include: { user: { select: { name: true } } },
+          },
+        },
+        orderBy: { startedAt: "desc" },
+      }),
+      db.workoutPlan.findMany({
+        where: { studentId, status: "PUBLISHED", isActive: true },
+        orderBy: { publishedAt: "desc" },
+        include: {
+          trainer: { include: { user: { select: { name: true } } } },
+          days: {
+            orderBy: { orderIndex: "asc" },
+            include: {
+              _count: { select: { exercises: true } },
+            },
+          },
+        },
+      }),
+      db.workoutSession.findFirst({
+        where: {
+          studentId,
+          status: { in: ["IN_PROGRESS", "PAUSED"] },
+        },
+        orderBy: { startedAt: "desc" },
+        include: {
+          day: { select: { id: true, label: true, name: true } },
+          plan: { select: { id: true, name: true } },
+          exercises: {
+            include: { sets: true },
+            orderBy: { orderIndex: "asc" },
+          },
+        },
+      }),
+      db.workoutSession.findMany({
+        where: {
+          studentId,
+          status: { in: ["COMPLETED", "PARTIALLY_COMPLETED"] },
+        },
+        orderBy: { startedAt: "desc" },
+        take: 6,
+        include: {
+          day: { select: { id: true, label: true, name: true } },
+          plan: { select: { id: true, name: true } },
+          exercises: { include: { sets: true } },
+          feedback: true,
+        },
+      }),
+    ]);
+
+  const primaryPlan = activePlans[0] ?? null;
+
+  // Identifica o próximo dia de treino comparando com o último dia finalizado desta ficha
+  let suggestedDay = primaryPlan?.days[0] ?? null;
+  if (primaryPlan && primaryPlan.days.length > 0 && recentSessions.length > 0) {
+    const lastPlanSession = recentSessions.find((s) => s.planId === primaryPlan.id);
+    if (lastPlanSession?.dayId) {
+      const idx = primaryPlan.days.findIndex((d) => d.id === lastPlanSession.dayId);
+      if (idx !== -1) {
+        suggestedDay = primaryPlan.days[(idx + 1) % primaryPlan.days.length] ?? suggestedDay;
+      }
+    }
+  }
+
+  return {
+    student: {
+      id: student.id,
+      name: student.user.name,
+      email: student.user.email,
+      goal: student.goal,
+    },
+    trainerName:
+      activeLink?.trainer.user.name ??
+      primaryPlan?.trainer.user.name ??
+      "Personal Trainer",
+    activePlan: primaryPlan
+      ? {
+          id: primaryPlan.id,
+          name: primaryPlan.name,
+          goal: primaryPlan.goal,
+          version: primaryPlan.version,
+          validUntil: primaryPlan.endsAt,
+          days: primaryPlan.days.map((d) => ({
+            id: d.id,
+            label: d.label,
+            name: d.name,
+            exerciseCount: d._count.exercises,
+          })),
+        }
+      : null,
+    suggestedDay: suggestedDay
+      ? {
+          id: suggestedDay.id,
+          label: suggestedDay.label,
+          name: suggestedDay.name,
+          exerciseCount: suggestedDay._count.exercises,
+          planId: primaryPlan!.id,
+          planName: primaryPlan!.name,
+        }
+      : null,
+    inProgressSession: inProgressSession
+      ? {
+          id: inProgressSession.id,
+          dayId: inProgressSession.dayId,
+          planId: inProgressSession.planId,
+          planName:
+            inProgressSession.planNameSnapshot ??
+            inProgressSession.plan?.name ??
+            "Ficha Atual",
+          dayLabel:
+            inProgressSession.dayLabelSnapshot ??
+            (inProgressSession.day
+              ? `${inProgressSession.day.label} — ${inProgressSession.day.name}`
+              : "Treino em andamento"),
+          status: inProgressSession.status,
+          startedAt: inProgressSession.startedAt,
+          completedSets: inProgressSession.exercises.reduce(
+            (sum, ex) => sum + ex.sets.length,
+            0,
+          ),
+          prescribedSets: inProgressSession.exercises.reduce(
+            (sum, ex) => sum + ex.prescribedSets,
+            0,
+          ),
+        }
+      : null,
+    recentSessions: recentSessions.map((s) => ({
+      id: s.id,
+      planName: s.planNameSnapshot ?? s.plan?.name ?? "Treino",
+      dayLabel:
+        s.dayLabelSnapshot ??
+        (s.day ? `${s.day.label} — ${s.day.name}` : "Sessão"),
+      status: s.status,
+      startedAt: s.startedAt,
+      finishedAt: s.finishedAt,
+      durationSeconds: s.durationSeconds ?? 0,
+      totalVolumeKg: s.totalVolumeKg ?? 0,
+      completedSets: s.exercises.reduce((sum, ex) => sum + ex.sets.length, 0),
+      difficultyRating: s.feedback?.difficultyRating ?? null,
+    })),
+  };
+}
+
+// ─── Fichas do Aluno ─────────────────────────────────────────────
+
+export async function getStudentPlansData(studentId: string) {
+  const [plans, activeSessions] = await Promise.all([
+    db.workoutPlan.findMany({
+      where: { studentId, status: "PUBLISHED" },
+      orderBy: [{ isActive: "desc" }, { publishedAt: "desc" }],
+      include: {
+        trainer: { include: { user: { select: { name: true } } } },
+        days: {
+          orderBy: { orderIndex: "asc" },
+          include: {
+            exercises: {
+              orderBy: { orderIndex: "asc" },
+              include: {
+                exercise: {
+                  include: {
+                    primaryMuscle: true,
+                    equipment: true,
+                    media: {
+                      where: { isDistributable: true, reviewStatus: "APPROVED" },
+                      take: 1,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    }),
+    db.workoutSession.findMany({
+      where: {
+        studentId,
+        status: { in: ["IN_PROGRESS", "PAUSED"] },
+      },
+      orderBy: { startedAt: "desc" },
+    }),
+  ]);
+
+  return {
+    plans: plans.map((p) => ({
+      id: p.id,
+      name: p.name,
+      goal: p.goal,
+      version: p.version,
+      isActive: p.isActive,
+      publishedAt: p.publishedAt,
+      validUntil: p.endsAt,
+      trainerName: p.trainer.user.name,
+      days: p.days.map((d) => ({
+        id: d.id,
+        label: d.label,
+        name: d.name,
+        notes: d.notes,
+        activeSessionId:
+          activeSessions.find((s) => s.dayId === d.id)?.id ?? null,
+        exercises: d.exercises.map((ex) => ({
+          id: ex.id,
+          exerciseId: ex.exerciseId,
+          name: ex.exercise.namePt,
+          englishName: ex.exercise.nameEn,
+          muscleGroup: ex.exercise.primaryMuscle.namePt,
+          equipment: ex.exercise.equipment.namePt,
+          sets: ex.sets,
+          repsRange: ex.repsRange,
+          targetLoadKg: ex.targetLoadKg,
+          restSeconds: ex.restSeconds,
+          notes: ex.notes,
+          instructions:
+            ex.exercise.instructionStepsPt.length > 0
+              ? ex.exercise.instructionStepsPt
+              : ex.exercise.instructions
+                ? [ex.exercise.instructions]
+                : [],
+          hasAuthorizedMedia: ex.exercise.media.length > 0,
+          mediaUrl: ex.exercise.media[0]?.url ?? null,
+        })),
+      })),
+    })),
+  };
+}
+
+// ─── Iniciar ou Retomar Sessão ───────────────────────────────────
+
+export async function startOrResumeStudentSession(params: {
+  studentId: string;
+  actorUserId: string;
+  dayId: string;
+  clientSessionUuid?: string;
+  forceNew?: boolean;
+  ipAddress?: string | null;
+}) {
+  // Se o cliente enviou UUID idempotente, retorna a sessão já criada
+  if (params.clientSessionUuid) {
+    const existingByUuid = await db.workoutSession.findUnique({
+      where: { clientSessionUuid: params.clientSessionUuid },
+    });
+    if (existingByUuid) {
+      if (existingByUuid.studentId !== params.studentId) {
+        throw new HttpError(403, "FORBIDDEN_SESSION", "Sessão pertence a outro aluno.");
+      }
+      const full = await fetchFullSession(existingByUuid.id);
+      return { session: full, executionState: mapSessionToExecutionState(full), resumed: true };
+    }
+  }
+
+  const day = await db.workoutDay.findUnique({
+    where: { id: params.dayId },
+    include: {
+      plan: true,
+      exercises: {
+        orderBy: { orderIndex: "asc" },
+        include: {
+          exercise: {
+            include: {
+              primaryMuscle: true,
+              equipment: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!day || day.plan.studentId !== params.studentId) {
+    await recordAuditLog({
+      actorUserId: params.actorUserId,
+      trainerId: day?.plan.trainerId ?? null,
+      action: "CROSS_TENANT_ACCESS_BLOCKED",
+      entityType: "WorkoutDay",
+      entityId: params.dayId,
+      metadata: { reason: "Tentativa de iniciar divisão de treino de outro aluno." },
+      ipAddress: params.ipAddress ?? null,
+    });
+    throw new HttpError(
+      403,
+      "FORBIDDEN_WORKOUT_DAY",
+      "Você não tem permissão para iniciar esta ficha.",
+    );
+  }
+
+  if (day.plan.status !== "PUBLISHED") {
+    throw new HttpError(
+      400,
+      "PLAN_NOT_PUBLISHED",
+      "Esta ficha ainda está em rascunho e não foi publicada pelo personal.",
+    );
+  }
+
+  // Retoma sessão aberta existente deste dia, se houver e não foi forçada nova sessão
+  if (!params.forceNew) {
+    const openSession = await db.workoutSession.findFirst({
+      where: {
+        studentId: params.studentId,
+        dayId: day.id,
+        status: { in: ["IN_PROGRESS", "PAUSED"] },
+      },
+      orderBy: { startedAt: "desc" },
+    });
+    if (openSession) {
+      const full = await fetchFullSession(openSession.id);
+      return {
+        session: full,
+        executionState: mapSessionToExecutionState(full),
+        resumed: true,
+      };
+    }
+  }
+
+  // Busca última carga realizada para cada exerciseId deste aluno (apenas histórico real)
+  const exerciseIds = day.exercises.map((e) => e.exerciseId);
+  const previousExerciseSessions = await db.exerciseSession.findMany({
+    where: {
+      exerciseId: { in: exerciseIds },
+      session: {
+        studentId: params.studentId,
+        status: { in: ["COMPLETED", "PARTIALLY_COMPLETED"] },
+      },
+      sets: { some: { completed: true } },
+    },
+    orderBy: { session: { startedAt: "desc" } },
+    include: {
+      sets: {
+        where: { completed: true },
+        orderBy: { setNumber: "desc" },
+        take: 1,
+      },
+    },
+  });
+
+  const lastLoadMap = new Map<string, number>();
+  for (const prev of previousExerciseSessions) {
+    if (prev.exerciseId && !lastLoadMap.has(prev.exerciseId) && prev.sets[0]) {
+      lastLoadMap.set(prev.exerciseId, prev.sets[0].loadKg);
+    }
+  }
+
+  const snapshot = {
+    planId: day.plan.id,
+    planName: day.plan.name,
+    planVersion: day.plan.version,
+    dayId: day.id,
+    dayLabel: day.label,
+    dayName: day.name,
+    capturedAt: new Date().toISOString(),
+    exercises: day.exercises.map((item) => ({
+      workoutExerciseId: item.id,
+      exerciseId: item.exerciseId,
+      namePt: item.exercise.namePt,
+      muscleGroup: item.exercise.primaryMuscle.namePt,
+      equipment: item.exercise.equipment.namePt,
+      orderIndex: item.orderIndex,
+      sets: item.sets,
+      repsRange: item.repsRange,
+      targetLoadKg: item.targetLoadKg,
+      restSeconds: item.restSeconds,
+      notes: item.notes,
+      instructionStepsPt: item.exercise.instructionStepsPt,
+    })),
+  };
+
+  const created = await db.workoutSession.create({
+    data: {
+      trainerId: day.plan.trainerId,
+      studentId: params.studentId,
+      planId: day.plan.id,
+      dayId: day.id,
+      planVersion: day.plan.version,
+      planNameSnapshot: day.plan.name,
+      dayLabelSnapshot: `${day.label} — ${day.name}`,
+      prescriptionSnapshot: snapshot as Prisma.InputJsonValue,
+      status: "IN_PROGRESS",
+      machineState: "SET_IN_PROGRESS",
+      currentExerciseIndex: 0,
+      clientSessionUuid: params.clientSessionUuid ?? null,
+      lastSyncedAt: new Date(),
+      exercises: {
+        create: day.exercises.map((item) => ({
+          exerciseId: item.exerciseId,
+          exerciseNameSnapshot: item.exercise.namePt,
+          muscleGroupSnapshot: item.exercise.primaryMuscle.namePt,
+          equipmentSnapshot: item.exercise.equipment.namePt,
+          orderIndex: item.orderIndex,
+          prescribedSets: item.sets,
+          prescribedReps: item.repsRange,
+          prescribedTargetLoadKg: item.targetLoadKg,
+          lastLoadKgSnapshot: lastLoadMap.get(item.exerciseId) ?? null,
+          prescribedRestSeconds: item.restSeconds,
+          instructionsSnapshot: (
+            item.exercise.instructionStepsPt.length > 0
+              ? item.exercise.instructionStepsPt
+              : item.exercise.instructions
+                ? [item.exercise.instructions]
+                : []
+          ) as Prisma.InputJsonValue,
+          notesSnapshot: item.notes,
+          status: "PENDING",
+          notes: item.notes,
+        })),
+      },
+    },
+  });
+
+  await recordAuditLog({
+    actorUserId: params.actorUserId,
+    trainerId: day.plan.trainerId,
+    action: "WORKOUT_SESSION_STARTED",
+    entityType: "WorkoutSession",
+    entityId: created.id,
+    metadata: {
+      dayId: day.id,
+      planId: day.plan.id,
+      planVersion: day.plan.version,
+    },
+    ipAddress: params.ipAddress ?? null,
+  });
+
+  const full = await fetchFullSession(created.id);
+  return {
+    session: full,
+    executionState: mapSessionToExecutionState(full),
+    resumed: false,
+  };
+}
+
+export async function getStudentExecutionSession(params: {
+  studentId: string;
+  sessionId: string;
+  actorUserId: string;
+  ipAddress?: string | null;
+}) {
+  await assertStudentOwnsSession(
+    params.studentId,
+    params.sessionId,
+    params.actorUserId,
+    params.ipAddress,
+  );
+  const full = await fetchFullSession(params.sessionId);
+  const executionState = mapSessionToExecutionState(full);
+  const summary = buildExecutionSummary(executionState);
+  return { session: full, executionState, summary };
+}
+
+// ─── Motor de Execução no Servidor (Idempotente + Conflito Seguro) ────────
+
+export async function applyServerExecutionBatch(params: {
+  studentId: string;
+  sessionId: string;
+  actorUserId: string;
+  commands: ExecutionCommand[];
+  ipAddress?: string | null;
+}) {
+  await assertStudentOwnsSession(
+    params.studentId,
+    params.sessionId,
+    params.actorUserId,
+    params.ipAddress,
+  );
+
+  const existing = await fetchFullSession(params.sessionId);
+  let state = mapSessionToExecutionState(existing);
+
+  const processedIds: string[] = [];
+  const rejected: Array<{ clientMutationId: string; reason: string }> = [];
+  const serverNowMs = Date.now();
+  const maxSkewMs = 7 * 24 * 60 * 60 * 1000;
+
+  for (const cmd of params.commands) {
+    const rawNow = typeof cmd.nowMs === "number" ? cmd.nowMs : serverNowMs;
+    const boundedNowMs =
+      Math.abs(serverNowMs - rawNow) <= maxSkewMs ? rawNow : serverNowMs;
+
+    const res = applyExecutionCommand(state, { ...cmd, nowMs: boundedNowMs });
+    state = res.state;
+    if (res.applied) {
+      processedIds.push(cmd.clientMutationId);
+    } else if (
+      state.processedMutationIds.includes(cmd.clientMutationId) ||
+      res.reason?.includes("já processada")
+    ) {
+      // Idempotência: cliente pode remover da fila local
+      processedIds.push(cmd.clientMutationId);
+    } else {
+      rejected.push({
+        clientMutationId: cmd.clientMutationId,
+        reason: res.reason ?? "Comando recusado.",
+      });
+    }
+  }
+
+  const summary = buildExecutionSummary(state);
+
+  let dbStatus: SessionStatus = "IN_PROGRESS";
+  if (state.machineState === "COMPLETED") dbStatus = "COMPLETED";
+  else if (state.machineState === "PARTIALLY_COMPLETED") dbStatus = "PARTIALLY_COMPLETED";
+  else if (state.machineState === "PAUSED") dbStatus = "PAUSED";
+
+  await db.$transaction(async (tx) => {
+    await tx.workoutSession.update({
+      where: { id: state.sessionId },
+      data: {
+        status: dbStatus,
+        machineState: state.machineState,
+        currentExerciseIndex: state.currentExerciseIndex,
+        restStateJson: state.rest
+          ? (state.rest as unknown as Prisma.InputJsonValue)
+          : Prisma.DbNull,
+        pausedAt: state.pausedAtMs ? new Date(state.pausedAtMs) : null,
+        finishedAt: state.finishedAtMs ? new Date(state.finishedAtMs) : null,
+        durationSeconds:
+          state.machineState === "COMPLETED" ||
+          state.machineState === "PARTIALLY_COMPLETED"
+            ? summary.durationSeconds
+            : null,
+        totalVolumeKg: summary.totalVolumeKg,
+        notes: state.notes,
+        lastSyncedAt: new Date(),
+      },
+    });
+
+    for (const ex of state.exercises) {
+      await tx.exerciseSession.update({
+        where: { id: ex.id },
+        data: {
+          status: ex.status,
+          skippedReason: ex.skippedReason,
+          completedAt: ex.completedAt ? new Date(ex.completedAt) : null,
+        },
+      });
+
+      // Substitui os sets desse exercício de maneira consistente com o estado reduzido
+      await tx.setLog.deleteMany({
+        where: { exerciseSessionId: ex.id },
+      });
+
+      if (ex.sets.length > 0) {
+        await tx.setLog.createMany({
+          data: ex.sets.map((st) => ({
+            exerciseSessionId: ex.id,
+            setNumber: st.setNumber,
+            reps: st.reps,
+            loadKg: st.loadKg,
+            completed: true,
+            restUsedSeconds: st.restUsedSeconds ?? null,
+            notes: st.notes ?? null,
+            clientMutationId: st.clientMutationId,
+            completedAt: new Date(st.completedAt),
+          })),
+        });
+      }
+    }
+  });
+
+  if (
+    state.machineState === "COMPLETED" ||
+    state.machineState === "PARTIALLY_COMPLETED"
+  ) {
+    await recordAuditLog({
+      actorUserId: params.actorUserId,
+      trainerId: existing.trainerId,
+      action:
+        state.machineState === "COMPLETED"
+          ? "WORKOUT_SESSION_COMPLETED"
+          : "WORKOUT_SESSION_PARTIAL_COMPLETED",
+      entityType: "WorkoutSession",
+      entityId: existing.id,
+      metadata: {
+        durationSeconds: summary.durationSeconds,
+        totalVolumeKg: summary.totalVolumeKg,
+        completedExercises: summary.completedExercises,
+        skippedExercises: summary.skippedExercises,
+      },
+      ipAddress: params.ipAddress ?? null,
+    });
+  }
+
+  const updated = await fetchFullSession(params.sessionId);
+  const updatedState = mapSessionToExecutionState(updated);
+
+  return {
+    executionState: updatedState,
+    summary: buildExecutionSummary(updatedState),
+    processedIds,
+    rejectedIds: rejected.map((r) => r.clientMutationId),
+    rejected,
+  };
+}
+
+// ─── Feedback pós-treino ─────────────────────────────────────────
+
+const DIFFICULTY_MAP: Record<
+  DifficultyRating,
+  { effort: number; mood: string; label: string }
+> = {
+  TOO_EASY: { effort: 3, mood: "Muito fácil", label: "Muito fácil" },
+  ADEQUATE: { effort: 6, mood: "Adequado", label: "Adequado" },
+  TOO_HARD: { effort: 9, mood: "Muito difícil", label: "Muito difícil" },
+};
+
+export async function saveStudentWorkoutFeedback(params: {
+  studentId: string;
+  sessionId: string;
+  actorUserId: string;
+  difficultyRating: DifficultyRating;
+  painReported?: boolean;
+  comment?: string | null;
+  ipAddress?: string | null;
+}) {
+  const owned = await assertStudentOwnsSession(
+    params.studentId,
+    params.sessionId,
+    params.actorUserId,
+    params.ipAddress,
+  );
+
+  const mapped = DIFFICULTY_MAP[params.difficultyRating];
+
+  const feedback = await db.workoutFeedback.upsert({
+    where: { sessionId: owned.id },
+    create: {
+      sessionId: owned.id,
+      trainerId: owned.trainerId,
+      studentId: owned.studentId,
+      difficultyRating: params.difficultyRating,
+      perceivedEffort: mapped.effort,
+      mood: mapped.mood,
+      painReported: Boolean(params.painReported),
+      comment: params.comment?.trim() || null,
+    },
+    update: {
+      difficultyRating: params.difficultyRating,
+      perceivedEffort: mapped.effort,
+      mood: mapped.mood,
+      painReported: Boolean(params.painReported),
+      comment: params.comment?.trim() || null,
+    },
+  });
+
+  await recordAuditLog({
+    actorUserId: params.actorUserId,
+    trainerId: owned.trainerId,
+    action: "WORKOUT_FEEDBACK_SUBMITTED",
+    entityType: "WorkoutFeedback",
+    entityId: feedback.id,
+    metadata: {
+      sessionId: owned.id,
+      difficultyRating: params.difficultyRating,
+      painReported: Boolean(params.painReported),
+    },
+    ipAddress: params.ipAddress ?? null,
+  });
+
+  return feedback;
+}
+
+// ─── Histórico Real do Aluno (Fase 07) ───────────────────────────
+
+export async function getStudentHistory(studentId: string) {
+  const sessions = await db.workoutSession.findMany({
+    where: {
+      studentId,
+      status: { in: ["COMPLETED", "PARTIALLY_COMPLETED", "IN_PROGRESS", "PAUSED"] },
+    },
+    orderBy: { startedAt: "desc" },
+    take: 60,
+    include: {
+      plan: { select: { id: true, name: true } },
+      day: { select: { id: true, label: true, name: true } },
+      exercises: {
+        orderBy: { orderIndex: "asc" },
+        include: {
+          sets: { orderBy: { setNumber: "asc" } },
+        },
+      },
+      feedback: true,
+    },
+  });
+
+  return sessions.map((s) => ({
+    id: s.id,
+    planName: s.planNameSnapshot ?? s.plan?.name ?? "Ficha de Treino",
+    planVersion: s.planVersion,
+    dayLabel:
+      s.dayLabelSnapshot ??
+      (s.day ? `${s.day.label} — ${s.day.name}` : "Treino"),
+    status: s.status,
+    startedAt: s.startedAt,
+    finishedAt: s.finishedAt,
+    durationSeconds: s.durationSeconds ?? 0,
+    totalVolumeKg: s.totalVolumeKg ?? 0,
+    feedback: s.feedback
+      ? {
+          difficultyRating: s.feedback.difficultyRating,
+          mood: s.feedback.mood,
+          comment: s.feedback.comment,
+          painReported: s.feedback.painReported,
+        }
+      : null,
+    exercises: s.exercises.map((ex) => ({
+      id: ex.id,
+      name: ex.exerciseNameSnapshot,
+      muscleGroup: ex.muscleGroupSnapshot,
+      equipment: ex.equipmentSnapshot,
+      status: ex.status,
+      prescribedSets: ex.prescribedSets,
+      prescribedReps: ex.prescribedReps,
+      skippedReason: ex.skippedReason,
+      sets: ex.sets.map((st) => ({
+        setNumber: st.setNumber,
+        reps: st.reps,
+        loadKg: st.loadKg,
+        completedAt: st.completedAt,
+      })),
+    })),
+  }));
+}
+
+// ─── Evolução Real e Estrita do Aluno (Fase 07) ─────────────────
+
+export async function getStudentEvolution(params: {
+  studentId: string;
+  exerciseKey?: string;
+  periodDays?: number;
+}) {
+  const periodDays = params.periodDays ?? 90;
+  const since =
+    periodDays > 0 ? new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000) : null;
+
+  const sessions = await db.workoutSession.findMany({
+    where: {
+      studentId: params.studentId,
+      status: { in: ["COMPLETED", "PARTIALLY_COMPLETED"] },
+      ...(since ? { startedAt: { gte: since } } : {}),
+    },
+    orderBy: { startedAt: "asc" },
+    include: {
+      exercises: {
+        orderBy: { orderIndex: "asc" },
+        include: {
+          sets: {
+            where: { completed: true },
+            orderBy: { setNumber: "asc" },
+          },
+        },
+      },
+    },
+  });
+
+  // Agrupa estritamente por exerciseId + equipamento para nunca comparar unidades ou aparelhos incompatíveis
+  const exerciseSeriesMap = new Map<
+    string,
+    {
+      exerciseKey: string;
+      exerciseId: string | null;
+      exerciseName: string;
+      equipment: string;
+      muscleGroup: string;
+      unit: "kg";
+      points: Array<{
+        sessionId: string;
+        date: string;
+        maxLoadKg: number;
+        totalReps: number;
+        avgReps: number;
+        volumeKg: number;
+        setsCount: number;
+      }>;
+    }
+  >();
+
+  // Frequência semanal ISO (segunda a domingo)
+  const weeklyFrequencyMap = new Map<string, { weekLabel: string; count: number }>();
+
+  let completedWorkouts = 0;
+  let partialWorkouts = 0;
+  let totalSetsCompleted = 0;
+  let totalVolumeKg = 0;
+
+  for (const sess of sessions) {
+    if (sess.status === "COMPLETED") completedWorkouts += 1;
+    else if (sess.status === "PARTIALLY_COMPLETED") partialWorkouts += 1;
+
+    const dt = sess.finishedAt ?? sess.startedAt;
+    const dateStr = dt.toISOString().slice(0, 10);
+
+    // Calcula início da semana (segunda-feira) para agrupamento real de frequência
+    const weekStart = new Date(dt);
+    const dayOfWeek = weekStart.getUTCDay();
+    const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    weekStart.setUTCDate(weekStart.getUTCDate() + diffToMonday);
+    const weekKey = weekStart.toISOString().slice(0, 10);
+    const weekLabel = `${weekKey.slice(8, 10)}/${weekKey.slice(5, 7)}`;
+    const weekEntry = weeklyFrequencyMap.get(weekKey) ?? { weekLabel, count: 0 };
+    weekEntry.count += 1;
+    weeklyFrequencyMap.set(weekKey, weekEntry);
+
+    for (const ex of sess.exercises) {
+      if (ex.status === "SKIPPED" || ex.sets.length === 0) continue;
+
+      const maxLoadKg = Math.max(...ex.sets.map((s) => s.loadKg));
+      const totalReps = ex.sets.reduce((acc, s) => acc + s.reps, 0);
+      const avgReps = Number((totalReps / ex.sets.length).toFixed(1));
+      const volumeKg = Number(
+        ex.sets.reduce((acc, s) => acc + s.loadKg * s.reps, 0).toFixed(2),
+      );
+
+      totalSetsCompleted += ex.sets.length;
+      totalVolumeKg += volumeKg;
+
+      const key = `${ex.exerciseId ?? ex.exerciseNameSnapshot}::${ex.equipmentSnapshot}`;
+      const existing = exerciseSeriesMap.get(key) ?? {
+        exerciseKey: key,
+        exerciseId: ex.exerciseId,
+        exerciseName: ex.exerciseNameSnapshot,
+        equipment: ex.equipmentSnapshot,
+        muscleGroup: ex.muscleGroupSnapshot,
+        unit: "kg",
+        points: [],
+      };
+      existing.points.push({
+        sessionId: sess.id,
+        date: dateStr,
+        maxLoadKg,
+        totalReps,
+        avgReps,
+        volumeKg,
+        setsCount: ex.sets.length,
+      });
+      exerciseSeriesMap.set(key, existing);
+    }
+  }
+
+  const trackedExercises = Array.from(exerciseSeriesMap.values()).sort(
+    (a, b) => b.points.length - a.points.length,
+  );
+
+  const selected =
+    (params.exerciseKey
+      ? trackedExercises.find((e) => e.exerciseKey === params.exerciseKey)
+      : trackedExercises[0]) ?? null;
+
+  return {
+    periodDays,
+    summary: {
+      totalCompletedAndPartial: completedWorkouts + partialWorkouts,
+      completedWorkouts,
+      partialWorkouts,
+      totalSetsCompleted,
+      totalVolumeKg: Number(totalVolumeKg.toFixed(2)),
+    },
+    weeklyFrequency: Array.from(weeklyFrequencyMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([weekStart, data]) => ({
+        weekStart,
+        ...data,
+      })),
+    trackedExercises: trackedExercises.map((e) => ({
+      exerciseKey: e.exerciseKey,
+      exerciseName: e.exerciseName,
+      equipment: e.equipment,
+      muscleGroup: e.muscleGroup,
+      unit: e.unit,
+      sessionsCount: e.points.length,
+      hasEnoughData: e.points.length >= 2,
+      latestLoadKg: e.points[e.points.length - 1]?.maxLoadKg ?? null,
+    })),
+    selectedSeries: selected
+      ? {
+          ...selected,
+          hasEnoughData: selected.points.length >= 2,
+        }
+      : null,
+  };
+}
+
+// ─── Perfil do Aluno ─────────────────────────────────────────────
+
+export async function getStudentProfileData(studentId: string) {
+  const [student, activeLink, completedCount, partialCount, feedbackCount] =
+    await Promise.all([
+      db.studentProfile.findUniqueOrThrow({
+        where: { id: studentId },
+        include: { user: { select: { name: true, email: true, createdAt: true } } },
+      }),
+      db.trainerStudent.findFirst({
+        where: { studentId, status: "ACTIVE" },
+        include: {
+          trainer: {
+            include: { user: { select: { name: true, email: true } } },
+          },
+        },
+      }),
+      db.workoutSession.count({
+        where: { studentId, status: "COMPLETED" },
+      }),
+      db.workoutSession.count({
+        where: { studentId, status: "PARTIALLY_COMPLETED" },
+      }),
+      db.workoutFeedback.count({
+        where: { studentId },
+      }),
+    ]);
+
+  return {
+    student: {
+      id: student.id,
+      name: student.user.name,
+      email: student.user.email,
+      goal: student.goal,
+      notes: student.notes,
+      memberSince: student.user.createdAt,
+    },
+    trainer: activeLink
+      ? {
+          name: activeLink.trainer.user.name,
+          email: activeLink.trainer.user.email,
+          brandName: activeLink.trainer.brandName,
+          cref: activeLink.trainer.cref,
+        }
+      : null,
+    stats: {
+      completedWorkouts: completedCount,
+      partialWorkouts: partialCount,
+      feedbackCount,
+    },
+  };
+}

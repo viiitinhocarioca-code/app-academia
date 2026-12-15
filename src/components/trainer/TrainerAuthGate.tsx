@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Lock, LogIn } from "lucide-react";
 import { Button, Card } from "@/components/ui/primitives";
 
+const ALLOW_DEMO_LOGIN = process.env.NODE_ENV !== "production";
+
 export function TrainerAuthPrompt({
   onAuthenticated,
 }: {
@@ -57,14 +59,16 @@ export function TrainerAuthPrompt({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            onClick={handleQuickTrainerLogin}
-            loading={loading}
-            size="md"
-          >
-            <LogIn className="h-4 w-4" />
-            Entrar como Personal (Seed)
-          </Button>
+          {ALLOW_DEMO_LOGIN && (
+            <Button
+              onClick={handleQuickTrainerLogin}
+              loading={loading}
+              size="md"
+            >
+              <LogIn className="h-4 w-4" />
+              Entrar como Personal (Seed)
+            </Button>
+          )}
           <Link
             href="/login"
             className="inline-flex min-h-[44px] items-center rounded-[12px] border border-white/10 bg-[#242424] px-4 text-sm font-medium text-[#F5F5F5] hover:bg-[#2c2c2c]"

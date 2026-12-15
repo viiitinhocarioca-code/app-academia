@@ -1,201 +1,458 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   CalendarCheck,
   Clock,
   Dumbbell,
-  Flame,
   History,
   Play,
+  RotateCcw,
+  UserCheck,
+  WifiOff,
 } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
-import { Badge, Card, ProgressBar } from "@/components/ui/primitives";
-import {
-  DEMO_SESSIONS,
-  DEMO_STUDENT,
-  DEMO_WORKOUT_DAYS,
-} from "@/data/demo";
+import { StudentAuthPrompt } from "@/components/student/StudentAuthGate";
+import { Badge, Button, Card, ProgressBar } from "@/components/ui/primitives";
+import { generateMutationId, createOfflineExecutionStore } from "@/modules/execution/offline-store";
+
+interface StudentHomePayload {
+  student: { id: string; name: string; email: string; goal: string | null };
+  trainerName: string;
+  activePlan: {
+    id: string;
+    name: string;
+    goal: string | null;
+    version: number;
+    validUntil: string | null;
+    days: Array<{ id: string; label: string; name: string; exerciseCount: number }>;
+  } | null;
+  suggestedDay: {
+    id: string;
+    label: string;
+    name: string;
+    exerciseCount: number;
+    planId: string;
+    planName: string;
+  } | null;
+  inProgressSession: {
+    id: string;
+    dayId: string | null;
+    planId: string | null;
+    planName: string;
+    dayLabel: string;
+    status: string;
+    startedAt: string;
+    completedSets: number;
+    prescribedSets: number;
+  } | null;
+  recentSessions: Array<{
+    id: string;
+    planName: string;
+    dayLabel: string;
+    status: string;
+    startedAt: string;
+    finishedAt: string | null;
+    durationSeconds: number;
+    totalVolumeKg: number;
+    completedSets: number;
+    difficultyRating: string | null;
+  }>;
+}
+
+function formatDuration(seconds: number) {
+  const mins = Math.max(1, Math.round(seconds / 60));
+  return `${mins} min`;
+}
 
 export default function StudentHomePage() {
-  const todayWorkout = DEMO_WORKOUT_DAYS[0];
-  const lastSession = DEMO_SESSIONS[0];
-  const weekDays = [
-    { label: "S", done: true },
-    { label: "T", done: true },
-    { label: "Q", done: false },
-    { label: "Q", done: true },
-    { label: "S", done: false },
-    { label: "S", done: false },
-    { label: "D", done: false },
-  ];
+  const router = useRouter();
+  const [data, setData] = useState<StudentHomePayload | null>(null);
+  const [needsAuth, setNeedsAuth] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [offlineActiveSessionId, setOfflineActiveSessionId] = useState<string | null>(null);
+
+  const loadHome = useCallback(async () => {
+    try {
+      const res = await fetch("/api/student/home", { cache: "no-store" });
+      if (res.status === 401 || res.status === 403) {
+        setNeedsAuth(true);
+        setLoading(false);
+        return;
+      }
+      if (!res.ok) {
+        setError("Não foi possível carregar sua tela inicial.");
+        setLoading(false);
+        return;
+      }
+      const json = (await res.json()) as StudentHomePayload;
+      setNeedsAuth(false);
+      setData(json);
+    } catch {
+      const store = createOfflineExecutionStore();
+      const cached = store.getActiveSession();
+      if (cached) {
+        setOfflineActiveSessionId(cached.sessionId);
+      } else {
+        setError("Sem conexão no momento. Conecte-se para carregar suas fichas.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/student/home", { cache: "no-store" })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 403) {
+          setNeedsAuth(true);
+          return;
+        }
+        if (!res.ok) {
+          setError("Não foi possível carregar sua tela inicial.");
+          return;
+        }
+        const json = (await res.json()) as StudentHomePayload;
+        setData(json);
+        setNeedsAuth(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const store = createOfflineExecutionStore();
+        const cached = store.getActiveSession();
+        if (cached) {
+          setOfflineActiveSessionId(cached.sessionId);
+        } else {
+          setError("Sem conexão no momento. Conecte-se para carregar suas fichas.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleStartSuggested(dayId: string) {
+    if (starting) return;
+    setStarting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/student/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dayId,
+          clientSessionUuid: generateMutationId("sess"),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? "Erro ao iniciar treino.");
+        setStarting(false);
+        return;
+      }
+      const store = createOfflineExecutionStore();
+      store.saveServerSessionSnapshot(json.executionState);
+      router.push(`/app/treinos/${json.executionState.sessionId}/executar`);
+    } catch {
+      setError("Não foi possível conectar ao servidor para iniciar uma nova sessão.");
+      setStarting(false);
+    }
+  }
+
+  const firstName = data?.student.name.split(" ")[0] ?? "Aluno";
 
   return (
     <StudentShell>
-      {/* Cabeçalho direto do aluno */}
-      <div className="flex items-center justify-between pt-2">
-        <div>
-          <p className="text-sm text-[#A1A1AA]">Bom treino hoje,</p>
-          <h1 className="text-2xl font-bold tracking-tight text-[#F5F5F5]">
-            {DEMO_STUDENT.firstName}
+      {needsAuth ? (
+        <div className="pt-4">
+          <h1 className="mb-4 text-2xl font-bold tracking-tight text-[#F5F5F5]">
+            Área do Aluno
           </h1>
+          <StudentAuthPrompt onAuthenticated={loadHome} />
         </div>
-        <div className="flex items-center gap-1.5 rounded-full border border-[#CDFA48]/30 bg-[#CDFA48]/10 px-3 py-1.5 text-xs font-semibold text-[#CDFA48]">
-          <Flame className="h-4 w-4 fill-current" />
-          <span className="tabular-nums">{DEMO_STUDENT.streakDays} dias</span>
+      ) : loading ? (
+        <div className="space-y-4 pt-4">
+          <div className="h-14 animate-pulse rounded-[16px] bg-[#171717]" />
+          <div className="h-52 animate-pulse rounded-[24px] bg-[#171717]" />
+          <div className="h-32 animate-pulse rounded-[18px] bg-[#171717]" />
         </div>
-      </div>
-
-      {/* Card Hero — Treino de Hoje (visual fitness estratégico + CTA de 1 toque) */}
-      <section className="mt-5">
-        <div className="relative overflow-hidden rounded-[24px] border border-[#CDFA48]/25 bg-[#171717] p-5">
-          {/* Elemento visual geométrico sutil de performance */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-[#CDFA48]/10 blur-2xl"
-          />
-
-          <div className="relative flex items-center justify-between gap-2">
-            <Badge tone="accent">Treino do dia</Badge>
-            <span className="flex items-center gap-1 text-xs text-[#A1A1AA]">
-              <Clock className="h-3.5 w-3.5" />
-              ~{todayWorkout.estimatedMinutes} min
-            </span>
-          </div>
-
-          <h2 className="relative mt-3 text-2xl font-bold tracking-tight text-[#F5F5F5]">
-            {todayWorkout.label} · {todayWorkout.title}
-          </h2>
-          <p className="relative mt-1 text-sm text-[#A1A1AA]">
-            {todayWorkout.subtitle}
-          </p>
-
-          <div className="relative mt-4 flex flex-wrap gap-2">
-            {todayWorkout.muscles.map((muscle) => (
-              <span
-                key={muscle}
-                className="rounded-full bg-[#242424] px-3 py-1 text-xs font-medium text-[#F5F5F5]"
-              >
-                {muscle}
-              </span>
-            ))}
-          </div>
-
-          <div className="relative mt-5 grid grid-cols-[1fr_auto] gap-2.5">
+      ) : offlineActiveSessionId && !data ? (
+        <div className="space-y-4 pt-4">
+          <Card padding="lg" className="border-[#CDFA48]/40">
+            <div className="flex items-start gap-3">
+              <WifiOff className="mt-0.5 h-5 w-5 text-[#CDFA48]" />
+              <div>
+                <h1 className="text-lg font-bold text-[#F5F5F5]">
+                  Treino salvo offline encontrado
+                </h1>
+                <p className="mt-1 text-sm text-[#A1A1AA]">
+                  Você está sem conexão, mas sua sessão ativa continua salva no dispositivo.
+                </p>
+              </div>
+            </div>
             <Link
-              href={`/app/treinos/${todayWorkout.id}/executar`}
-              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-[14px] bg-[#CDFA48] px-5 text-base font-semibold text-[#090909] transition-colors hover:bg-[#d8ff66] active:bg-[#b7e235]"
+              href={`/app/treinos/${offlineActiveSessionId}/executar`}
+              className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#CDFA48] px-4 text-sm font-semibold text-[#090909]"
             >
               <Play className="h-4 w-4 fill-current" />
-              Iniciar Treino A
+              Retomar treino offline
             </Link>
-            <Link
-              href={`/app/treinos/${todayWorkout.id}`}
-              className="inline-flex min-h-[52px] items-center justify-center rounded-[14px] border border-white/10 bg-[#242424] px-4 text-sm font-medium text-[#F5F5F5] hover:bg-[#2c2c2c]"
-            >
-              Ver ficha
-            </Link>
-          </div>
+          </Card>
         </div>
-      </section>
-
-      {/* Consistência Semanal */}
-      <section className="mt-5">
-        <Card>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <CalendarCheck className="h-4 w-4 text-[#CDFA48]" />
-              <h2 className="text-sm font-semibold text-[#F5F5F5]">
-                Meta da semana
-              </h2>
-            </div>
-            <span className="tabular-nums text-xs font-semibold text-[#CDFA48]">
-              {DEMO_STUDENT.weeklyDone} de {DEMO_STUDENT.weeklyGoal} treinos
-            </span>
-          </div>
-
-          <div className="mt-3">
-            <ProgressBar value={DEMO_STUDENT.weeklyDone} max={DEMO_STUDENT.weeklyGoal} />
-          </div>
-
-          <div className="mt-4 grid grid-cols-7 gap-1.5">
-            {weekDays.map((day, idx) => (
-              <div
-                key={idx}
-                className={`flex h-10 flex-col items-center justify-center rounded-[12px] text-xs font-semibold ${
-                  day.done
-                    ? "bg-[#CDFA48] text-[#090909]"
-                    : "bg-[#242424] text-[#A1A1AA]"
-                }`}
-              >
-                {day.label}
-              </div>
-            ))}
-          </div>
-        </Card>
-      </section>
-
-      {/* Próximas Fichas & Último Treino */}
-      <section className="mt-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-[#F5F5F5]">
-            Suas fichas ativas
-          </h2>
-          <Link
-            href="/app/treinos"
-            className="inline-flex min-h-[44px] items-center gap-1 text-xs font-medium text-[#CDFA48]"
-          >
-            Ver todas
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        <div className="space-y-2.5">
-          {DEMO_WORKOUT_DAYS.slice(1).map((day) => (
-            <Link
-              key={day.id}
-              href={`/app/treinos/${day.id}`}
-              className="flex min-h-[68px] items-center justify-between rounded-[16px] border border-white/[0.08] bg-[#171717] px-4 py-3 transition-colors hover:bg-[#242424]"
-            >
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[#242424] text-[#CDFA48]">
-                  <Dumbbell className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-[#F5F5F5]">
-                    {day.label} · {day.title}
-                  </p>
-                  <p className="text-xs text-[#A1A1AA]">
-                    {day.exercises.length} exercícios · {day.lastDoneLabel}
-                  </p>
-                </div>
-              </div>
-              <ArrowRight className="h-4 w-4 text-[#A1A1AA]" />
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section className="mt-5">
-        <Link
-          href="/app/historico"
-          className="flex items-center justify-between rounded-[16px] border border-white/[0.08] bg-[#171717] p-4 transition-colors hover:bg-[#242424]"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#242424] text-[#F5F5F5]">
-              <History className="h-4 w-4" />
-            </div>
+      ) : data ? (
+        <>
+          <div className="flex items-center justify-between pt-2">
             <div>
-              <p className="text-xs text-[#A1A1AA]">Último treino concluído</p>
-              <p className="text-sm font-semibold text-[#F5F5F5]">
-                {lastSession.dayLabel} · {lastSession.highlight}
-              </p>
+              <p className="text-sm text-[#A1A1AA]">Bom treino hoje,</p>
+              <h1 className="text-2xl font-bold tracking-tight text-[#F5F5F5]">
+                {firstName}
+              </h1>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-full border border-white/10 bg-[#171717] px-3 py-1.5 text-xs font-medium text-[#A1A1AA]">
+              <UserCheck className="h-3.5 w-3.5 text-[#CDFA48]" />
+              <span className="max-w-[130px] truncate">{data.trainerName}</span>
             </div>
           </div>
-          <span className="tabular-nums text-xs font-medium text-[#CDFA48]">
-            {lastSession.totalVolumeKg.toLocaleString("pt-BR")} kg
-          </span>
-        </Link>
-      </section>
+
+          {error && (
+            <div className="mt-4 rounded-[14px] border border-red-400/30 bg-red-400/10 px-4 py-3 text-xs text-red-300">
+              {error}
+            </div>
+          )}
+
+          {/* Card de treino em andamento */}
+          {data.inProgressSession && (
+            <section className="mt-5">
+              <div className="rounded-[24px] border border-[#CDFA48]/40 bg-[#171717] p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <Badge tone="accent">
+                    {data.inProgressSession.status === "PAUSED"
+                      ? "Treino pausado"
+                      : "Treino em andamento"}
+                  </Badge>
+                  <span className="tabular-nums text-xs text-[#A1A1AA]">
+                    {data.inProgressSession.completedSets}/
+                    {data.inProgressSession.prescribedSets} séries
+                  </span>
+                </div>
+
+                <h2 className="mt-3 text-xl font-bold text-[#F5F5F5]">
+                  {data.inProgressSession.dayLabel}
+                </h2>
+                <p className="mt-0.5 text-xs text-[#A1A1AA]">
+                  {data.inProgressSession.planName}
+                </p>
+
+                <ProgressBar
+                  value={data.inProgressSession.completedSets}
+                  max={Math.max(1, data.inProgressSession.prescribedSets)}
+                  className="mt-3"
+                />
+
+                <Link
+                  href={`/app/treinos/${data.inProgressSession.id}/executar`}
+                  className="mt-4 inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#CDFA48] px-5 text-base font-semibold text-[#090909] transition-colors hover:bg-[#d8ff66]"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Retomar treino agora
+                </Link>
+              </div>
+            </section>
+          )}
+
+          {/* Próximo treino sugerido */}
+          <section className="mt-5">
+            {data.suggestedDay ? (
+              <div className="relative overflow-hidden rounded-[24px] border border-white/[0.08] bg-[#171717] p-5">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-[#CDFA48]/10 blur-2xl"
+                />
+                <div className="relative flex items-center justify-between gap-2">
+                  <Badge tone="neutral">Próximo treino sugerido</Badge>
+                  <span className="tabular-nums text-xs text-[#A1A1AA]">
+                    {data.suggestedDay.exerciseCount} exercícios
+                  </span>
+                </div>
+
+                <h2 className="relative mt-3 text-2xl font-bold tracking-tight text-[#F5F5F5]">
+                  {data.suggestedDay.label} · {data.suggestedDay.name}
+                </h2>
+                <p className="relative mt-1 text-sm text-[#A1A1AA]">
+                  Ficha: {data.suggestedDay.planName}
+                  {data.activePlan ? ` (v${data.activePlan.version})` : ""}
+                </p>
+
+                <div className="relative mt-5 grid grid-cols-[1fr_auto] gap-2.5">
+                  <Button
+                    variant={data.inProgressSession ? "secondary" : "primary"}
+                    size="lg"
+                    loading={starting}
+                    onClick={() => handleStartSuggested(data.suggestedDay!.id)}
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    Iniciar {data.suggestedDay.label}
+                  </Button>
+                  <Link
+                    href={`/app/treinos/${data.suggestedDay.id}`}
+                    className="inline-flex min-h-[50px] items-center justify-center rounded-[14px] border border-white/10 bg-[#242424] px-4 text-sm font-medium text-[#F5F5F5] hover:bg-[#2c2c2c]"
+                  >
+                    Ver ficha
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <Card padding="lg">
+                <div className="flex items-start gap-3">
+                  <Dumbbell className="mt-0.5 h-5 w-5 text-[#A1A1AA]" />
+                  <div>
+                    <h2 className="text-base font-semibold text-[#F5F5F5]">
+                      Nenhuma ficha publicada ainda
+                    </h2>
+                    <p className="mt-1 text-sm text-[#A1A1AA]">
+                      Seu personal trainer ({data.trainerName}) ainda não publicou uma ficha ativa para você.
+                    </p>
+                  </div>
+                </div>
+              </Card>
+            )}
+          </section>
+
+          {/* Resumo da ficha atual */}
+          {data.activePlan && (
+            <section className="mt-5">
+              <div className="mb-2.5 flex items-center justify-between">
+                <h2 className="text-base font-semibold text-[#F5F5F5]">
+                  Ficha atual · {data.activePlan.name}
+                </h2>
+                <Link
+                  href="/app/treinos"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#CDFA48]"
+                >
+                  Todas as divisões
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {data.activePlan.days.map((day) => (
+                  <Link key={day.id} href={`/app/treinos/${day.id}`}>
+                    <Card interactive padding="sm" className="h-full">
+                      <div className="flex items-center justify-between">
+                        <span className="rounded-md bg-[#CDFA48]/15 px-2 py-0.5 text-xs font-bold text-[#CDFA48]">
+                          {day.label}
+                        </span>
+                        <span className="tabular-nums text-[11px] text-[#A1A1AA]">
+                          {day.exerciseCount} ex.
+                        </span>
+                      </div>
+                      <p className="mt-2 truncate text-sm font-semibold text-[#F5F5F5]">
+                        {day.name}
+                      </p>
+                    </Card>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Atividade recente real */}
+          <section className="mt-6">
+            <div className="mb-2.5 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-[#F5F5F5]">
+                <History className="h-4 w-4 text-[#A1A1AA]" />
+                Atividade recente
+              </h2>
+              <Link
+                href="/app/historico"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#A1A1AA] hover:text-[#F5F5F5]"
+              >
+                Histórico completo
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            {data.recentSessions.length === 0 ? (
+              <Card>
+                <p className="text-sm text-[#A1A1AA]">
+                  Nenhum treino registrado ainda. Conclua sua primeira sessão para acompanhar o histórico real aqui.
+                </p>
+              </Card>
+            ) : (
+              <div className="space-y-2.5">
+                {data.recentSessions.slice(0, 4).map((sess) => (
+                  <Card key={sess.id} padding="sm">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-[#F5F5F5]">
+                          {sess.dayLabel}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[#A1A1AA]">
+                          {new Date(sess.startedAt).toLocaleDateString("pt-BR")} ·{" "}
+                          {sess.completedSets} séries ·{" "}
+                          {Math.round(sess.totalVolumeKg)} kg
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1">
+                        <Badge
+                          tone={
+                            sess.status === "COMPLETED" ? "success" : "warning"
+                          }
+                        >
+                          {sess.status === "COMPLETED"
+                            ? "Concluído"
+                            : "Parcial"}
+                        </Badge>
+                        <span className="flex items-center gap-1 text-[11px] text-[#A1A1AA]">
+                          <Clock className="h-3 w-3" />
+                          {formatDuration(sess.durationSeconds)}
+                        </span>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="mt-5">
+            <Link href="/app/evolucao">
+              <Card interactive className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#CDFA48]/15 text-[#CDFA48]">
+                    <CalendarCheck className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-[#F5F5F5]">
+                      Acompanhar evolução real
+                    </p>
+                    <p className="text-xs text-[#A1A1AA]">
+                      Gráficos de carga, repetições e frequência semanal
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 text-[#A1A1AA]" />
+              </Card>
+            </Link>
+          </section>
+        </>
+      ) : (
+        <Card className="mt-4">
+          <p className="text-sm text-red-400">
+            {error ?? "Erro inesperado ao carregar tela inicial."}
+          </p>
+        </Card>
+      )}
     </StudentShell>
   );
 }

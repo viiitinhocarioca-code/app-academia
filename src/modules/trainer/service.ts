@@ -31,11 +31,13 @@ export async function getTrainerDashboardData(trainerId: string) {
       where: { trainerId, status: "PUBLISHED", isActive: true },
     }),
     db.workoutPlan.count({ where: { trainerId, status: "DRAFT" } }),
-    db.workoutSession.count({ where: { trainerId, status: "COMPLETED" } }),
+    db.workoutSession.count({
+      where: { trainerId, status: { in: ["COMPLETED", "PARTIALLY_COMPLETED"] } },
+    }),
     db.workoutSession.count({
       where: {
         trainerId,
-        status: "COMPLETED",
+        status: { in: ["COMPLETED", "PARTIALLY_COMPLETED"] },
         finishedAt: { gte: sevenDaysAgo },
       },
     }),
@@ -74,7 +76,7 @@ export async function getTrainerDashboardData(trainerId: string) {
               take: 1,
             },
             workoutSessions: {
-              where: { trainerId, status: "COMPLETED" },
+              where: { trainerId, status: { in: ["COMPLETED", "PARTIALLY_COMPLETED"] } },
               orderBy: { finishedAt: "desc" },
               take: 1,
               select: { finishedAt: true },
@@ -265,38 +267,43 @@ export async function createTrainerStudentDirect(params: {
       );
     }
 
-    const link = await db.trainerStudent.upsert({
+    const ownExistingLink = await db.trainerStudent.findUnique({
       where: {
         trainerId_studentId: {
           trainerId: params.trainerId,
           studentId: existing.studentProfile.id,
         },
       },
-      update: { status: "ACTIVE", endedAt: null },
-      create: {
-        trainerId: params.trainerId,
-        studentId: existing.studentProfile.id,
-        status: "ACTIVE",
-      },
     });
+
+    if (ownExistingLink && ownExistingLink.status !== "ARCHIVED") {
+      return {
+        studentId: existing.studentProfile.id,
+        userId: existing.id,
+        email: existing.email,
+        name: existing.name,
+        linkStatus: ownExistingLink.status,
+        temporaryPassword: null,
+      };
+    }
 
     await recordAuditLog({
       actorUserId: params.actorUserId,
       trainerId: params.trainerId,
-      action: "TRAINER_STUDENT_LINKED",
+      action: "CROSS_TENANT_ACCESS_BLOCKED",
       entityType: "StudentProfile",
       entityId: existing.studentProfile.id,
+      metadata: {
+        reason: "Tentativa de vincular aluno já cadastrado sem convite aceito.",
+      },
       ipAddress: params.ipAddress ?? null,
     });
 
-    return {
-      studentId: existing.studentProfile.id,
-      userId: existing.id,
-      email: existing.email,
-      name: existing.name,
-      linkStatus: link.status,
-      temporaryPassword: null,
-    };
+    throw new HttpError(
+      409,
+      "EXISTING_STUDENT_REQUIRES_INVITE",
+      "Já existe uma conta de aluno com este e-mail. Envie um convite para que o aluno aprove o vínculo.",
+    );
   }
 
   const rawPassword = params.initialPassword?.trim() || generateOpaqueToken(6);
@@ -420,10 +427,30 @@ export async function getTrainerStudentComprehensive(params: {
     }
   >();
 
+  const weeklyFrequencyMap = new Map<string, { weekLabel: string; count: number }>();
+  let completedWorkoutsCount = 0;
+  let partialWorkoutsCount = 0;
+
   const chronologicalSessions = [...student.workoutSessions].reverse();
   for (const sess of chronologicalSessions) {
+    if (sess.status === "COMPLETED") completedWorkoutsCount += 1;
+    else if (sess.status === "PARTIALLY_COMPLETED") partialWorkoutsCount += 1;
+
+    if (sess.status === "COMPLETED" || sess.status === "PARTIALLY_COMPLETED") {
+      const dt = sess.finishedAt ?? sess.startedAt;
+      const ws = new Date(dt);
+      const dow = ws.getUTCDay();
+      ws.setUTCDate(ws.getUTCDate() + (dow === 0 ? -6 : 1 - dow));
+      const weekKey = ws.toISOString().slice(0, 10);
+      const weekLabel = `${weekKey.slice(8, 10)}/${weekKey.slice(5, 7)}`;
+      const wEntry = weeklyFrequencyMap.get(weekKey) ?? { weekLabel, count: 0 };
+      wEntry.count += 1;
+      weeklyFrequencyMap.set(weekKey, wEntry);
+    }
+
     const dateStr = (sess.finishedAt ?? sess.startedAt).toISOString().slice(0, 10);
     for (const exSess of sess.exercises) {
+      if (exSess.status === "SKIPPED") continue;
       const completedSets = exSess.sets.filter((st) => st.completed);
       if (completedSets.length === 0) continue;
 
@@ -433,9 +460,9 @@ export async function getTrainerStudentComprehensive(params: {
         0,
       );
 
-      const key = exSess.exerciseId ?? exSess.exerciseNameSnapshot;
+      const key = `${exSess.exerciseId ?? exSess.exerciseNameSnapshot}::${exSess.equipmentSnapshot}`;
       const entry = progressionMap.get(key) ?? {
-        exerciseName: exSess.exerciseNameSnapshot,
+        exerciseName: `${exSess.exerciseNameSnapshot} (${exSess.equipmentSnapshot})`,
         points: [],
       };
       entry.points.push({ date: dateStr, maxLoadKg, totalVolumeKg });
@@ -446,6 +473,13 @@ export async function getTrainerStudentComprehensive(params: {
   return {
     linkStatus: link.status,
     student,
+    workoutStats: {
+      completedCount: completedWorkoutsCount,
+      partialCount: partialWorkoutsCount,
+    },
+    weeklyFrequency: Array.from(weeklyFrequencyMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([weekStart, data]) => ({ weekStart, ...data })),
     loadProgression: Array.from(progressionMap.entries()).map(
       ([exerciseKey, data]) => ({
         exerciseKey,
@@ -514,13 +548,25 @@ export async function updateTrainerStudentAndLink(params: {
     });
 
     const link = params.linkStatus
-      ? await tx.trainerStudent.update({
-          where: { id: existingLink.id },
-          data: {
-            status: params.linkStatus,
-            endedAt: params.linkStatus === "ARCHIVED" ? new Date() : null,
-          },
-        })
+      ? await (async () => {
+          if (
+            existingLink.status === "ARCHIVED" &&
+            params.linkStatus !== "ARCHIVED"
+          ) {
+            throw new HttpError(
+              400,
+              "ARCHIVED_LINK_REQUIRES_INVITE",
+              "Vínculos arquivados exigem novo convite aceito pelo aluno.",
+            );
+          }
+          return tx.trainerStudent.update({
+            where: { id: existingLink.id },
+            data: {
+              status: params.linkStatus,
+              endedAt: params.linkStatus === "ARCHIVED" ? new Date() : null,
+            },
+          });
+        })()
       : existingLink;
 
     return { profile, link };
@@ -557,6 +603,32 @@ export interface PlanDayPayload {
   }>;
 }
 
+async function assertExercisesAccessibleToTrainer(
+  tx: Prisma.TransactionClient,
+  trainerId: string,
+  days: PlanDayPayload[],
+) {
+  const exerciseIds = Array.from(
+    new Set(days.flatMap((d) => d.exercises.map((e) => e.exerciseId))),
+  );
+  if (exerciseIds.length === 0) return;
+
+  const accessibleCount = await tx.exercise.count({
+    where: {
+      id: { in: exerciseIds },
+      OR: [{ trainerId: null }, { trainerId }],
+    },
+  });
+
+  if (accessibleCount !== exerciseIds.length) {
+    throw new HttpError(
+      403,
+      "FORBIDDEN_EXERCISE_REFERENCE",
+      "Um ou mais exercícios informados não pertencem à biblioteca global nem ao seu ambiente.",
+    );
+  }
+}
+
 export async function createTrainerPlan(params: {
   trainerId: string;
   actorUserId: string;
@@ -580,6 +652,7 @@ export async function createTrainerPlan(params: {
   const now = new Date();
 
   const plan = await db.$transaction(async (tx) => {
+    await assertExercisesAccessibleToTrainer(tx, params.trainerId, params.days);
     if (isPublishing) {
       // Desativa planos publicados anteriores sem apagar histórico nem sessões
       await tx.workoutPlan.updateMany({
@@ -695,6 +768,7 @@ export async function replaceTrainerPlanContent(params: {
 
     // Remove apenas os dias prescritos atuais; WorkoutSession.dayId possui onDelete: SetNull
     // e prescriptionSnapshot + ExerciseSession preservam integralmente o histórico executado!
+    await assertExercisesAccessibleToTrainer(tx, params.trainerId, params.days);
     await tx.workoutDay.deleteMany({
       where: { planId: existing.id },
     });

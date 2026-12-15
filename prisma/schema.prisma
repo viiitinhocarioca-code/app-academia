@@ -45,8 +45,16 @@ enum MediaReviewStatus {
 
 enum SessionStatus {
   IN_PROGRESS
+  PAUSED
   COMPLETED
+  PARTIALLY_COMPLETED
   ABANDONED
+}
+
+enum DifficultyRating {
+  TOO_EASY
+  ADEQUATE
+  TOO_HARD
 }
 
 enum PlanStatus {
@@ -379,13 +387,21 @@ model WorkoutSession {
   planId               String?
   dayId                String?
   planVersion          Int
+  planNameSnapshot     String?
+  dayLabelSnapshot     String?
   prescriptionSnapshot Json
   status               SessionStatus @default(IN_PROGRESS)
+  machineState         String        @default("SET_IN_PROGRESS")
+  currentExerciseIndex Int           @default(0)
+  restStateJson        Json?
   startedAt            DateTime      @default(now())
+  pausedAt             DateTime?
   finishedAt           DateTime?
   durationSeconds      Int?
   totalVolumeKg        Float?
   notes                String?
+  clientSessionUuid    String?       @unique
+  lastSyncedAt         DateTime?
 
   trainer   TrainerProfile    @relation(fields: [trainerId], references: [id], onDelete: Cascade)
   student   StudentProfile    @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -399,19 +415,24 @@ model WorkoutSession {
 }
 
 model ExerciseSession {
-  id                    String  @id @default(cuid())
-  sessionId             String
-  exerciseId            String?
-  exerciseNameSnapshot  String
-  muscleGroupSnapshot   String
-  equipmentSnapshot     String
-  orderIndex            Int
-  prescribedSets        Int
-  prescribedReps        String
+  id                     String    @id @default(cuid())
+  sessionId              String
+  exerciseId             String?
+  exerciseNameSnapshot   String
+  muscleGroupSnapshot    String
+  equipmentSnapshot      String
+  orderIndex             Int
+  prescribedSets         Int
+  prescribedReps         String
   prescribedTargetLoadKg Float?
-  prescribedRestSeconds Int
-  status                String  @default("PENDING")
-  notes                 String?
+  lastLoadKgSnapshot     Float?
+  prescribedRestSeconds  Int
+  instructionsSnapshot   Json?
+  notesSnapshot          String?
+  status                 String    @default("PENDING")
+  notes                  String?
+  completedAt            DateTime?
+  skippedReason          String?
 
   session  WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   exercise Exercise?      @relation(fields: [exerciseId], references: [id], onDelete: SetNull)
@@ -429,6 +450,8 @@ model SetLog {
   rpe               Float?
   completed         Boolean   @default(true)
   restUsedSeconds   Int?
+  notes             String?
+  clientMutationId  String?   @unique
   completedAt       DateTime? @default(now())
 
   exerciseSession ExerciseSession @relation(fields: [exerciseSessionId], references: [id], onDelete: Cascade)
@@ -437,15 +460,16 @@ model SetLog {
 }
 
 model WorkoutFeedback {
-  id              String   @id @default(cuid())
-  sessionId       String   @unique
-  trainerId       String
-  studentId       String
-  perceivedEffort Int
-  mood            String
-  painReported    Boolean  @default(false)
-  comment         String?
-  createdAt       DateTime @default(now())
+  id               String            @id @default(cuid())
+  sessionId        String            @unique
+  trainerId        String
+  studentId        String
+  perceivedEffort  Int
+  difficultyRating DifficultyRating?
+  mood             String
+  painReported     Boolean           @default(false)
+  comment          String?
+  createdAt        DateTime          @default(now())
 
   session WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)

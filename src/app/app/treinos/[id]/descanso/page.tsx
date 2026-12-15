@@ -1,58 +1,181 @@
 "use client";
 
-import React, { use } from "react";
+import React, { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
+import { StudentAuthPrompt } from "@/components/student/StudentAuthGate";
+import { Card } from "@/components/ui/primitives";
 import { RestTimer } from "@/components/workout/RestTimer";
-import { getExerciseById, getWorkoutDayById } from "@/data/demo";
+import type { ExecutionCommand, WorkoutExecutionState } from "@/modules/execution/contracts";
+import {
+  createOfflineExecutionStore,
+  generateMutationId,
+} from "@/modules/execution/offline-store";
 
-export default function RestTimerScreen({
+export default function WorkoutRestPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
   const router = useRouter();
-  const day = getWorkoutDayById(id);
-  const firstPrescription = day?.exercises[0];
-  const firstExercise = firstPrescription
-    ? getExerciseById(firstPrescription.exerciseId)
-    : undefined;
+  const storeRef = useRef(createOfflineExecutionStore());
+
+  const [state, setState] = useState<WorkoutExecutionState | null>(null);
+  const [needsAuth, setNeedsAuth] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const loadSession = useCallback(async () => {
+    const local = storeRef.current.getSession(id);
+    if (local) setState(local);
+
+    try {
+      const res = await fetch(`/api/student/sessions/${id}/execution`, {
+        cache: "no-store",
+      });
+      if (res.status === 401 || res.status === 403) {
+        setState(null);
+        setNeedsAuth(true);
+        return;
+      }
+      if (res.ok) {
+        const json = await res.json();
+        const merged = storeRef.current.saveServerSessionSnapshot(json.executionState);
+        setState(merged);
+        setNeedsAuth(false);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const local = storeRef.current.getSession(id);
+    if (local && !cancelled) setState(local);
+
+    fetch(`/api/student/sessions/${id}/execution`, { cache: "no-store" })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 403) {
+          setState(null);
+          setNeedsAuth(true);
+          return;
+        }
+        if (res.ok) {
+          const json = await res.json();
+          const merged = storeRef.current.saveServerSessionSnapshot(json.executionState);
+          setState(merged);
+          setNeedsAuth(false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  const sendCommand = async (cmd: ExecutionCommand, backToExec = false) => {
+    if (!state) return;
+    const res = storeRef.current.dispatchOfflineCommand(state.sessionId, cmd, Date.now());
+    if (res.state) setState(res.state);
+
+    if (typeof navigator === "undefined" || navigator.onLine) {
+      await storeRef.current.flushPendingMutations(state.sessionId, async (commands) => {
+        const apiRes = await fetch(
+          `/api/student/sessions/${state.sessionId}/execution`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ commands }),
+          },
+        );
+        if (!apiRes.ok) return { ok: false };
+        const json = await apiRes.json();
+        return {
+          ok: true,
+          state: json.executionState,
+          processedIds: json.processedIds,
+        };
+      });
+    }
+
+    if (backToExec) {
+      router.push(`/app/treinos/${state.sessionId}/executar`);
+    }
+  };
 
   return (
     <StudentShell
       hideBottomNav
       header={
-        <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
           <Link
             href={`/app/treinos/${id}/executar`}
-            className="inline-flex min-h-[44px] items-center gap-2 text-sm text-[#A1A1AA] hover:text-[#F5F5F5]"
+            className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#171717] text-[#F5F5F5]"
           >
-            <ArrowLeft className="h-4 w-4" />
-            Voltar ao treino
+            <ArrowLeft className="h-5 w-5" />
           </Link>
-          <span className="text-xs font-semibold text-[#CDFA48]">
-            {day?.label ?? "Descanso"}
-          </span>
+          <h1 className="text-base font-bold text-[#F5F5F5]">Cronômetro de Descanso</h1>
         </div>
       }
     >
-      <div className="py-4">
-        <h1 className="mb-4 text-xl font-bold tracking-tight text-[#F5F5F5]">
-          Cronômetro de descanso
-        </h1>
+      {needsAuth ? (
+        <StudentAuthPrompt onAuthenticated={loadSession} />
+      ) : loading && !state ? (
+        <div className="h-64 animate-pulse rounded-[24px] bg-[#171717]" />
+      ) : state?.rest ? (
         <RestTimer
-          initialSeconds={firstPrescription?.restSeconds ?? 90}
-          nextLabel={
-            firstExercise
-              ? `${firstExercise.namePt} · ${firstPrescription?.sets}×${firstPrescription?.repsRange}`
-              : "Próxima série do treino"
+          rest={state.rest}
+          nextLabel={state.rest.exerciseName}
+          onAdjust={(delta) =>
+            sendCommand({
+              type: "ADJUST_REST",
+              clientMutationId: generateMutationId("adj"),
+              deltaSeconds: delta,
+            })
           }
-          onSkip={() => router.push(`/app/treinos/${id}/executar`)}
+          onTogglePause={() =>
+            sendCommand({
+              type:
+                state.rest?.pausedRemainingSeconds !== null
+                  ? "RESUME_REST"
+                  : "PAUSE_REST",
+              clientMutationId: generateMutationId("rpause"),
+            })
+          }
+          onSkip={() =>
+            sendCommand(
+              { type: "SKIP_REST", clientMutationId: generateMutationId("rskip") },
+              true,
+            )
+          }
+          onElapsed={() =>
+            sendCommand(
+              {
+                type: "FINISH_REST_ELAPSED",
+                clientMutationId: generateMutationId("relap"),
+              },
+              true,
+            )
+          }
         />
-      </div>
+      ) : (
+        <Card padding="lg" className="text-center">
+          <p className="text-sm text-[#A1A1AA]">Nenhum descanso ativo no momento.</p>
+          <Link
+            href={`/app/treinos/${id}/executar`}
+            className="mt-4 inline-flex min-h-[46px] items-center justify-center rounded-[12px] bg-[#CDFA48] px-5 text-sm font-semibold text-[#090909]"
+          >
+            Voltar para execução
+          </Link>
+        </Card>
+      )}
     </StudentShell>
   );
 }

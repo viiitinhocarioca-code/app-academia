@@ -161,14 +161,16 @@ export function ProgressBar({
   value,
   max = 100,
   label,
+  className = "",
 }: {
   value: number;
   max?: number;
   label?: string;
+  className?: string;
 }) {
   const pct = Math.min(100, Math.max(0, Math.round((value / max) * 100)));
   return (
-    <div className="space-y-1.5">
+    <div className={`space-y-1.5 ${className}`}>
       {label && (
         <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
           <span>{label}</span>

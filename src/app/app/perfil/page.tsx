@@ -1,23 +1,90 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Award, History, LogOut, ShieldCheck, UserCheck } from "lucide-react";
+import { LogOut, ShieldCheck, User, UserCheck } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
+import { StudentAuthPrompt } from "@/components/student/StudentAuthGate";
 import { Badge, Button, Card } from "@/components/ui/primitives";
-import { DEMO_STUDENT } from "@/data/demo";
+import { clearAllOfflineExecutionData } from "@/modules/execution/offline-store";
+
+interface StudentProfileResponse {
+  student: {
+    id: string;
+    name: string;
+    email: string;
+    goal: string | null;
+    notes: string | null;
+    memberSince: string;
+  };
+  trainer: {
+    name: string;
+    email: string;
+    brandName: string | null;
+    cref: string | null;
+  } | null;
+  stats: {
+    completedWorkouts: number;
+    partialWorkouts: number;
+    feedbackCount: number;
+  };
+}
 
 export default function StudentProfilePage() {
   const router = useRouter();
+  const [profile, setProfile] = useState<StudentProfileResponse | null>(null);
+  const [needsAuth, setNeedsAuth] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const loadProfile = useCallback(async () => {
+    try {
+      const res = await fetch("/api/student/profile", { cache: "no-store" });
+      if (res.status === 401 || res.status === 403) {
+        setNeedsAuth(true);
+        return;
+      }
+      if (res.ok) {
+        setProfile((await res.json()) as StudentProfileResponse);
+        setNeedsAuth(false);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/student/profile", { cache: "no-store" })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 403) {
+          setNeedsAuth(true);
+          return;
+        }
+        if (res.ok) {
+          setProfile((await res.json()) as StudentProfileResponse);
+          setNeedsAuth(false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleLogout() {
     setLoggingOut(true);
     try {
+      clearAllOfflineExecutionData();
+      if (typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: "CLEAR_CACHES" });
+      }
       await fetch("/api/auth/logout", { method: "POST" });
       router.push("/login");
-      router.refresh();
     } finally {
       setLoggingOut(false);
     }
@@ -25,115 +92,101 @@ export default function StudentProfilePage() {
 
   return (
     <StudentShell
-      header={
-        <h1 className="text-xl font-bold tracking-tight text-[#F5F5F5]">
-          Perfil
-        </h1>
-      }
+      header={<h1 className="text-lg font-bold text-[#F5F5F5]">Meu Perfil</h1>}
     >
-      <div className="space-y-4">
-        {/* Identidade do aluno */}
-        <Card padding="lg">
-          <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#CDFA48] text-xl font-bold text-[#090909]">
-              {DEMO_STUDENT.firstName[0]}
+      {needsAuth ? (
+        <StudentAuthPrompt onAuthenticated={loadProfile} />
+      ) : loading || !profile ? (
+        <div className="space-y-3">
+          <div className="h-36 animate-pulse rounded-[18px] bg-[#171717]" />
+          <div className="h-28 animate-pulse rounded-[18px] bg-[#171717]" />
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <Card className="flex items-center gap-3.5">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#CDFA48]/15 text-[#CDFA48]">
+              <User className="h-7 w-7" />
             </div>
             <div className="min-w-0">
               <h2 className="truncate text-lg font-bold text-[#F5F5F5]">
-                {DEMO_STUDENT.name}
+                {profile.student.name}
               </h2>
               <p className="truncate text-xs text-[#A1A1AA]">
-                {DEMO_STUDENT.email}
+                {profile.student.email}
               </p>
-              <div className="mt-2">
-                <Badge tone="accent">{DEMO_STUDENT.goal}</Badge>
+              {profile.student.goal && (
+                <Badge tone="accent" className="mt-1.5">
+                  {profile.student.goal}
+                </Badge>
+              )}
+            </div>
+          </Card>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <Card padding="sm">
+              <p className="text-[11px] text-[#A1A1AA]">Concluídos</p>
+              <p className="mt-1 tabular-nums text-xl font-bold text-[#CDFA48]">
+                {profile.stats.completedWorkouts}
+              </p>
+            </Card>
+            <Card padding="sm">
+              <p className="text-[11px] text-[#A1A1AA]">Parciais</p>
+              <p className="mt-1 tabular-nums text-xl font-bold text-[#F5F5F5]">
+                {profile.stats.partialWorkouts}
+              </p>
+            </Card>
+            <Card padding="sm">
+              <p className="text-[11px] text-[#A1A1AA]">Feedbacks</p>
+              <p className="mt-1 tabular-nums text-xl font-bold text-[#F5F5F5]">
+                {profile.stats.feedbackCount}
+              </p>
+            </Card>
+          </div>
+
+          {profile.trainer && (
+            <Card className="space-y-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-[#CDFA48]">
+                <UserCheck className="h-4 w-4" />
+                Personal Trainer responsável
               </div>
-            </div>
-          </div>
-
-          <div className="mt-5 grid grid-cols-3 gap-2.5">
-            <div className="rounded-[12px] bg-[#242424] p-3 text-center">
-              <p className="text-[11px] text-[#A1A1AA]">Altura</p>
-              <p className="tabular-nums mt-0.5 text-sm font-bold text-[#F5F5F5]">
-                {DEMO_STUDENT.heightCm} cm
+              <p className="text-base font-semibold text-[#F5F5F5]">
+                {profile.trainer.name}
               </p>
-            </div>
-            <div className="rounded-[12px] bg-[#242424] p-3 text-center">
-              <p className="text-[11px] text-[#A1A1AA]">Peso atual</p>
-              <p className="tabular-nums mt-0.5 text-sm font-bold text-[#CDFA48]">
-                {DEMO_STUDENT.weightKg} kg
+              <p className="text-xs text-[#A1A1AA]">
+                {profile.trainer.brandName ?? "Prescrição personalizada"}
+                {profile.trainer.cref ? ` · CREF ${profile.trainer.cref}` : ""}
               </p>
-            </div>
-            <div className="rounded-[12px] bg-[#242424] p-3 text-center">
-              <p className="text-[11px] text-[#A1A1AA]">Meta semanal</p>
-              <p className="tabular-nums mt-0.5 text-sm font-bold text-[#F5F5F5]">
-                {DEMO_STUDENT.weeklyGoal}x
-              </p>
-            </div>
-          </div>
-        </Card>
+            </Card>
+          )}
 
-        {/* Personal Trainer Responsável */}
-        <Card padding="md">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-[#242424] text-[#CDFA48]">
-                <UserCheck className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs text-[#A1A1AA]">Personal responsável</p>
-                <p className="text-sm font-semibold text-[#F5F5F5]">
-                  {DEMO_STUDENT.trainer.name}
-                </p>
-                <p className="text-xs text-[#A1A1AA]">
-                  {DEMO_STUDENT.trainer.cref} · {DEMO_STUDENT.trainer.brandName}
-                </p>
-              </div>
+          <Card padding="sm" className="space-y-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#F5F5F5]">
+              <ShieldCheck className="h-4 w-4 text-[#CDFA48]" />
+              Privacidade & Offline (PWA)
             </div>
-            <Badge tone="success">Ativo</Badge>
-          </div>
-        </Card>
+            <p className="text-xs leading-relaxed text-[#A1A1AA]">
+              Seus registros de treino pertencem apenas ao seu perfil e ao personal vinculado, com sincronização segura e proteção conforme a LGPD.
+            </p>
+          </Card>
 
-        {/* Atalhos de conta e privacidade */}
-        <Card padding="sm" className="space-y-1">
-          <Link
-            href="/app/historico"
-            className="flex min-h-[48px] items-center justify-between rounded-[12px] px-3 text-sm font-medium text-[#F5F5F5] hover:bg-[#242424]"
-          >
-            <span className="flex items-center gap-2.5">
-              <History className="h-4 w-4 text-[#CDFA48]" />
-              Histórico completo de treinos
-            </span>
-          </Link>
-          <Link
-            href="/app/evolucao"
-            className="flex min-h-[48px] items-center justify-between rounded-[12px] px-3 text-sm font-medium text-[#F5F5F5] hover:bg-[#242424]"
-          >
-            <span className="flex items-center gap-2.5">
-              <Award className="h-4 w-4 text-[#CDFA48]" />
-              Recordes pessoais
-            </span>
-          </Link>
-          <div className="flex min-h-[48px] items-center justify-between rounded-[12px] px-3 text-sm text-[#A1A1AA]">
-            <span className="flex items-center gap-2.5">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              Consentimento LGPD ativo
-            </span>
-            <span className="text-xs text-emerald-400">Verificado</span>
+          <div className="grid grid-cols-2 gap-2.5">
+            <Link
+              href="/app/historico"
+              className="inline-flex min-h-[46px] items-center justify-center rounded-[14px] border border-white/10 bg-[#171717] text-sm font-medium text-[#F5F5F5]"
+            >
+              Histórico completo
+            </Link>
+            <Button
+              variant="danger"
+              loading={loggingOut}
+              onClick={handleLogout}
+            >
+              <LogOut className="h-4 w-4" />
+              Sair da conta
+            </Button>
           </div>
-        </Card>
-
-        <Button
-          variant="danger"
-          size="lg"
-          fullWidth
-          loading={loggingOut}
-          onClick={handleLogout}
-        >
-          <LogOut className="h-4 w-4" />
-          Sair da conta
-        </Button>
-      </div>
+        </div>
+      )}
     </StudentShell>
   );
 }

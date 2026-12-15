@@ -1,14 +1,27 @@
 "use client";
 
-import React, { use, useState } from "react";
+import React, { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Trophy } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  Dumbbell,
+  Layers,
+  MessageSquare,
+  Send,
+} from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
+import { StudentAuthPrompt } from "@/components/student/StudentAuthGate";
 import { Badge, Button, Card } from "@/components/ui/primitives";
-import { getWorkoutDayById } from "@/data/demo";
+import type { ExecutionSummary } from "@/modules/execution/contracts";
+import { buildExecutionSummary } from "@/modules/execution/engine";
+import { createOfflineExecutionStore } from "@/modules/execution/offline-store";
 
-const MOODS = ["Forte", "Energizado", "Normal", "Cansado"];
+interface FeedbackPayload {
+  difficultyRating: "TOO_EASY" | "ADEQUATE" | "TOO_HARD" | null;
+  painReported: boolean;
+  comment: string | null;
+}
 
 export default function WorkoutSummaryPage({
   params,
@@ -16,160 +29,367 @@ export default function WorkoutSummaryPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const router = useRouter();
-  const day = getWorkoutDayById(id);
+  const [summary, setSummary] = useState<ExecutionSummary | null>(null);
+  const [planLabel, setPlanLabel] = useState<string>("Resumo do Treino");
+  const [needsAuth, setNeedsAuth] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const [rpe, setRpe] = useState(8);
-  const [mood, setMood] = useState("Forte");
+  const [difficulty, setDifficulty] = useState<"TOO_EASY" | "ADEQUATE" | "TOO_HARD">(
+    "ADEQUATE",
+  );
   const [painReported, setPainReported] = useState(false);
-  const [notes, setNotes] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [comment, setComment] = useState("");
+  const [savingFeedback, setSavingFeedback] = useState(false);
+  const [feedbackSaved, setFeedbackSaved] = useState(false);
 
-  function handleSaveFeedback(e: React.FormEvent) {
+  const loadSummary = useCallback(async () => {
+    const store = createOfflineExecutionStore();
+    try {
+      const res = await fetch(`/api/student/sessions/${id}/execution`, {
+        cache: "no-store",
+      });
+      if (res.status === 401 || res.status === 403) {
+        setNeedsAuth(true);
+        return;
+      }
+      if (res.ok) {
+        const json = await res.json();
+        setSummary(json.summary as ExecutionSummary);
+        setPlanLabel(
+          `${json.executionState.dayLabel} · ${json.executionState.planName}`,
+        );
+        const fb = json.feedback as FeedbackPayload | null;
+        if (fb?.difficultyRating) {
+          setDifficulty(fb.difficultyRating);
+          setPainReported(Boolean(fb.painReported));
+          setComment(fb.comment ?? "");
+          setFeedbackSaved(true);
+        }
+        setNeedsAuth(false);
+        return;
+      }
+      const local = store.getSession(id);
+      if (local) {
+        setSummary(buildExecutionSummary(local));
+        setPlanLabel(`${local.dayLabel} · ${local.planName}`);
+      } else {
+        setError("Resumo do treino não encontrado.");
+      }
+    } catch {
+      const local = store.getSession(id);
+      if (local) {
+        setSummary(buildExecutionSummary(local));
+        setPlanLabel(`${local.dayLabel} · ${local.planName}`);
+      } else {
+        setError("Sem conexão para carregar o resumo.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const store = createOfflineExecutionStore();
+
+    fetch(`/api/student/sessions/${id}/execution`, { cache: "no-store" })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 403) {
+          setNeedsAuth(true);
+          return;
+        }
+        if (res.ok) {
+          const json = await res.json();
+          setSummary(json.summary as ExecutionSummary);
+          setPlanLabel(
+            `${json.executionState.dayLabel} · ${json.executionState.planName}`,
+          );
+          const fb = json.feedback as FeedbackPayload | null;
+          if (fb?.difficultyRating) {
+            setDifficulty(fb.difficultyRating);
+            setPainReported(Boolean(fb.painReported));
+            setComment(fb.comment ?? "");
+            setFeedbackSaved(true);
+          }
+          setNeedsAuth(false);
+          return;
+        }
+        const local = store.getSession(id);
+        if (local) {
+          setSummary(buildExecutionSummary(local));
+          setPlanLabel(`${local.dayLabel} · ${local.planName}`);
+        } else {
+          setError("Resumo do treino não encontrado.");
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const local = store.getSession(id);
+        if (local) {
+          setSummary(buildExecutionSummary(local));
+          setPlanLabel(`${local.dayLabel} · ${local.planName}`);
+        } else {
+          setError("Sem conexão para carregar o resumo.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  async function handleSubmitFeedback(e: React.FormEvent) {
     e.preventDefault();
-    setSaved(true);
-    setTimeout(() => {
-      router.push("/app/historico");
-    }, 900);
+    if (savingFeedback) return;
+    setSavingFeedback(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/student/sessions/${id}/feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          difficultyRating: difficulty,
+          painReported,
+          comment: comment.trim() || null,
+        }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        setError(json.error ?? "Erro ao salvar feedback.");
+        return;
+      }
+      setFeedbackSaved(true);
+    } catch {
+      setError("Sem conexão para enviar seu feedback.");
+    } finally {
+      setSavingFeedback(false);
+    }
   }
 
+  const mins = summary ? Math.max(1, Math.round(summary.durationSeconds / 60)) : 0;
+
   return (
-    <StudentShell hideBottomNav>
-      <div className="space-y-5 pt-2">
-        <div className="rounded-[24px] border border-[#CDFA48]/30 bg-[#171717] p-6 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#CDFA48] text-[#090909]">
-            <Trophy className="h-7 w-7" strokeWidth={2.2} />
-          </div>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#F5F5F5]">
-            Treino concluído
-          </h1>
-          <p className="mt-1 text-sm text-[#A1A1AA]">
-            {day ? `${day.label} · ${day.title}` : "Sessão finalizada"}
-          </p>
-
-          <div className="mt-5 grid grid-cols-3 gap-2.5">
-            <div className="rounded-[14px] bg-[#242424] p-3">
-              <p className="text-[11px] text-[#A1A1AA]">Duração</p>
-              <p className="tabular-nums mt-1 text-base font-bold text-[#F5F5F5]">
-                51 min
-              </p>
-            </div>
-            <div className="rounded-[14px] bg-[#242424] p-3">
-              <p className="text-[11px] text-[#A1A1AA]">Volume</p>
-              <p className="tabular-nums mt-1 text-base font-bold text-[#CDFA48]">
-                4.890 kg
-              </p>
-            </div>
-            <div className="rounded-[14px] bg-[#242424] p-3">
-              <p className="text-[11px] text-[#A1A1AA]">Séries</p>
-              <p className="tabular-nums mt-1 text-base font-bold text-[#F5F5F5]">
-                13/13
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <Card padding="lg">
-          <form onSubmit={handleSaveFeedback} className="space-y-5">
-            <div>
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-[#F5F5F5]">
-                  Esforço percebido (RPE)
-                </h2>
-                <Badge tone="accent">{rpe}/10</Badge>
-              </div>
-              <div className="mt-3 grid grid-cols-5 gap-2">
-                {[6, 7, 8, 9, 10].map((val) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setRpe(val)}
-                    className={`min-h-[44px] rounded-[12px] text-sm font-semibold tabular-nums transition-colors ${
-                      rpe === val
-                        ? "bg-[#CDFA48] text-[#090909]"
-                        : "bg-[#242424] text-[#A1A1AA] hover:text-[#F5F5F5]"
-                    }`}
-                  >
-                    {val}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <h2 className="text-sm font-semibold text-[#F5F5F5]">
-                Como você se sentiu?
-              </h2>
-              <div className="mt-2.5 grid grid-cols-2 gap-2">
-                {MOODS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMood(m)}
-                    className={`min-h-[44px] rounded-[12px] text-sm font-medium transition-colors ${
-                      mood === m
-                        ? "border border-[#CDFA48]/40 bg-[#CDFA48]/15 text-[#CDFA48]"
-                        : "border border-transparent bg-[#242424] text-[#A1A1AA]"
-                    }`}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <label className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-[14px] bg-[#242424] px-4 py-3">
-              <span className="flex items-center gap-2 text-sm text-[#F5F5F5]">
-                <AlertTriangle className="h-4 w-4 text-amber-300" />
-                Sentiu dor ou desconforto articular?
-              </span>
-              <input
-                type="checkbox"
-                checked={painReported}
-                onChange={(e) => setPainReported(e.target.checked)}
-                className="h-5 w-5 accent-[#CDFA48]"
-              />
-            </label>
-
-            <div>
-              <label
-                htmlFor="feedback-notes"
-                className="block text-sm font-medium text-[#F5F5F5]"
-              >
-                Observação para o personal (opcional)
-              </label>
-              <textarea
-                id="feedback-notes"
-                rows={3}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Ex: Carga do supino ficou boa, dá para subir 2,5 kg semana que vem."
-                className="mt-1.5 w-full rounded-[12px] border border-white/10 bg-[#090909] p-3 text-sm text-[#F5F5F5] placeholder:text-[#71717A] focus:border-[#CDFA48] focus:outline-none"
-              />
-            </div>
-
-            {saved ? (
-              <div className="flex min-h-[50px] items-center justify-center gap-2 rounded-[14px] bg-[#CDFA48]/15 text-sm font-semibold text-[#CDFA48]">
-                <CheckCircle2 className="h-5 w-5" />
-                Feedback registrado! Abrindo histórico...
-              </div>
-            ) : (
-              <Button type="submit" size="lg" fullWidth>
-                Salvar e concluir
-              </Button>
-            )}
-          </form>
-        </Card>
-
-        <div className="text-center">
-          <Link
-            href="/app"
-            className="inline-flex min-h-[44px] items-center text-sm text-[#A1A1AA] hover:text-[#F5F5F5]"
-          >
-            Voltar ao início
+    <StudentShell
+      header={
+        <div className="flex items-center justify-between">
+          <h1 className="text-base font-bold text-[#F5F5F5]">Resumo do Treino</h1>
+          <Link href="/app" className="text-xs font-medium text-[#CDFA48]">
+            Início
           </Link>
         </div>
-      </div>
+      }
+    >
+      {needsAuth ? (
+        <StudentAuthPrompt onAuthenticated={loadSummary} />
+      ) : loading ? (
+        <div className="space-y-4">
+          <div className="h-44 animate-pulse rounded-[20px] bg-[#171717]" />
+          <div className="h-44 animate-pulse rounded-[20px] bg-[#171717]" />
+        </div>
+      ) : !summary ? (
+        <Card>
+          <p className="text-sm text-red-400">{error ?? "Resumo indisponível."}</p>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          <Card padding="lg" className="border-[#CDFA48]/30">
+            <div className="flex items-center justify-between gap-2">
+              <Badge
+                tone={
+                  summary.finalStatus === "COMPLETED" ? "success" : "warning"
+                }
+              >
+                {summary.finalStatus === "COMPLETED"
+                  ? "Treino Concluído"
+                  : "Encerrado Parcialmente"}
+              </Badge>
+              <CheckCircle2 className="h-5 w-5 text-[#CDFA48]" />
+            </div>
+
+            <h2 className="mt-3 text-xl font-bold text-[#F5F5F5]">{planLabel}</h2>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <div className="rounded-[12px] bg-[#242424] p-3">
+                <p className="flex items-center gap-1 text-xs text-[#A1A1AA]">
+                  <Clock className="h-3.5 w-3.5 text-[#CDFA48]" />
+                  Duração
+                </p>
+                <p className="mt-1 tabular-nums text-lg font-bold text-[#F5F5F5]">
+                  {mins} min
+                </p>
+              </div>
+              <div className="rounded-[12px] bg-[#242424] p-3">
+                <p className="flex items-center gap-1 text-xs text-[#A1A1AA]">
+                  <Dumbbell className="h-3.5 w-3.5 text-[#CDFA48]" />
+                  Volume total
+                </p>
+                <p className="mt-1 tabular-nums text-lg font-bold text-[#F5F5F5]">
+                  {Math.round(summary.totalVolumeKg)} kg
+                </p>
+              </div>
+              <div className="rounded-[12px] bg-[#242424] p-3">
+                <p className="flex items-center gap-1 text-xs text-[#A1A1AA]">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#CDFA48]" />
+                  Exercícios
+                </p>
+                <p className="mt-1 tabular-nums text-lg font-bold text-[#F5F5F5]">
+                  {summary.completedExercises}/{summary.totalExercises}
+                </p>
+              </div>
+              <div className="rounded-[12px] bg-[#242424] p-3">
+                <p className="flex items-center gap-1 text-xs text-[#A1A1AA]">
+                  <Layers className="h-3.5 w-3.5 text-[#CDFA48]" />
+                  Séries feitas
+                </p>
+                <p className="mt-1 tabular-nums text-lg font-bold text-[#F5F5F5]">
+                  {summary.totalSetsCompleted}/{summary.totalPrescribedSets}
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          {/* Resumo por exercício */}
+          <Card className="space-y-3">
+            <h3 className="text-sm font-semibold text-[#F5F5F5]">
+              Detalhamento real dos exercícios
+            </h3>
+            <div className="space-y-2">
+              {summary.exerciseBreakdown.map((ex) => (
+                <div
+                  key={ex.exerciseSessionId}
+                  className="flex items-center justify-between gap-2 rounded-[12px] bg-[#242424] px-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-[#F5F5F5]">
+                      {ex.name}
+                    </p>
+                    <p className="tabular-nums text-xs text-[#A1A1AA]">
+                      {ex.completedSets}/{ex.prescribedSets} séries
+                      {ex.maxLoadKg !== null ? ` · Máx ${ex.maxLoadKg} kg` : ""}
+                    </p>
+                  </div>
+                  <Badge
+                    tone={
+                      ex.status === "COMPLETED"
+                        ? "success"
+                        : ex.status === "SKIPPED"
+                          ? "warning"
+                          : "neutral"
+                    }
+                  >
+                    {ex.status === "COMPLETED"
+                      ? "Feito"
+                      : ex.status === "SKIPPED"
+                        ? "Pulado"
+                        : ex.completedSets > 0
+                          ? "Parcial"
+                          : "Pendente"}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          {/* Feedback de dificuldade (Fase 07) */}
+          <Card>
+            <form onSubmit={handleSubmitFeedback} className="space-y-4">
+              <div className="flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-[#CDFA48]" />
+                <h3 className="text-sm font-semibold text-[#F5F5F5]">
+                  Como foi esse treino para você?
+                </h3>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { key: "TOO_EASY", label: "Muito fácil" },
+                    { key: "ADEQUATE", label: "Adequado" },
+                    { key: "TOO_HARD", label: "Muito difícil" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      setDifficulty(opt.key);
+                      setFeedbackSaved(false);
+                    }}
+                    className={`min-h-[44px] rounded-[12px] border px-2 text-xs font-semibold transition-colors ${
+                      difficulty === opt.key
+                        ? "border-[#CDFA48] bg-[#CDFA48]/15 text-[#CDFA48]"
+                        : "border-white/10 bg-[#242424] text-[#A1A1AA]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[#F5F5F5]">
+                <input
+                  type="checkbox"
+                  checked={painReported}
+                  onChange={(e) => {
+                    setPainReported(e.target.checked);
+                    setFeedbackSaved(false);
+                  }}
+                  className="h-4 w-4 rounded accent-[#CDFA48]"
+                />
+                Senti algum desconforto ou dor articular durante o treino
+              </label>
+
+              <textarea
+                rows={3}
+                value={comment}
+                onChange={(e) => {
+                  setComment(e.target.value);
+                  setFeedbackSaved(false);
+                }}
+                placeholder="Observações para o personal trainer (opcional)"
+                className="w-full rounded-[12px] border border-white/10 bg-[#242424] p-3 text-xs text-[#F5F5F5] placeholder:text-[#A1A1AA]"
+              />
+
+              {error && <p className="text-xs text-red-400">{error}</p>}
+              {feedbackSaved && (
+                <p className="text-xs text-emerald-400">
+                  Feedback enviado ao seu personal trainer!
+                </p>
+              )}
+
+              <Button
+                type="submit"
+                variant="primary"
+                fullWidth
+                loading={savingFeedback}
+              >
+                <Send className="h-4 w-4" />
+                {feedbackSaved ? "Atualizar feedback" : "Enviar feedback ao personal"}
+              </Button>
+            </form>
+          </Card>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <Link
+              href="/app/historico"
+              className="inline-flex min-h-[46px] items-center justify-center rounded-[14px] border border-white/10 bg-[#171717] text-sm font-medium text-[#F5F5F5]"
+            >
+              Ver histórico
+            </Link>
+            <Link
+              href="/app/evolucao"
+              className="inline-flex min-h-[46px] items-center justify-center rounded-[14px] bg-[#242424] text-sm font-medium text-[#CDFA48]"
+            >
+              Ver evolução
+            </Link>
+          </div>
+        </div>
+      )}
     </StudentShell>
   );
 }

@@ -1,0 +1,58 @@
+# Auditoria Visual da Biblioteca de Exercícios (Seção 1 & Pré-Requisito Seção 2)
+
+> Auditoria executada diretamente sobre o banco PostgreSQL (`app_academia`) via `scripts/audit-visual-library.ts`.
+> **Nenhuma API de geração de IA foi incorporada ao código do aplicativo**, respeitando integralmente a Seção 9.
+
+## 1. Diagnóstico Quantitativo da Biblioteca Atual
+
+| Indicador | Quantidade | Observação Técnica |
+| :--- | :---: | :--- |
+| **Total de exercícios cadastrados** | **1.339** | 1.324 importados (`hasaneyldrm/exercises-dataset`) + 15 exercícios base |
+| **Exercícios sem nenhuma mídia associada** | **0** | Todos possuem registro em `ExerciseMedia`, porém não liberado |
+| **Mídias aprovadas e distribuíveis (`isDistributable = true` e `APPROVED`)** | **0** | Nenhuma animação/imagem pronta e autorizada para exibição ao aluno |
+| **Exercícios que precisam de complementação visual** | **1.339** | **100%** da biblioteca aguarda mídia original produzida/licenciada |
+
+### Detalhamento por Status de Licença e Revisão (`ExerciseMedia`)
+
+| Tipo | `licenseStatus` | `reviewStatus` | `isDistributable` | Quantidade | Origem / Situação |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| `ANIMATION` | `UNAUTHORIZED` | `REJECTED` | `false` | **1.324** | Mídias herdadas (`Gym visual`), bloqueadas por ausência de licença de redistribuição |
+| `IMAGE` | `PENDING` | `PENDING` | `false` | **7** | Cadastros iniciais sem imagem final validada |
+| `ANIMATION` | `ORIGINAL_AI` | `APPROVED` | `false` | **8** | Registros seed com distribuição desabilitada (`isDistributable: false`) até validação final de ativo |
+
+## 2. Projeto Piloto — 5 Exercícios Selecionados
+
+Critério: exercícios clássicos de alta frequência em prescrições, abrangendo grupos musculares e equipamentos distintos (barra, polia, halteres):
+
+1. **Supino Reto com Barra** (`Barbell Bench Press`)
+   - ID interno: `cmxo57ja7000gjgohcv2sp2wc`
+   - Grupo muscular principal: Peito · Equipamento: Barra Livre
+2. **Agachamento Livre com Barra** (`barbell full squat`)
+   - ID interno: `cmxo5u2ct006uigoh3tlrmsuv` (`externalId: 0043`)
+   - Grupo muscular principal: Glúteos · Equipamento: Barra Livre
+3. **Puxada Frontal Aberta na Polia** (`Wide-Grip Lat Pulldown`)
+   - ID interno: `cmxo57jbi000mjgoh2rytxiwu`
+   - Grupo muscular principal: Costas · Equipamento: Polia / Cabo
+4. **Rosca Direta com Barra** (`barbell curl`)
+   - ID interno: `cmxo5u29a0062igohvwjsgzr6` (`externalId: 0031`)
+   - Grupo muscular principal: Bíceps · Equipamento: Barra Livre
+5. **Elevação Lateral com Halteres** (`Dumbbell Lateral Raise`)
+   - ID interno: `cmxo57jdi0012jgohknvwm80r`
+   - Grupo muscular principal: Ombros · Equipamento: Halteres
+
+## 3. Padrão Visual Definido (Seção 4)
+
+- Personagem humano adulto, atlético e original (identidade única reutilizada em toda a biblioteca, sem copiar personagens de terceiros).
+- Ilustração anatômica 3D realista com proporções consistentes e musculatura definida.
+- Destaque anatômico em vermelho apenas nos músculos motores principais trabalhados.
+- Equipamentos genéricos em cores neutras (grafite/cinza fosco), sem marcas comerciais.
+- Fundo branco ou neutro claro/fosco uniforme, iluminação homogênea e câmera fixa por exercício.
+- Ausência total de texto, setas decorativas ou marcas d'água na imagem.
+- Armazenamento compatível em `public/media/exercises/<exerciseId>/` otimizado para dispositivos móveis (`webp` animado ou sequência de keyframes estáticos aprovados, sem simular animações incorretas).
+
+## 4. Bloqueio / Gate Obrigatório da Seção 2 (Inspeção Visual de Vídeos Reais)
+
+Conforme a regra explícita da **Seção 2 (Pesquisa obrigatória antes da geração)**:
+- É obrigatório **assistir e analisar visualmente** pelo menos um (preferencialmente dois) vídeo real de execução (YouTube / fabricante de equipamento / profissional de educação física) antes de acionar o Gemini Nano Banana, não sendo permitido gerar demonstrações baseadas apenas em título, descrição ou suposições.
+- **Limitação registrada neste ambiente**: o agente de navegador com Chrome DevTools remoto encontra-se indisponível sem sessão ativa do usuário (`DevToolsActivePort` ausente), impedindo assistir visualmente os vídeos de execução neste turno.
+- **Decisão**: seguindo estritamente a diretriz *"Se não conseguir assistir ou analisar visualmente o vídeo, registre essa limitação e não prossiga com uma demonstração baseada em suposições"*, **nenhuma imagem do Nano Banana foi gerada às cegas**. Os prompts individualizados dos 5 exercícios piloto e a geração via `image-generator` serão executados assim que os vídeos de referência puderem ser inspecionados visualmente ou validados com você.
