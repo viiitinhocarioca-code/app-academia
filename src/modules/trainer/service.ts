@@ -1,0 +1,1031 @@
+import type { LinkStatus, PlanStatus, Prisma } from "@/generated/prisma/client";
+import { recordAuditLog } from "@/lib/audit";
+import { generateOpaqueToken, hashPassword } from "@/lib/crypto";
+import { db } from "@/lib/db";
+import {
+  assertTrainerOwnsPlan,
+  assertTrainerOwnsStudent,
+  HttpError,
+} from "@/modules/tenant/guard";
+
+// ─── Dashboard Real do Personal Trainer ──────────────────────────
+
+export async function getTrainerDashboardData(trainerId: string) {
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+  const [
+    activeStudentsCount,
+    pausedStudentsCount,
+    activePlansCount,
+    draftPlansCount,
+    completedSessionsTotal,
+    completedSessionsLast7Days,
+    recentSessions,
+    recentFeedbacks,
+    recentInvites,
+    activeLinks,
+  ] = await Promise.all([
+    db.trainerStudent.count({ where: { trainerId, status: "ACTIVE" } }),
+    db.trainerStudent.count({ where: { trainerId, status: "PAUSED" } }),
+    db.workoutPlan.count({
+      where: { trainerId, status: "PUBLISHED", isActive: true },
+    }),
+    db.workoutPlan.count({ where: { trainerId, status: "DRAFT" } }),
+    db.workoutSession.count({ where: { trainerId, status: "COMPLETED" } }),
+    db.workoutSession.count({
+      where: {
+        trainerId,
+        status: "COMPLETED",
+        finishedAt: { gte: sevenDaysAgo },
+      },
+    }),
+    db.workoutSession.findMany({
+      where: { trainerId },
+      orderBy: { startedAt: "desc" },
+      take: 6,
+      include: {
+        student: { include: { user: { select: { name: true } } } },
+        day: { select: { label: true, name: true } },
+        feedback: true,
+      },
+    }),
+    db.workoutFeedback.findMany({
+      where: { trainerId },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      include: {
+        student: { include: { user: { select: { name: true } } } },
+      },
+    }),
+    db.studentInvite.findMany({
+      where: { trainerId },
+      orderBy: { createdAt: "desc" },
+      take: 4,
+    }),
+    db.trainerStudent.findMany({
+      where: { trainerId, status: "ACTIVE" },
+      include: {
+        student: {
+          include: {
+            user: { select: { name: true, email: true } },
+            workoutPlans: {
+              where: { trainerId, status: "PUBLISHED", isActive: true },
+              select: { id: true, name: true },
+              take: 1,
+            },
+            workoutSessions: {
+              where: { trainerId, status: "COMPLETED" },
+              orderBy: { finishedAt: "desc" },
+              take: 1,
+              select: { finishedAt: true },
+            },
+            feedbacks: {
+              where: { trainerId },
+              orderBy: { createdAt: "desc" },
+              take: 1,
+            },
+          },
+        },
+      },
+    }),
+  ]);
+
+  // Calcula alunos que precisam de acompanhamento com base em fatos reais do banco
+  const studentsNeedingAttention: Array<{
+    studentId: string;
+    name: string;
+    reason: string;
+    severity: "high" | "medium";
+  }> = [];
+
+  for (const link of activeLinks) {
+    const st = link.student;
+    const latestFeedback = st.feedbacks[0];
+    const latestSession = st.workoutSessions[0];
+    const hasPublishedPlan = st.workoutPlans.length > 0;
+
+    if (latestFeedback?.painReported) {
+      studentsNeedingAttention.push({
+        studentId: st.id,
+        name: st.user.name,
+        reason: `Relatou dor ou desconforto no treino (${latestFeedback.comment ?? "verificar feedback"}).`,
+        severity: "high",
+      });
+      continue;
+    }
+
+    if (latestFeedback && latestFeedback.perceivedEffort >= 9) {
+      studentsNeedingAttention.push({
+        studentId: st.id,
+        name: st.user.name,
+        reason: `Esforço percebido muito elevado (RPE ${latestFeedback.perceivedEffort}/10).`,
+        severity: "medium",
+      });
+      continue;
+    }
+
+    if (
+      hasPublishedPlan &&
+      (!latestSession?.finishedAt || latestSession.finishedAt < sevenDaysAgo)
+    ) {
+      studentsNeedingAttention.push({
+        studentId: st.id,
+        name: st.user.name,
+        reason: latestSession?.finishedAt
+          ? "Sem treinos concluídos nos últimos 7 dias."
+          : "Possui ficha publicada, mas ainda não iniciou nenhuma sessão.",
+        severity: "medium",
+      });
+    }
+  }
+
+  const recentActivities = [
+    ...recentSessions.map((s) => ({
+      id: `sess-${s.id}`,
+      type: "SESSION" as const,
+      title: `${s.student.user.name} — ${s.day?.label ?? "Treino"}`,
+      subtitle:
+        s.status === "COMPLETED"
+          ? `Concluído · ${Math.round((s.durationSeconds ?? 0) / 60)} min · ${Math.round(s.totalVolumeKg ?? 0)} kg`
+          : "Em andamento",
+      createdAt: s.finishedAt ?? s.startedAt,
+    })),
+    ...recentFeedbacks.map((f) => ({
+      id: `fb-${f.id}`,
+      type: "FEEDBACK" as const,
+      title: `Feedback de ${f.student.user.name}`,
+      subtitle: `RPE ${f.perceivedEffort}/10 · ${f.mood}${f.painReported ? " · Relato de dor" : ""}`,
+      createdAt: f.createdAt,
+    })),
+    ...recentInvites.map((inv) => ({
+      id: `inv-${inv.id}`,
+      type: "INVITE" as const,
+      title: `Convite para ${inv.studentName}`,
+      subtitle: inv.acceptedAt ? "Conta ativada pelo aluno" : "Aguardando ativação",
+      createdAt: inv.acceptedAt ?? inv.createdAt,
+    })),
+  ]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .slice(0, 10);
+
+  return {
+    indicators: {
+      activeStudentsCount,
+      pausedStudentsCount,
+      activePlansCount,
+      draftPlansCount,
+      completedSessionsTotal,
+      completedSessionsLast7Days,
+    },
+    studentsNeedingAttention,
+    recentActivities,
+  };
+}
+
+// ─── Gerenciamento Completo de Alunos ────────────────────────────
+
+export async function listTrainerStudentsFull(params: {
+  trainerId: string;
+  q?: string;
+  status?: LinkStatus | "ALL";
+}) {
+  const q = params.q?.trim().toLowerCase() ?? "";
+
+  const links = await db.trainerStudent.findMany({
+    where: {
+      trainerId: params.trainerId,
+      ...(params.status && params.status !== "ALL"
+        ? { status: params.status }
+        : {}),
+    },
+    include: {
+      student: {
+        include: {
+          user: {
+            select: { id: true, name: true, email: true, isActive: true },
+          },
+          workoutPlans: {
+            where: { trainerId: params.trainerId, isActive: true, status: "PUBLISHED" },
+            select: { id: true, name: true, version: true, publishedAt: true },
+            take: 1,
+          },
+          workoutSessions: {
+            where: { trainerId: params.trainerId, status: "COMPLETED" },
+            orderBy: { finishedAt: "desc" },
+            take: 1,
+            select: { id: true, finishedAt: true, totalVolumeKg: true },
+          },
+          feedbacks: {
+            where: { trainerId: params.trainerId },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+          },
+          _count: {
+            select: { workoutSessions: true },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return links.filter((l) => {
+    if (!q) return true;
+    return (
+      l.student.user.name.toLowerCase().includes(q) ||
+      l.student.user.email.toLowerCase().includes(q)
+    );
+  });
+}
+
+export async function createTrainerStudentDirect(params: {
+  trainerId: string;
+  actorUserId: string;
+  name: string;
+  email: string;
+  goal?: string;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  notes?: string;
+  initialPassword?: string;
+  ipAddress?: string | null;
+}) {
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const existing = await db.user.findUnique({
+    where: { email: normalizedEmail },
+    include: { studentProfile: true },
+  });
+
+  if (existing) {
+    if (existing.role !== "STUDENT" || !existing.studentProfile) {
+      throw new HttpError(
+        409,
+        "EMAIL_IN_USE",
+        "Este e-mail pertence a uma conta que não é de aluno.",
+      );
+    }
+
+    const link = await db.trainerStudent.upsert({
+      where: {
+        trainerId_studentId: {
+          trainerId: params.trainerId,
+          studentId: existing.studentProfile.id,
+        },
+      },
+      update: { status: "ACTIVE", endedAt: null },
+      create: {
+        trainerId: params.trainerId,
+        studentId: existing.studentProfile.id,
+        status: "ACTIVE",
+      },
+    });
+
+    await recordAuditLog({
+      actorUserId: params.actorUserId,
+      trainerId: params.trainerId,
+      action: "TRAINER_STUDENT_LINKED",
+      entityType: "StudentProfile",
+      entityId: existing.studentProfile.id,
+      ipAddress: params.ipAddress ?? null,
+    });
+
+    return {
+      studentId: existing.studentProfile.id,
+      userId: existing.id,
+      email: existing.email,
+      name: existing.name,
+      linkStatus: link.status,
+      temporaryPassword: null,
+    };
+  }
+
+  const rawPassword = params.initialPassword?.trim() || generateOpaqueToken(6);
+  const passwordHash = await hashPassword(rawPassword);
+
+  const created = await db.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: {
+        email: normalizedEmail,
+        passwordHash,
+        name: params.name.trim(),
+        role: "STUDENT",
+        isActive: true,
+      },
+    });
+
+    const studentProfile = await tx.studentProfile.create({
+      data: {
+        userId: user.id,
+        goal: params.goal?.trim() || null,
+        heightCm: params.heightCm ?? null,
+        weightKg: params.weightKg ?? null,
+        notes: params.notes?.trim() || null,
+      },
+    });
+
+    await tx.trainerStudent.create({
+      data: {
+        trainerId: params.trainerId,
+        studentId: studentProfile.id,
+        status: "ACTIVE",
+      },
+    });
+
+    return { user, studentProfile };
+  });
+
+  await recordAuditLog({
+    actorUserId: params.actorUserId,
+    trainerId: params.trainerId,
+    action: "TRAINER_STUDENT_CREATED",
+    entityType: "StudentProfile",
+    entityId: created.studentProfile.id,
+    metadata: { email: normalizedEmail },
+    ipAddress: params.ipAddress ?? null,
+  });
+
+  return {
+    studentId: created.studentProfile.id,
+    userId: created.user.id,
+    email: created.user.email,
+    name: created.user.name,
+    linkStatus: "ACTIVE" as LinkStatus,
+    temporaryPassword: rawPassword,
+  };
+}
+
+export async function getTrainerStudentComprehensive(params: {
+  trainerId: string;
+  studentId: string;
+  actorUserId: string;
+  ipAddress?: string | null;
+}) {
+  const link = await assertTrainerOwnsStudent(
+    params.trainerId,
+    params.studentId,
+    params.actorUserId,
+    params.ipAddress,
+  );
+
+  const student = await db.studentProfile.findUniqueOrThrow({
+    where: { id: params.studentId },
+    include: {
+      user: { select: { id: true, name: true, email: true, isActive: true } },
+      workoutPlans: {
+        where: { trainerId: params.trainerId },
+        orderBy: [{ isActive: "desc" }, { updatedAt: "desc" }],
+        include: {
+          days: {
+            orderBy: { orderIndex: "asc" },
+            include: {
+              exercises: {
+                orderBy: { orderIndex: "asc" },
+                include: {
+                  exercise: {
+                    include: { primaryMuscle: true, equipment: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      workoutSessions: {
+        where: { trainerId: params.trainerId },
+        orderBy: { startedAt: "desc" },
+        take: 20,
+        include: {
+          day: { select: { label: true, name: true } },
+          exercises: {
+            orderBy: { orderIndex: "asc" },
+            include: { sets: { orderBy: { setNumber: "asc" } } },
+          },
+          feedback: true,
+        },
+      },
+      feedbacks: {
+        where: { trainerId: params.trainerId },
+        orderBy: { createdAt: "desc" },
+        take: 15,
+      },
+    },
+  });
+
+  // Calcula evolução real de cargas a partir das séries concluídas (SetLog)
+  const progressionMap = new Map<
+    string,
+    {
+      exerciseName: string;
+      points: Array<{ date: string; maxLoadKg: number; totalVolumeKg: number }>;
+    }
+  >();
+
+  const chronologicalSessions = [...student.workoutSessions].reverse();
+  for (const sess of chronologicalSessions) {
+    const dateStr = (sess.finishedAt ?? sess.startedAt).toISOString().slice(0, 10);
+    for (const exSess of sess.exercises) {
+      const completedSets = exSess.sets.filter((st) => st.completed);
+      if (completedSets.length === 0) continue;
+
+      const maxLoadKg = Math.max(...completedSets.map((st) => st.loadKg));
+      const totalVolumeKg = completedSets.reduce(
+        (sum, st) => sum + st.loadKg * st.reps,
+        0,
+      );
+
+      const key = exSess.exerciseId ?? exSess.exerciseNameSnapshot;
+      const entry = progressionMap.get(key) ?? {
+        exerciseName: exSess.exerciseNameSnapshot,
+        points: [],
+      };
+      entry.points.push({ date: dateStr, maxLoadKg, totalVolumeKg });
+      progressionMap.set(key, entry);
+    }
+  }
+
+  return {
+    linkStatus: link.status,
+    student,
+    loadProgression: Array.from(progressionMap.entries()).map(
+      ([exerciseKey, data]) => ({
+        exerciseKey,
+        ...data,
+      }),
+    ),
+  };
+}
+
+export async function updateTrainerStudentAndLink(params: {
+  trainerId: string;
+  studentId: string;
+  actorUserId: string;
+  name?: string;
+  goal?: string | null;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  notes?: string | null;
+  linkStatus?: LinkStatus;
+  ipAddress?: string | null;
+}) {
+  const existingLink = await db.trainerStudent.findUnique({
+    where: {
+      trainerId_studentId: {
+        trainerId: params.trainerId,
+        studentId: params.studentId,
+      },
+    },
+    include: { student: { include: { user: true } } },
+  });
+
+  if (!existingLink) {
+    await recordAuditLog({
+      actorUserId: params.actorUserId,
+      trainerId: params.trainerId,
+      action: "CROSS_TENANT_ACCESS_BLOCKED",
+      entityType: "StudentProfile",
+      entityId: params.studentId,
+      ipAddress: params.ipAddress ?? null,
+    });
+    throw new HttpError(403, "FORBIDDEN_TENANT_RESOURCE", "Aluno não pertence ao seu ambiente.");
+  }
+
+  const updated = await db.$transaction(async (tx) => {
+    if (params.name !== undefined) {
+      await tx.user.update({
+        where: { id: existingLink.student.userId },
+        data: { name: params.name.trim() },
+      });
+    }
+
+    const profile = await tx.studentProfile.update({
+      where: { id: params.studentId },
+      data: {
+        goal: params.goal !== undefined ? params.goal : existingLink.student.goal,
+        heightCm:
+          params.heightCm !== undefined
+            ? params.heightCm
+            : existingLink.student.heightCm,
+        weightKg:
+          params.weightKg !== undefined
+            ? params.weightKg
+            : existingLink.student.weightKg,
+        notes: params.notes !== undefined ? params.notes : existingLink.student.notes,
+      },
+    });
+
+    const link = params.linkStatus
+      ? await tx.trainerStudent.update({
+          where: { id: existingLink.id },
+          data: {
+            status: params.linkStatus,
+            endedAt: params.linkStatus === "ARCHIVED" ? new Date() : null,
+          },
+        })
+      : existingLink;
+
+    return { profile, link };
+  });
+
+  await recordAuditLog({
+    actorUserId: params.actorUserId,
+    trainerId: params.trainerId,
+    action: "TRAINER_STUDENT_UPDATED",
+    entityType: "StudentProfile",
+    entityId: params.studentId,
+    metadata: { linkStatus: updated.link.status },
+    ipAddress: params.ipAddress ?? null,
+  });
+
+  return updated;
+}
+
+// ─── Construtor de Fichas (Rascunho, Publicação, Edição, Duplicação) ─
+
+export interface PlanDayPayload {
+  label: string;
+  name: string;
+  dayOfWeek?: string | null;
+  notes?: string | null;
+  exercises: Array<{
+    exerciseId: string;
+    sets: number;
+    repsRange: string;
+    targetLoadKg?: number | null;
+    restSeconds?: number;
+    rpeTarget?: number | null;
+    notes?: string | null;
+  }>;
+}
+
+export async function createTrainerPlan(params: {
+  trainerId: string;
+  actorUserId: string;
+  studentId: string;
+  templateId?: string | null;
+  name: string;
+  goal?: string | null;
+  status: PlanStatus;
+  endsAt?: Date | null;
+  days: PlanDayPayload[];
+  ipAddress?: string | null;
+}) {
+  await assertTrainerOwnsStudent(
+    params.trainerId,
+    params.studentId,
+    params.actorUserId,
+    params.ipAddress,
+  );
+
+  const isPublishing = params.status === "PUBLISHED";
+  const now = new Date();
+
+  const plan = await db.$transaction(async (tx) => {
+    if (isPublishing) {
+      // Desativa planos publicados anteriores sem apagar histórico nem sessões
+      await tx.workoutPlan.updateMany({
+        where: {
+          trainerId: params.trainerId,
+          studentId: params.studentId,
+          isActive: true,
+          status: "PUBLISHED",
+        },
+        data: { isActive: false },
+      });
+    }
+
+    return tx.workoutPlan.create({
+      data: {
+        trainerId: params.trainerId,
+        studentId: params.studentId,
+        templateId: params.templateId ?? null,
+        name: params.name.trim(),
+        goal: params.goal?.trim() || null,
+        status: params.status,
+        version: 1,
+        isActive: isPublishing,
+        endsAt: params.endsAt ?? null,
+        publishedAt: isPublishing ? now : null,
+        days: {
+          create: params.days.map((d, dIdx) => ({
+            label: d.label.trim(),
+            name: d.name.trim(),
+            dayOfWeek: d.dayOfWeek?.trim() || null,
+            orderIndex: dIdx,
+            notes: d.notes?.trim() || null,
+            exercises: {
+              create: d.exercises.map((ex, eIdx) => ({
+                exerciseId: ex.exerciseId,
+                orderIndex: eIdx,
+                sets: ex.sets,
+                repsRange: ex.repsRange.trim(),
+                targetLoadKg: ex.targetLoadKg ?? null,
+                restSeconds: ex.restSeconds ?? 60,
+                rpeTarget: ex.rpeTarget ?? null,
+                notes: ex.notes?.trim() || null,
+              })),
+            },
+          })),
+        },
+      },
+      include: {
+        days: {
+          orderBy: { orderIndex: "asc" },
+          include: {
+            exercises: {
+              orderBy: { orderIndex: "asc" },
+              include: { exercise: true },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  await recordAuditLog({
+    actorUserId: params.actorUserId,
+    trainerId: params.trainerId,
+    action: isPublishing ? "WORKOUT_PLAN_PUBLISHED" : "WORKOUT_PLAN_DRAFT_SAVED",
+    entityType: "WorkoutPlan",
+    entityId: plan.id,
+    metadata: { studentId: params.studentId, version: plan.version },
+    ipAddress: params.ipAddress ?? null,
+  });
+
+  return plan;
+}
+
+export async function replaceTrainerPlanContent(params: {
+  trainerId: string;
+  actorUserId: string;
+  planId: string;
+  name?: string;
+  goal?: string | null;
+  endsAt?: Date | null;
+  days: PlanDayPayload[];
+  publishNow?: boolean;
+  ipAddress?: string | null;
+}) {
+  const existing = await assertTrainerOwnsPlan(
+    params.trainerId,
+    params.planId,
+    params.actorUserId,
+    params.ipAddress,
+  );
+
+  const nextStatus: PlanStatus = params.publishNow
+    ? "PUBLISHED"
+    : existing.status;
+  const shouldIncrementVersion =
+    existing.status === "PUBLISHED" || params.publishNow;
+  const now = new Date();
+
+  const updated = await db.$transaction(async (tx) => {
+    if (params.publishNow) {
+      await tx.workoutPlan.updateMany({
+        where: {
+          trainerId: params.trainerId,
+          studentId: existing.studentId,
+          id: { not: existing.id },
+          isActive: true,
+          status: "PUBLISHED",
+        },
+        data: { isActive: false },
+      });
+    }
+
+    // Remove apenas os dias prescritos atuais; WorkoutSession.dayId possui onDelete: SetNull
+    // e prescriptionSnapshot + ExerciseSession preservam integralmente o histórico executado!
+    await tx.workoutDay.deleteMany({
+      where: { planId: existing.id },
+    });
+
+    return tx.workoutPlan.update({
+      where: { id: existing.id },
+      data: {
+        name: params.name?.trim() ?? existing.name,
+        goal: params.goal !== undefined ? params.goal?.trim() || null : existing.goal,
+        endsAt: params.endsAt !== undefined ? params.endsAt : existing.endsAt,
+        status: nextStatus,
+        isActive: nextStatus === "PUBLISHED",
+        publishedAt: params.publishNow
+          ? now
+          : existing.publishedAt,
+        version: shouldIncrementVersion ? existing.version + 1 : existing.version,
+        days: {
+          create: params.days.map((d, dIdx) => ({
+            label: d.label.trim(),
+            name: d.name.trim(),
+            dayOfWeek: d.dayOfWeek?.trim() || null,
+            orderIndex: dIdx,
+            notes: d.notes?.trim() || null,
+            exercises: {
+              create: d.exercises.map((ex, eIdx) => ({
+                exerciseId: ex.exerciseId,
+                orderIndex: eIdx,
+                sets: ex.sets,
+                repsRange: ex.repsRange.trim(),
+                targetLoadKg: ex.targetLoadKg ?? null,
+                restSeconds: ex.restSeconds ?? 60,
+                rpeTarget: ex.rpeTarget ?? null,
+                notes: ex.notes?.trim() || null,
+              })),
+            },
+          })),
+        },
+      },
+      include: {
+        days: {
+          orderBy: { orderIndex: "asc" },
+          include: {
+            exercises: {
+              orderBy: { orderIndex: "asc" },
+              include: { exercise: true },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  await recordAuditLog({
+    actorUserId: params.actorUserId,
+    trainerId: params.trainerId,
+    action: params.publishNow ? "WORKOUT_PLAN_PUBLISHED" : "WORKOUT_PLAN_UPDATED",
+    entityType: "WorkoutPlan",
+    entityId: updated.id,
+    metadata: { version: updated.version, status: updated.status },
+    ipAddress: params.ipAddress ?? null,
+  });
+
+  return updated;
+}
+
+export async function publishTrainerPlan(params: {
+  trainerId: string;
+  actorUserId: string;
+  planId: string;
+  ipAddress?: string | null;
+}) {
+  const plan = await assertTrainerOwnsPlan(
+    params.trainerId,
+    params.planId,
+    params.actorUserId,
+    params.ipAddress,
+  );
+
+  const now = new Date();
+  const updated = await db.$transaction(async (tx) => {
+    await tx.workoutPlan.updateMany({
+      where: {
+        trainerId: params.trainerId,
+        studentId: plan.studentId,
+        id: { not: plan.id },
+        isActive: true,
+        status: "PUBLISHED",
+      },
+      data: { isActive: false },
+    });
+
+    return tx.workoutPlan.update({
+      where: { id: plan.id },
+      data: {
+        status: "PUBLISHED",
+        isActive: true,
+        publishedAt: now,
+        version: plan.status === "PUBLISHED" ? plan.version + 1 : plan.version,
+      },
+    });
+  });
+
+  await recordAuditLog({
+    actorUserId: params.actorUserId,
+    trainerId: params.trainerId,
+    action: "WORKOUT_PLAN_PUBLISHED",
+    entityType: "WorkoutPlan",
+    entityId: updated.id,
+    metadata: { version: updated.version, publishedAt: now.toISOString() },
+    ipAddress: params.ipAddress ?? null,
+  });
+
+  return updated;
+}
+
+export async function duplicateTrainerPlan(params: {
+  trainerId: string;
+  actorUserId: string;
+  sourcePlanId: string;
+  targetStudentId?: string;
+  newName?: string;
+  ipAddress?: string | null;
+}) {
+  const source = await assertTrainerOwnsPlan(
+    params.trainerId,
+    params.sourcePlanId,
+    params.actorUserId,
+    params.ipAddress,
+  );
+
+  const targetStudentId = params.targetStudentId ?? source.studentId;
+  await assertTrainerOwnsStudent(
+    params.trainerId,
+    targetStudentId,
+    params.actorUserId,
+    params.ipAddress,
+  );
+
+  const fullSource = await db.workoutPlan.findUniqueOrThrow({
+    where: { id: source.id },
+    include: {
+      days: {
+        orderBy: { orderIndex: "asc" },
+        include: {
+          exercises: { orderBy: { orderIndex: "asc" } },
+        },
+      },
+    },
+  });
+
+  return createTrainerPlan({
+    trainerId: params.trainerId,
+    actorUserId: params.actorUserId,
+    studentId: targetStudentId,
+    templateId: fullSource.templateId,
+    name: params.newName?.trim() || `${fullSource.name} (Cópia)`,
+    goal: fullSource.goal,
+    status: "DRAFT",
+    endsAt: fullSource.endsAt,
+    days: fullSource.days.map((d) => ({
+      label: d.label,
+      name: d.name,
+      dayOfWeek: d.dayOfWeek,
+      notes: d.notes,
+      exercises: d.exercises.map((ex) => ({
+        exerciseId: ex.exerciseId,
+        sets: ex.sets,
+        repsRange: ex.repsRange,
+        targetLoadKg: ex.targetLoadKg,
+        restSeconds: ex.restSeconds,
+        rpeTarget: ex.rpeTarget,
+        notes: ex.notes,
+      })),
+    })),
+    ipAddress: params.ipAddress,
+  });
+}
+
+// ─── Modelos Reutilizáveis (Templates) ───────────────────────────
+
+export async function listTrainerTemplates(trainerId: string) {
+  return db.workoutTemplate.findMany({
+    where: { trainerId },
+    orderBy: { updatedAt: "desc" },
+  });
+}
+
+export async function createTrainerTemplate(params: {
+  trainerId: string;
+  actorUserId: string;
+  name: string;
+  description?: string | null;
+  goal?: string | null;
+  level?: string | null;
+  days: PlanDayPayload[];
+  ipAddress?: string | null;
+}) {
+  const created = await db.workoutTemplate.create({
+    data: {
+      trainerId: params.trainerId,
+      name: params.name.trim(),
+      description: params.description?.trim() || null,
+      goal: params.goal?.trim() || null,
+      level: params.level?.trim() || null,
+      daysPerWeek: params.days.length,
+      structureJson: { days: params.days } as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  await recordAuditLog({
+    actorUserId: params.actorUserId,
+    trainerId: params.trainerId,
+    action: "WORKOUT_TEMPLATE_CREATED",
+    entityType: "WorkoutTemplate",
+    entityId: created.id,
+    ipAddress: params.ipAddress ?? null,
+  });
+
+  return created;
+}
+
+export async function updateTrainerTemplate(params: {
+  trainerId: string;
+  actorUserId: string;
+  templateId: string;
+  name?: string;
+  description?: string | null;
+  goal?: string | null;
+  level?: string | null;
+  days?: PlanDayPayload[];
+  ipAddress?: string | null;
+}) {
+  const existing = await db.workoutTemplate.findUnique({
+    where: { id: params.templateId },
+  });
+
+  if (!existing || existing.trainerId !== params.trainerId) {
+    await recordAuditLog({
+      actorUserId: params.actorUserId,
+      trainerId: params.trainerId,
+      action: "CROSS_TENANT_ACCESS_BLOCKED",
+      entityType: "WorkoutTemplate",
+      entityId: params.templateId,
+      ipAddress: params.ipAddress ?? null,
+    });
+    throw new HttpError(403, "FORBIDDEN_TENANT_RESOURCE", "Modelo pertence a outro profissional.");
+  }
+
+  // Atualizar o modelo NUNCA altera fichas já publicadas ou geradas a partir dele
+  const updated = await db.workoutTemplate.update({
+    where: { id: existing.id },
+    data: {
+      name: params.name?.trim() ?? existing.name,
+      description:
+        params.description !== undefined
+          ? params.description?.trim() || null
+          : existing.description,
+      goal: params.goal !== undefined ? params.goal?.trim() || null : existing.goal,
+      level: params.level !== undefined ? params.level?.trim() || null : existing.level,
+      daysPerWeek: params.days ? params.days.length : existing.daysPerWeek,
+      structureJson: params.days
+        ? ({ days: params.days } as unknown as Prisma.InputJsonValue)
+        : (existing.structureJson as Prisma.InputJsonValue),
+    },
+  });
+
+  return updated;
+}
+
+export async function deleteTrainerTemplate(params: {
+  trainerId: string;
+  actorUserId: string;
+  templateId: string;
+  ipAddress?: string | null;
+}) {
+  const existing = await db.workoutTemplate.findUnique({
+    where: { id: params.templateId },
+  });
+
+  if (!existing || existing.trainerId !== params.trainerId) {
+    throw new HttpError(403, "FORBIDDEN_TENANT_RESOURCE", "Modelo pertence a outro profissional.");
+  }
+
+  await db.workoutTemplate.delete({ where: { id: existing.id } });
+  return { deleted: true };
+}
+
+export async function applyTemplateToStudent(params: {
+  trainerId: string;
+  actorUserId: string;
+  templateId: string;
+  studentId: string;
+  planName?: string;
+  status?: PlanStatus;
+  ipAddress?: string | null;
+}) {
+  const template = await db.workoutTemplate.findUnique({
+    where: { id: params.templateId },
+  });
+
+  if (!template || template.trainerId !== params.trainerId) {
+    await recordAuditLog({
+      actorUserId: params.actorUserId,
+      trainerId: params.trainerId,
+      action: "CROSS_TENANT_ACCESS_BLOCKED",
+      entityType: "WorkoutTemplate",
+      entityId: params.templateId,
+      ipAddress: params.ipAddress ?? null,
+    });
+    throw new HttpError(403, "FORBIDDEN_TENANT_RESOURCE", "Modelo pertence a outro profissional.");
+  }
+
+  const json = template.structureJson as { days?: PlanDayPayload[] } | null;
+  const days = Array.isArray(json?.days) ? json.days : [];
+  if (days.length === 0) {
+    throw new HttpError(
+      400,
+      "EMPTY_TEMPLATE",
+      "Este modelo ainda não possui divisões com exercícios configurados.",
+    );
+  }
+
+  return createTrainerPlan({
+    trainerId: params.trainerId,
+    actorUserId: params.actorUserId,
+    studentId: params.studentId,
+    templateId: template.id,
+    name: params.planName?.trim() || template.name,
+    goal: template.goal,
+    status: params.status ?? "DRAFT",
+    days,
+    ipAddress: params.ipAddress,
+  });
+}

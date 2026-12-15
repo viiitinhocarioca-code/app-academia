@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ClipboardList,
   ClipboardPlus,
   Dumbbell,
   LayoutDashboard,
@@ -16,6 +17,7 @@ const TRAINER_NAV = [
   { href: "/personal", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/personal/alunos", label: "Alunos", icon: Users, exact: false },
   { href: "/personal/exercicios", label: "Exercícios", icon: Dumbbell, exact: false },
+  { href: "/personal/modelos", label: "Modelos", icon: ClipboardList, exact: false },
   { href: "/personal/fichas/nova", label: "Nova Ficha", icon: ClipboardPlus, exact: false },
 ];
 
@@ -34,16 +36,16 @@ export function TrainerShell({
 
   return (
     <div className="min-h-dvh bg-[#090909] text-[#F5F5F5] lg:grid lg:grid-cols-[248px_1fr]">
-      {/* Sidebar Desktop / Tablet Largo */}
+      {/* Sidebar Desktop */}
       <aside className="hidden border-r border-white/[0.08] bg-[#171717] p-5 lg:flex lg:flex-col lg:justify-between">
         <div className="space-y-6">
           <Link href="/" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#CDFA48] text-[#090909] font-bold">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#CDFA48] font-bold text-[#090909]">
               A
             </div>
             <div>
               <p className="text-sm font-semibold text-[#F5F5F5]">ApexFit Pro</p>
-              <p className="text-xs text-[#A1A1AA]">RM Performance</p>
+              <p className="text-xs text-[#A1A1AA]">Portal do Personal</p>
             </div>
           </Link>
 
@@ -59,7 +61,7 @@ export function TrainerShell({
                   href={item.href}
                   className={`flex min-h-[46px] items-center gap-3 rounded-[12px] px-3.5 text-sm font-medium transition-colors ${
                     isActive
-                      ? "bg-[#CDFA48] text-[#090909] font-semibold"
+                      ? "bg-[#CDFA48] font-semibold text-[#090909]"
                       : "text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
                   }`}
                 >
@@ -118,12 +120,12 @@ export function TrainerShell({
           {children}
         </main>
 
-        {/* Navegação Inferior Mobile do Personal */}
+        {/* Navegação Mobile Inferior */}
         <nav
           aria-label="Navegação mobile do Personal"
-          className="safe-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-white/[0.08] bg-[#171717]/95 px-2 pt-2 backdrop-blur-md lg:hidden"
+          className="safe-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-white/[0.08] bg-[#171717]/95 px-1.5 pt-2 backdrop-blur-md lg:hidden"
         >
-          <ul className="grid grid-cols-4 gap-1">
+          <ul className="grid grid-cols-5 gap-1">
             {TRAINER_NAV.map((item) => {
               const isActive = item.exact
                 ? pathname === item.href
@@ -133,14 +135,14 @@ export function TrainerShell({
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className={`flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-[12px] px-1 text-[11px] font-medium transition-colors ${
+                    className={`flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-[12px] px-1 text-[10px] font-medium transition-colors ${
                       isActive
                         ? "bg-[#CDFA48]/12 text-[#CDFA48]"
                         : "text-[#A1A1AA]"
                     }`}
                   >
-                    <Icon className="h-5 w-5" />
-                    <span>{item.label}</span>
+                    <Icon className="h-4 w-4" />
+                    <span className="truncate">{item.label}</span>
                   </Link>
                 </li>
               );

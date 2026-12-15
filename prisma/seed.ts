@@ -279,8 +279,11 @@ async function main() {
           url: ex.hasMedia
             ? `/media/exercises/${ex.slug}-demo.webp`
             : `/media/exercises/placeholder.svg`,
-          licenseStatus: ex.hasMedia ? "ORIGINAL_AI" : "PENDING",
-          reviewStatus: ex.hasMedia ? "APPROVED" : "PENDING",
+          sourceName: "ApexFit Seed",
+          sourceLicense: "Pendente de geração original",
+          isDistributable: false,
+          licenseStatus: "PENDING",
+          reviewStatus: "PENDING",
           isPrimary: true,
           referenceUrls: [],
         },
@@ -460,6 +463,8 @@ async function main() {
         templateId: template.id,
         name: "Protocolo Hipertrofia ABC",
         goal: "Hipertrofia e progressão de força",
+        status: "PUBLISHED",
+        publishedAt: now,
         version: 1,
         isActive: true,
         days: {

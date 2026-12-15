@@ -12,8 +12,9 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
+    "db:import-exercises": "tsx scripts/import-exercises-dataset.ts",
     "postinstall": "prisma generate",
-    "test": "tsx --test tests/fase02.test.mts"
+    "test": "tsx --test tests/fase02.test.mts tests/fase03_fase04.test.mts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

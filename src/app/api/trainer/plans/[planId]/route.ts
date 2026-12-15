@@ -2,10 +2,44 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-utils";
 import { getRequestMeta } from "@/lib/auth";
-import { getTrainerScopeId, requireAuth } from "@/modules/tenant/guard";
+import { db } from "@/lib/db";
+import {
+  assertTrainerOwnsPlan,
+  getTrainerScopeId,
+  requireAuth,
+} from "@/modules/tenant/guard";
+import { replaceTrainerPlanContent } from "@/modules/trainer/service";
 import { updatePrescribedExercise } from "@/modules/workouts/service";
 
-const patchSchema = z.object({
+const replaceSchema = z.object({
+  name: z.string().min(2).optional(),
+  goal: z.string().nullable().optional(),
+  endsAt: z.string().datetime().nullable().optional(),
+  publishNow: z.boolean().optional(),
+  days: z
+    .array(
+      z.object({
+        label: z.string().min(1),
+        name: z.string().min(1),
+        dayOfWeek: z.string().nullable().optional(),
+        notes: z.string().nullable().optional(),
+        exercises: z.array(
+          z.object({
+            exerciseId: z.string().min(1),
+            sets: z.number().int().min(1).max(20),
+            repsRange: z.string().min(1),
+            targetLoadKg: z.number().nonnegative().nullable().optional(),
+            restSeconds: z.number().int().min(10).max(600).optional(),
+            rpeTarget: z.number().min(1).max(10).nullable().optional(),
+            notes: z.string().nullable().optional(),
+          }),
+        ),
+      }),
+    )
+    .min(1),
+});
+
+const singleExercisePatchSchema = z.object({
   workoutExerciseId: z.string().min(1),
   sets: z.number().int().min(1).max(20).optional(),
   repsRange: z.string().min(1).optional(),
@@ -13,6 +47,44 @@ const patchSchema = z.object({
   restSeconds: z.number().int().min(10).max(600).optional(),
   notes: z.string().optional(),
 });
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ planId: string }> },
+) {
+  try {
+    const user = await requireAuth();
+    const trainerId = getTrainerScopeId(user);
+    const meta = await getRequestMeta();
+    const { planId } = await context.params;
+
+    await assertTrainerOwnsPlan(trainerId, planId, user.id, meta.ipAddress);
+
+    const plan = await db.workoutPlan.findUniqueOrThrow({
+      where: { id: planId },
+      include: {
+        student: { include: { user: { select: { name: true, email: true } } } },
+        days: {
+          orderBy: { orderIndex: "asc" },
+          include: {
+            exercises: {
+              orderBy: { orderIndex: "asc" },
+              include: {
+                exercise: {
+                  include: { primaryMuscle: true, equipment: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return NextResponse.json({ plan });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
 
 export async function PATCH(
   request: Request,
@@ -24,22 +96,61 @@ export async function PATCH(
     const meta = await getRequestMeta();
     const { planId } = await context.params;
     const body = await request.json();
-    const parsed = patchSchema.parse(body);
 
+    if ("days" in body) {
+      const parsed = replaceSchema.parse(body);
+      const plan = await replaceTrainerPlanContent({
+        trainerId,
+        actorUserId: user.id,
+        planId,
+        name: parsed.name,
+        goal: parsed.goal,
+        endsAt:
+          parsed.endsAt !== undefined
+            ? parsed.endsAt
+              ? new Date(parsed.endsAt)
+              : null
+            : undefined,
+        days: parsed.days,
+        publishNow: parsed.publishNow,
+        ipAddress: meta.ipAddress,
+      });
+      return NextResponse.json({ plan });
+    }
+
+    const parsed = singleExercisePatchSchema.parse(body);
     const updated = await updatePrescribedExercise({
       trainerId,
       actorUserId: user.id,
       planId,
-      workoutExerciseId: parsed.workoutExerciseId,
-      sets: parsed.sets,
-      repsRange: parsed.repsRange,
-      targetLoadKg: parsed.targetLoadKg,
-      restSeconds: parsed.restSeconds,
-      notes: parsed.notes,
+      ...parsed,
       ipAddress: meta.ipAddress,
     });
 
     return NextResponse.json(updated);
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ planId: string }> },
+) {
+  try {
+    const user = await requireAuth();
+    const trainerId = getTrainerScopeId(user);
+    const meta = await getRequestMeta();
+    const { planId } = await context.params;
+
+    await assertTrainerOwnsPlan(trainerId, planId, user.id, meta.ipAddress);
+
+    await db.workoutPlan.update({
+      where: { id: planId },
+      data: { status: "ARCHIVED", isActive: false },
+    });
+
+    return NextResponse.json({ archived: true });
   } catch (error) {
     return handleApiError(error);
   }

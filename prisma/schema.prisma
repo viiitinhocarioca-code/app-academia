@@ -49,6 +49,12 @@ enum SessionStatus {
   ABANDONED
 }
 
+enum PlanStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
 enum Difficulty {
   BEGINNER
   INTERMEDIATE
@@ -196,19 +202,33 @@ model Equipment {
 }
 
 model Exercise {
-  id              String     @id @default(cuid())
-  trainerId       String?
-  slug            String     @unique
-  namePt          String
-  nameEn          String
-  primaryMuscleId String
-  equipmentId     String
-  instructions    String?
-  tips            String?
-  difficulty      Difficulty @default(INTERMEDIATE)
-  isActive        Boolean    @default(true)
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  id                    String     @id @default(cuid())
+  trainerId             String?
+  externalId            String?
+  externalSource        String?
+  externalLicense       String?
+  slug                  String     @unique
+  namePt                String
+  nameEn                String
+  aliases               String[]   @default([])
+  bodyPart              String?
+  targetMuscle          String?
+  secondaryMuscles      String[]   @default([])
+  primaryMuscleId       String
+  equipmentId           String
+  description           String?
+  instructions          String?
+  instructionsEn        String?
+  instructionStepsPt    String[]   @default([])
+  instructionStepsEn    String[]   @default([])
+  tips                  String?
+  difficulty            Difficulty @default(INTERMEDIATE)
+  translationReviewed   Boolean    @default(false)
+  translationReviewedAt DateTime?
+  translationReviewedBy String?
+  isActive              Boolean    @default(true)
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
 
   trainer          TrainerProfile?   @relation(fields: [trainerId], references: [id], onDelete: SetNull)
   primaryMuscle    MuscleGroup       @relation(fields: [primaryMuscleId], references: [id])
@@ -217,27 +237,55 @@ model Exercise {
   workoutExercises WorkoutExercise[]
   exerciseSessions ExerciseSession[]
 
+  @@unique([externalSource, externalId])
   @@index([trainerId])
   @@index([primaryMuscleId])
   @@index([equipmentId])
+  @@index([namePt])
+  @@index([nameEn])
 }
 
 model ExerciseMedia {
-  id            String             @id @default(cuid())
-  exerciseId    String
-  type          MediaType
-  url           String
-  thumbnailUrl  String?
-  licenseStatus MediaLicenseStatus @default(PENDING)
-  promptUsed    String?
-  referenceUrls String[]
-  reviewStatus  MediaReviewStatus  @default(PENDING)
-  isPrimary     Boolean            @default(false)
-  createdAt     DateTime           @default(now())
+  id               String             @id @default(cuid())
+  exerciseId       String
+  type             MediaType
+  url              String
+  thumbnailUrl     String?
+  mimeType         String?
+  format           String?
+  fileSizeBytes    Int?
+  width            Int?
+  height           Int?
+  sourceName       String?
+  sourceLicense    String?
+  attribution      String?
+  externalMediaRef String?
+  isDistributable  Boolean            @default(false)
+  licenseStatus    MediaLicenseStatus @default(PENDING)
+  promptUsed       String?
+  referenceUrls    String[]
+  reviewStatus     MediaReviewStatus  @default(PENDING)
+  isPrimary        Boolean            @default(false)
+  createdAt        DateTime           @default(now())
 
   exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
 
   @@index([exerciseId, isPrimary])
+  @@index([exerciseId, isDistributable])
+}
+
+model ImportRun {
+  id             String    @id @default(cuid())
+  source         String
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+  totalRecords   Int       @default(0)
+  importedCount  Int       @default(0)
+  updatedCount   Int       @default(0)
+  skippedCount   Int       @default(0)
+  failedCount    Int       @default(0)
+  failuresJson   Json      @default("[]")
+  licenseSummary String
 }
 
 // ─── Treino Prescrito (Versionado) ───────────────────────────────
@@ -261,18 +309,21 @@ model WorkoutTemplate {
 }
 
 model WorkoutPlan {
-  id         String    @id @default(cuid())
-  trainerId  String
-  studentId  String
-  templateId String?
-  name       String
-  goal       String?
-  version    Int       @default(1)
-  isActive   Boolean   @default(true)
-  startsAt   DateTime  @default(now())
-  endsAt     DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id                String     @id @default(cuid())
+  trainerId         String
+  studentId         String
+  templateId        String?
+  name              String
+  goal              String?
+  status            PlanStatus @default(PUBLISHED)
+  version           Int        @default(1)
+  previousVersionId String?
+  isActive          Boolean    @default(true)
+  startsAt          DateTime   @default(now())
+  endsAt            DateTime?
+  publishedAt       DateTime?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
 
   trainer  TrainerProfile   @relation(fields: [trainerId], references: [id], onDelete: Cascade)
   student  StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -281,6 +332,7 @@ model WorkoutPlan {
   sessions WorkoutSession[]
 
   @@index([trainerId, studentId])
+  @@index([trainerId, status])
   @@index([studentId, isActive])
 }
 

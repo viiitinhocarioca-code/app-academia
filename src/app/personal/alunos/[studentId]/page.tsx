@@ -1,0 +1,456 @@
+"use client";
+
+import React, { use, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ClipboardPlus,
+  Copy,
+  Edit3,
+  Send,
+  TrendingUp,
+} from "lucide-react";
+import { TrainerShell } from "@/components/layout/TrainerShell";
+import { TrainerAuthPrompt } from "@/components/trainer/TrainerAuthGate";
+import { Badge, Button, Card, Input } from "@/components/ui/primitives";
+
+interface StudentDetailResponse {
+  linkStatus: "ACTIVE" | "PAUSED" | "ARCHIVED";
+  student: {
+    id: string;
+    goal: string | null;
+    heightCm: number | null;
+    weightKg: number | null;
+    notes: string | null;
+    user: { id: string; name: string; email: string; isActive: boolean };
+    workoutPlans: Array<{
+      id: string;
+      name: string;
+      goal: string | null;
+      status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+      version: number;
+      isActive: boolean;
+      publishedAt: string | null;
+      endsAt: string | null;
+      days: Array<{ id: string; label: string; name: string; exercises: Array<unknown> }>;
+    }>;
+    workoutSessions: Array<{
+      id: string;
+      status: string;
+      startedAt: string;
+      finishedAt: string | null;
+      durationSeconds: number | null;
+      totalVolumeKg: number | null;
+      day: { label: string; name: string } | null;
+    }>;
+    feedbacks: Array<{
+      id: string;
+      perceivedEffort: number;
+      mood: string;
+      painReported: boolean;
+      comment: string | null;
+      createdAt: string;
+    }>;
+  };
+  loadProgression: Array<{
+    exerciseKey: string;
+    exerciseName: string;
+    points: Array<{ date: string; maxLoadKg: number; totalVolumeKg: number }>;
+  }>;
+}
+
+export default function PersonalStudentDetailPage({
+  params,
+}: {
+  params: Promise<{ studentId: string }>;
+}) {
+  const { studentId } = use(params);
+  const [detail, setDetail] = useState<StudentDetailResponse | null>(null);
+  const [needsAuth, setNeedsAuth] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [name, setName] = useState("");
+  const [goal, setGoal] = useState("");
+  const [weightKg, setWeightKg] = useState("");
+  const [heightCm, setHeightCm] = useState("");
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
+
+  const loadDetail = useCallback(async () => {
+    const res = await fetch(`/api/trainer/students/${studentId}`, {
+      cache: "no-store",
+    });
+    if (res.status === 401) {
+      setNeedsAuth(true);
+      setLoading(false);
+      return;
+    }
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error ?? "Não foi possível carregar o aluno.");
+      setLoading(false);
+      return;
+    }
+    const json = (await res.json()) as StudentDetailResponse;
+    setDetail(json);
+    setNeedsAuth(false);
+    setName(json.student.user.name);
+    setGoal(json.student.goal ?? "");
+    setWeightKg(json.student.weightKg ? String(json.student.weightKg) : "");
+    setHeightCm(json.student.heightCm ? String(json.student.heightCm) : "");
+    setNotes(json.student.notes ?? "");
+    setLoading(false);
+  }, [studentId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/trainer/students/${studentId}`, { cache: "no-store" })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.status === 401) {
+          setNeedsAuth(true);
+          return;
+        }
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          setError(d.error ?? "Não foi possível carregar o aluno.");
+          return;
+        }
+        const json = (await res.json()) as StudentDetailResponse;
+        if (!cancelled) {
+          setDetail(json);
+          setNeedsAuth(false);
+          setName(json.student.user.name);
+          setGoal(json.student.goal ?? "");
+          setWeightKg(json.student.weightKg ? String(json.student.weightKg) : "");
+          setHeightCm(json.student.heightCm ? String(json.student.heightCm) : "");
+          setNotes(json.student.notes ?? "");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [studentId]);
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setSaveMsg(null);
+    try {
+      const res = await fetch(`/api/trainer/students/${studentId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          goal: goal || null,
+          weightKg: weightKg ? Number(weightKg) : null,
+          heightCm: heightCm ? Number(heightCm) : null,
+          notes: notes || null,
+        }),
+      });
+      if (res.ok) {
+        setSaveMsg("Dados atualizados.");
+        await loadDetail();
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleToggleLink() {
+    if (!detail) return;
+    const nextStatus = detail.linkStatus === "ACTIVE" ? "PAUSED" : "ACTIVE";
+    await fetch(`/api/trainer/students/${studentId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ linkStatus: nextStatus }),
+    });
+    await loadDetail();
+  }
+
+  async function handlePublishPlan(planId: string) {
+    await fetch(`/api/trainer/plans/${planId}/publish`, { method: "POST" });
+    await loadDetail();
+  }
+
+  async function handleDuplicatePlan(planId: string) {
+    await fetch(`/api/trainer/plans/${planId}/duplicate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetStudentId: studentId }),
+    });
+    await loadDetail();
+  }
+
+  return (
+    <TrainerShell
+      title={detail ? detail.student.user.name : "Detalhes do Aluno"}
+      subtitle={detail ? detail.student.user.email : "Fichas, evolução e feedbacks"}
+      action={
+        <Link
+          href={`/personal/fichas/nova?studentId=${studentId}`}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] bg-[#CDFA48] px-4 text-sm font-semibold text-[#090909]"
+        >
+          <ClipboardPlus className="h-4 w-4" />
+          Nova ficha
+        </Link>
+      }
+    >
+      <div className="mb-4">
+        <Link
+          href="/personal/alunos"
+          className="inline-flex min-h-[44px] items-center gap-2 text-sm text-[#A1A1AA] hover:text-[#F5F5F5]"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Voltar para alunos
+        </Link>
+      </div>
+
+      {needsAuth && <TrainerAuthPrompt onAuthenticated={loadDetail} />}
+      {error && <Card className="text-sm text-red-400">{error}</Card>}
+      {loading && !detail && !needsAuth && !error && (
+        <Card className="h-48 animate-pulse" />
+      )}
+
+      {detail && (
+        <div className="space-y-6">
+          {/* Dados e Status do Vínculo */}
+          <Card padding="lg">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-base font-semibold text-[#F5F5F5]">
+                  Cadastro e vínculo
+                </h2>
+                <Badge tone={detail.linkStatus === "ACTIVE" ? "success" : "warning"}>
+                  {detail.linkStatus === "ACTIVE" ? "Vínculo ativo" : "Vínculo pausado"}
+                </Badge>
+              </div>
+              <Button variant="outline" onClick={handleToggleLink}>
+                {detail.linkStatus === "ACTIVE" ? "Desativar / Pausar" : "Ativar vínculo"}
+              </Button>
+            </div>
+
+            <form onSubmit={handleSaveProfile} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Input
+                label="Nome"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+              <Input
+                label="Objetivo"
+                value={goal}
+                onChange={(e) => setGoal(e.target.value)}
+              />
+              <Input
+                label="Peso (kg)"
+                type="number"
+                step="0.1"
+                value={weightKg}
+                onChange={(e) => setWeightKg(e.target.value)}
+              />
+              <Input
+                label="Altura (cm)"
+                type="number"
+                value={heightCm}
+                onChange={(e) => setHeightCm(e.target.value)}
+              />
+              <div className="sm:col-span-2 lg:col-span-4">
+                <Input
+                  label="Observações clínicas / técnicas"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-4 flex items-center gap-3">
+                <Button type="submit" loading={saving}>
+                  Salvar alterações
+                </Button>
+                {saveMsg && (
+                  <span className="flex items-center gap-1 text-xs text-[#CDFA48]">
+                    <CheckCircle2 className="h-4 w-4" />
+                    {saveMsg}
+                  </span>
+                )}
+              </div>
+            </form>
+          </Card>
+
+          {/* Fichas do Aluno */}
+          <Card padding="lg">
+            <h2 className="text-base font-semibold text-[#F5F5F5]">
+              Fichas de treino (atual e rascunhos)
+            </h2>
+            {detail.student.workoutPlans.length === 0 ? (
+              <p className="mt-3 text-sm text-[#A1A1AA]">
+                Nenhuma ficha criada para este aluno ainda.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {detail.student.workoutPlans.map((plan) => (
+                  <div
+                    key={plan.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#242424] p-4"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-[#F5F5F5]">
+                          {plan.name}
+                        </p>
+                        <Badge
+                          tone={
+                            plan.status === "PUBLISHED" && plan.isActive
+                              ? "accent"
+                              : plan.status === "DRAFT"
+                                ? "warning"
+                                : "neutral"
+                          }
+                        >
+                          {plan.status === "PUBLISHED" && plan.isActive
+                            ? `Ativa · v${plan.version}`
+                            : plan.status === "DRAFT"
+                              ? "Rascunho"
+                              : `Anterior · v${plan.version}`}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-[#A1A1AA]">
+                        {plan.days.length} divisão(ões) ·{" "}
+                        {plan.days.map((d) => d.label).join(", ")}
+                        {plan.publishedAt
+                          ? ` · Publicada em ${new Date(plan.publishedAt).toLocaleDateString("pt-BR")}`
+                          : ""}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        href={`/personal/fichas/${plan.id}/editar`}
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[12px] border border-white/10 bg-[#171717] px-3 text-xs font-medium text-[#F5F5F5]"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                        Editar
+                      </Link>
+                      <Button
+                        variant="secondary"
+                        onClick={() => handleDuplicatePlan(plan.id)}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Duplicar
+                      </Button>
+                      {plan.status !== "PUBLISHED" || !plan.isActive ? (
+                        <Button onClick={() => handlePublishPlan(plan.id)}>
+                          <Send className="h-3.5 w-3.5" />
+                          Publicar
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          {/* Evolução de Cargas & Histórico / Feedbacks */}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card padding="lg">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-[#CDFA48]" />
+                <h2 className="text-base font-semibold text-[#F5F5F5]">
+                  Evolução de cargas (SetLog)
+                </h2>
+              </div>
+              {detail.loadProgression.length === 0 ? (
+                <p className="mt-3 text-sm text-[#A1A1AA]">
+                  Sem séries concluídas registradas para calcular evolução.
+                </p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {detail.loadProgression.slice(0, 6).map((prog) => {
+                    const last = prog.points[prog.points.length - 1];
+                    const first = prog.points[0];
+                    const diff = last.maxLoadKg - first.maxLoadKg;
+                    return (
+                      <div
+                        key={prog.exerciseKey}
+                        className="flex items-center justify-between rounded-[12px] bg-[#242424] px-3.5 py-2.5"
+                      >
+                        <div>
+                          <p className="text-sm font-medium text-[#F5F5F5]">
+                            {prog.exerciseName}
+                          </p>
+                          <p className="text-xs text-[#A1A1AA]">
+                            {prog.points.length} sessão(ões) registrada(s)
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="tabular-nums text-sm font-bold text-[#CDFA48]">
+                            {last.maxLoadKg} kg
+                          </p>
+                          <p className="tabular-nums text-[11px] text-[#A1A1AA]">
+                            {diff >= 0 ? `+${diff}` : diff} kg no período
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
+
+            <Card padding="lg">
+              <h2 className="text-base font-semibold text-[#F5F5F5]">
+                Histórico e feedbacks recentes
+              </h2>
+              <div className="mt-4 space-y-2.5">
+                {detail.student.workoutSessions.slice(0, 5).map((s) => (
+                  <div
+                    key={s.id}
+                    className="rounded-[12px] bg-[#242424] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-[#F5F5F5]">
+                        {s.day?.label ?? "Treino"} · {s.day?.name ?? ""}
+                      </span>
+                      <span className="text-[#A1A1AA]">
+                        {new Date(s.startedAt).toLocaleDateString("pt-BR")}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[#A1A1AA]">
+                      Status: {s.status} · Volume:{" "}
+                      {Math.round(s.totalVolumeKg ?? 0)} kg
+                    </p>
+                  </div>
+                ))}
+
+                {detail.student.feedbacks.map((fb) => (
+                  <div
+                    key={fb.id}
+                    className="rounded-[12px] border border-white/[0.06] bg-[#090909] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-[#CDFA48]">
+                        RPE {fb.perceivedEffort}/10 · {fb.mood}
+                      </span>
+                      {fb.painReported && (
+                        <Badge tone="danger">Dor relatada</Badge>
+                      )}
+                    </div>
+                    {fb.comment && (
+                      <p className="mt-1 text-[#A1A1AA]">{fb.comment}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
+    </TrainerShell>
+  );
+}
