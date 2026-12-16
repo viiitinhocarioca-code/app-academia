@@ -18,12 +18,32 @@ const DEFAULT_SOURCE_DIR =
 
 const JOBS: GifJob[] = [
   {
-    exerciseId: "cmxo57jdi0012jgohknvwm80r",
-    namePt: "Elevação Lateral com Halteres",
+    exerciseId: "cmxo57ja7000gjgohcv2sp2wc",
+    namePt: "Supino Reto com Barra",
     sourceFiles: [
-      "pilot_latraise_f1_inicio_1797383567762.jpg",
-      "pilot_latraise_f2_intermediario_1797383626661.jpg",
-      "pilot_latraise_f3_final_1797383626625.jpg",
+      "pilot_bench_f1_v2_inicio_1797461611778.jpg",
+      "pilot_bench_f2_v2_intermediario_1797461749162.jpg",
+      "pilot_bench_f3_v2_final_1797461735425.jpg",
+    ],
+    delaysMs: [650, 360, 750, 460],
+  },
+  {
+    exerciseId: "cmxo5u2ct006uigoh3tlrmsuv",
+    namePt: "Agachamento Livre com Barra",
+    sourceFiles: [
+      "pilot_squat_f1_v2_inicio_1797461606161.jpg",
+      "pilot_squat_f2_v4_intermediario_1797462404224.jpg",
+      "pilot_squat_f3_v2_final_1797461755018.jpg",
+    ],
+    delaysMs: [650, 360, 750, 460],
+  },
+  {
+    exerciseId: "cmxo57jbi000mjgoh2rytxiwu",
+    namePt: "Puxada Frontal Aberta na Polia",
+    sourceFiles: [
+      "pilot_latpulldown_f1_inicio_1797383617272.jpg",
+      "pilot_latpulldown_f2_intermediario_1797461609653.jpg",
+      "pilot_latpulldown_f3_final_1797461616580.jpg",
     ],
     delaysMs: [650, 360, 750, 460],
   },
@@ -32,8 +52,18 @@ const JOBS: GifJob[] = [
     namePt: "Rosca Direta com Barra",
     sourceFiles: [
       "pilot_curl_f1_inicio_1797383568199.jpg",
-      "pilot_curl_f2_intermediario_1797383651583.jpg",
-      "pilot_curl_f3_final_1797383622009.jpg",
+      "pilot_curl_f2_v2_intermediario_1797461602882.jpg",
+      "pilot_curl_f3_v2_final_1797461604730.jpg",
+    ],
+    delaysMs: [650, 360, 750, 460],
+  },
+  {
+    exerciseId: "cmxo57jdi0012jgohknvwm80r",
+    namePt: "Elevação Lateral com Halteres",
+    sourceFiles: [
+      "pilot_latraise_f1_inicio_1797383567762.jpg",
+      "pilot_latraise_f2_intermediario_1797383626661.jpg",
+      "pilot_latraise_f3_final_1797383626625.jpg",
     ],
     delaysMs: [650, 360, 750, 460],
   },
@@ -57,15 +87,14 @@ async function buildExerciseLightweightAssets(job: GifJob, sourceDir: string) {
     return abs;
   });
 
-  // 1. Gera APENAS a imagem estática de capa otimizada para mobile (800x800)
+  // 1. Capa estática leve (800x800)
   const coverOut = path.join(outDir, "frame-01-inicio.jpg");
   await sharp(resolvedSources[0])
     .resize(COVER_SIZE, COVER_SIZE, { fit: "cover" })
     .jpeg({ quality: 85, mozjpeg: true })
     .toFile(coverOut);
 
-  // 2. Monta o GIF89a em loop contínuo (F1 -> F2 -> F3 -> F2) mantendo os quadros
-  // intermediários fora de public/media/exercises para economizar armazenamento.
+  // 2. GIF89a em loop contínuo (F1 -> F2 -> F3 -> F2) mantendo os quadros intermediários fora de public/
   const sequence = [
     resolvedSources[0],
     resolvedSources[1],

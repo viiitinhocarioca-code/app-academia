@@ -50,10 +50,13 @@ Critério: exercícios clássicos de alta frequência em prescrições, abrangen
 - Ausência total de texto, setas decorativas ou marcas d'água na imagem.
 - Armazenamento compatível em `public/media/exercises/<exerciseId>/` otimizado para dispositivos móveis (`webp` animado ou sequência de keyframes estáticos aprovados, sem simular animações incorretas).
 
-## 4. Progresso da Seção 2 e Lote Piloto (Atualizado)
+## 4. Progresso da Seção 2 e Lote Piloto (Concluído 5/5)
 
 - **Seção 2 (Inspeção visual real no YouTube) — CONCLUÍDA PARA OS 5 PILOTOS**: 10 vídeos reais (1 em inglês e 1 em português para cada exercício) foram abertos e analisados visualmente quadro a quadro via Google Chrome antes de qualquer geração.
-- **Lote Piloto no Gemini Nano Banana — PARCIALMENTE CONCLUÍDO (10/15 frames + 1 âncora)**:
-  - **Concluídos (3/3 frames completos)**: Rosca Direta com Barra e Elevação Lateral com Halteres.
-  - **Parciais por limite temporário de cota (`RESOURCE_EXHAUSTED` 429 — reset em ~4h57m)**: Supino Reto com Barra (2/3 frames), Agachamento Livre com Barra (1/3 frames) e Puxada Frontal Aberta na Polia (1/3 frames).
-- **Status de publicação e política leve aprovada**: por decisão do projeto para economizar armazenamento e manter o aplicativo leve, cada exercício concluído armazena exclusivamente **1 imagem estática de capa** (`frame-01-inicio.jpg`, ~33–51 KB) + **1 animação em loop (`demo.gif`, ~407–439 KB)** em `public/media/exercises/<exerciseId>/`, mantendo quadros intermediários fora do repositório após a geração do GIF. Todos os registros permanecem em `ExerciseMedia` com `reviewStatus: "PENDING"` e `isDistributable: false` até revisão e aprovação final (consulte `docs/PILOTO_VISUAL_NANO_BANANA.md`).
+- **Lote Piloto no Gemini Nano Banana — 5/5 CONCLUÍDOS E APROVADOS NA REVISÃO INDEPENDENTE (15/15 quadros + 1 âncora)**:
+  - **Supino Reto com Barra (v2)**: 3/3 `APROVADO PARA REVISÃO HUMANA` + `demo.gif`
+  - **Agachamento Livre com Barra (v4)**: 3/3 `APROVADO PARA REVISÃO HUMANA` + `demo.gif`
+  - **Puxada Frontal Aberta na Polia**: 3/3 `APROVADO PARA REVISÃO HUMANA` + `demo.gif`
+  - **Rosca Direta com Barra (v2)**: 3/3 `APROVADO PARA REVISÃO HUMANA` + `demo.gif`
+  - **Elevação Lateral com Halteres**: 3/3 `APROVADO PARA REVISÃO HUMANA` + `demo.gif`
+- **Política leve e status de publicação**: cada exercício armazena exclusivamente **1 capa estática** (`frame-01-inicio.jpg`, `800×800`, 24–39 KB) + **1 animação GIF89a em loop contínuo** (`demo.gif`, `640×640`, 691–873 KB) em `public/media/exercises/<exerciseId>/`, mantendo os 10 registros em `ExerciseMedia` com `reviewStatus: "PENDING"` e `isDistributable: false` até revisão e aprovação final do profissional de Educação Física (consulte `docs/PILOTO_VISUAL_NANO_BANANA.md`).
