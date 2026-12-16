@@ -10,6 +10,11 @@ interface PilotAssetSpec {
   relativePath: string;
   promptUsed: string;
   referenceUrls: string[];
+  type?: "IMAGE" | "ANIMATION";
+  mimeType?: string;
+  format?: string;
+  sizePx?: number;
+  sourceName?: string;
 }
 
 const PILOT_ASSETS: PilotAssetSpec[] = [
@@ -145,6 +150,41 @@ const PILOT_ASSETS: PilotAssetSpec[] = [
     promptUsed:
       "Continuity edit from lateral raise frame 1: identical character, zoom, lighting and hex dumbbells; both arms raised symmetrically to horizontal shoulder height (90 deg abduction T-silhouette in slight scapular plane) inside frame margins, ~15 deg elbow bend, palms downward, shoulders depressed (no shrugging); crimson lateral deltoids.",
   },
+  // Animações GIF89a em loop montadas a partir dos 3 keyframes (F1 -> F2 -> F3 -> F2)
+  {
+    exerciseId: "cmxo57jdi0012jgohknvwm80r",
+    exerciseNamePt: "Elevação Lateral com Halteres",
+    url: "/media/exercises/cmxo57jdi0012jgohknvwm80r/demo.gif",
+    relativePath: "public/media/exercises/cmxo57jdi0012jgohknvwm80r/demo.gif",
+    type: "ANIMATION",
+    mimeType: "image/gif",
+    format: "gif",
+    sizePx: 640,
+    sourceName: "Gemini Nano Banana + Sharp GIF89a (ApexFit Piloto)",
+    referenceUrls: [
+      "https://www.youtube.com/watch?v=3VcKaXpzqRo",
+      "https://www.youtube.com/watch?v=ORparUDksUk",
+    ],
+    promptUsed:
+      "Animated loop GIF89a (640x640, loop=0, delays 650/360/750/460 ms) sequenced cleanly from approved Nano Banana keyframes F1->F2->F3->F2 without interpolation ghosting.",
+  },
+  {
+    exerciseId: "cmxo5u29a0062igohvwjsgzr6",
+    exerciseNamePt: "Rosca Direta com Barra",
+    url: "/media/exercises/cmxo5u29a0062igohvwjsgzr6/demo.gif",
+    relativePath: "public/media/exercises/cmxo5u29a0062igohvwjsgzr6/demo.gif",
+    type: "ANIMATION",
+    mimeType: "image/gif",
+    format: "gif",
+    sizePx: 640,
+    sourceName: "Gemini Nano Banana + Sharp GIF89a (ApexFit Piloto)",
+    referenceUrls: [
+      "https://www.youtube.com/watch?v=LY1V6UbRHFM",
+      "https://www.youtube.com/watch?v=Q8TqfD8E7BU",
+    ],
+    promptUsed:
+      "Animated preview loop GIF89a (640x640, loop=0, delays 650/360/750/460 ms) sequenced from Nano Banana keyframes F1->F2->F3->F2 (F2/F3 refinement queued post-quota reset).",
+  },
 ];
 
 async function main() {
@@ -174,14 +214,14 @@ async function main() {
     await db.exerciseMedia.create({
       data: {
         exerciseId: item.exerciseId,
-        type: "IMAGE",
+        type: item.type ?? "IMAGE",
         url: item.url,
-        mimeType: "image/jpeg",
-        format: "jpg",
+        mimeType: item.mimeType ?? "image/jpeg",
+        format: item.format ?? "jpg",
         fileSizeBytes: stat.size,
-        width: 800,
-        height: 800,
-        sourceName: "Gemini Nano Banana (ApexFit Piloto)",
+        width: item.sizePx ?? 800,
+        height: item.sizePx ?? 800,
+        sourceName: item.sourceName ?? "Gemini Nano Banana (ApexFit Piloto)",
         sourceLicense: "Original - Uso Exclusivo ApexFit",
         attribution:
           "Ilustração anatômica 3D original ApexFit (aguardando revisão técnica)",

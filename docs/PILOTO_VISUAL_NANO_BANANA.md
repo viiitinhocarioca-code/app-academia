@@ -100,3 +100,18 @@ Durante a execução controlada do piloto, foram geradas **11 imagens originais*
   - *F3:* `Continuity edit from lateral raise frame 1: identical character, zoom, lighting and hex dumbbells; both arms raised symmetrically to horizontal shoulder height (90 deg abduction T-silhouette in slight scapular plane) inside frame margins, ~15 deg elbow bend, palms downward, shoulders depressed (no shrugging); crimson lateral deltoids.`
 - **Parecer do Revisor Independente:** **3/3 `APROVADO PARA REVISÃO HUMANA`**
   - Continuidade exemplar entre os 3 quadros, abdução no plano escapular correta até a horizontal de 90° sem elevação de trapézio, mãos e halteres neutros idênticos sem deformações. **Pronto para validação final do profissional de Educação Física.**
+
+---
+
+## 3. Animações em GIF em Loop Contínuo (`scripts/build-pilot-gifs.ts`)
+
+Geradas localmente via `sharp` (`cgif` + `imagequant`, sem geração de vídeo com IA / sem interpolação por pixel ou distorção de membros) encadeando os keyframes na sequência natural de execução (`F1 -> F2 -> F3 -> F2`, `loop: 0`, delays `650ms / 360ms / 750ms / 460ms`):
+
+1. **Elevação Lateral com Halteres (`cmxo57jdi0012jgohknvwm80r`)**:
+   - Arquivo: `public/media/exercises/cmxo57jdi0012jgohknvwm80r/demo.gif` (`407.520 bytes`, `640×640`, 4 quadros em loop contínuo)
+   - Baseado integralmente nos 3 keyframes `APROVADO PARA REVISÃO HUMANA`.
+2. **Rosca Direta com Barra (`cmxo5u29a0062igohvwjsgzr6`)**:
+   - Arquivo: `public/media/exercises/cmxo5u29a0062igohvwjsgzr6/demo.gif` (`439.241 bytes`, `640×640`, 4 quadros em loop contínuo)
+   - Prévia técnica; será regenerada após o ajuste de F2 e F3 quando a cota do Nano Banana restabelecer.
+
+> **Observação técnica:** Caso deseje transição mais fluida que 3 posições-chave no futuro, é possível gerar quadros intermediários adicionais (ex.: 25% e 75% do arco) ou renderizar vídeo dedicado (ex.: Veo) usando F1/F2/F3 como referência visual sem perda do padrão anatômico. Ambos os GIFs permanecem registrados como `PENDING` e `isDistributable: false`.
