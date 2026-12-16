@@ -50,9 +50,10 @@ Critério: exercícios clássicos de alta frequência em prescrições, abrangen
 - Ausência total de texto, setas decorativas ou marcas d'água na imagem.
 - Armazenamento compatível em `public/media/exercises/<exerciseId>/` otimizado para dispositivos móveis (`webp` animado ou sequência de keyframes estáticos aprovados, sem simular animações incorretas).
 
-## 4. Bloqueio / Gate Obrigatório da Seção 2 (Inspeção Visual de Vídeos Reais)
+## 4. Progresso da Seção 2 e Lote Piloto (Atualizado)
 
-Conforme a regra explícita da **Seção 2 (Pesquisa obrigatória antes da geração)**:
-- É obrigatório **assistir e analisar visualmente** pelo menos um (preferencialmente dois) vídeo real de execução (YouTube / fabricante de equipamento / profissional de educação física) antes de acionar o Gemini Nano Banana, não sendo permitido gerar demonstrações baseadas apenas em título, descrição ou suposições.
-- **Limitação registrada neste ambiente**: o agente de navegador com Chrome DevTools remoto encontra-se indisponível sem sessão ativa do usuário (`DevToolsActivePort` ausente), impedindo assistir visualmente os vídeos de execução neste turno.
-- **Decisão**: seguindo estritamente a diretriz *"Se não conseguir assistir ou analisar visualmente o vídeo, registre essa limitação e não prossiga com uma demonstração baseada em suposições"*, **nenhuma imagem do Nano Banana foi gerada às cegas**. Os prompts individualizados dos 5 exercícios piloto e a geração via `image-generator` serão executados assim que os vídeos de referência puderem ser inspecionados visualmente ou validados com você.
+- **Seção 2 (Inspeção visual real no YouTube) — CONCLUÍDA PARA OS 5 PILOTOS**: 10 vídeos reais (1 em inglês e 1 em português para cada exercício) foram abertos e analisados visualmente quadro a quadro via Google Chrome antes de qualquer geração.
+- **Lote Piloto no Gemini Nano Banana — PARCIALMENTE CONCLUÍDO (10/15 frames + 1 âncora)**:
+  - **Concluídos (3/3 frames completos)**: Rosca Direta com Barra e Elevação Lateral com Halteres.
+  - **Parciais por limite temporário de cota (`RESOURCE_EXHAUSTED` 429 — reset em ~4h57m)**: Supino Reto com Barra (2/3 frames), Agachamento Livre com Barra (1/3 frames) e Puxada Frontal Aberta na Polia (1/3 frames).
+- **Status de publicação**: todos os 10 frames gerados foram salvos em `public/media/exercises/` (800x800, 33–51 KB) e registrados em `ExerciseMedia` com `reviewStatus: "PENDING"` e `isDistributable: false` até revisão e aprovação final (consulte `docs/PILOTO_VISUAL_NANO_BANANA.md`).
