@@ -1,8 +1,8 @@
 # Projeto Piloto Visual — Biblioteca de Exercícios (Gemini Nano Banana)
 
 - **Ferramenta de geração utilizada:** Gemini Nano Banana (`image-generator` exclusivamente durante o desenvolvimento — **zero integração com IA no código do aplicativo**, conforme Seção 9).
-- **Formato adotado (Seção 6):** Não há ferramenta de geração de vídeo ativa neste ambiente; conforme a diretriz *"Caso não exista uma ferramenta de geração de vídeo disponível, utilize uma sequência de imagens estáticas aprovadas como alternativa temporária. Não simule uma animação incorreta apenas para preencher uma lacuna na biblioteca"*, foi produzida sequência de keyframes estáticos (`frame-01-inicio`, `frame-02-intermediario`, `frame-03-final`).
-- **Otimização mobile (Seção 8):** Todos os ativos foram padronizados em **800×800 px** (JPEG qualidade 85, entre **30 KB e 51 KB** por quadro) em `public/media/exercises/<exerciseId>/`.
+- **Formato adotado (Seção 6 + política leve aprovada):** Para cada exercício concluído, o projeto armazena exclusivamente **1 imagem estática de capa (`frame-01-inicio.jpg`, `800×800`, 33–51 KB)** + **1 animação em loop contínuo (`demo.gif`, `640×640`, ~407–439 KB)** gerada via `sharp` a partir dos keyframes F1 → F2 → F3 → F2. Os keyframes intermediários não permanecem em `public/media/exercises/` após a montagem do GIF para manter o repositório e o app leves (~440–480 KB por exercício).
+- **Otimização mobile (Seção 8):** Ativos salvos em `public/media/exercises/<exerciseId>/`.
 - **Status no PostgreSQL (`ExerciseMedia`):** Todos os registros foram inseridos via `scripts/register-pilot-visual-media.ts` com `licenseStatus: "ORIGINAL_AI"`, `reviewStatus: "PENDING"` e `isDistributable: false` até revisão e aprovação final do profissional de Educação Física (Seção 7).
 
 ---
@@ -32,10 +32,8 @@ Durante a execução controlada do piloto, foram geradas **11 imagens originais*
 - **Vídeos inspecionados visualmente no YouTube:**
   - EN: `https://www.youtube.com/watch?v=4Y2ZdHCOXok` (Jeremy Ethier)
   - PT-BR: `https://www.youtube.com/watch?v=fG_03xSzT2s` (Laércio Refundini)
-- **Arquivos gerados:**
-  - `public/media/exercises/cmxo57ja7000gjgohcv2sp2wc/frame-01-inicio.jpg` (`50.174 bytes`)
-  - `public/media/exercises/cmxo57ja7000gjgohcv2sp2wc/frame-02-intermediario.jpg` (`51.066 bytes`)
-  - *(F3 Final pendente reset da cota Nano Banana)*
+- **Ativos finais armazenados (política leve):**
+  - `public/media/exercises/cmxo57ja7000gjgohcv2sp2wc/frame-01-inicio.jpg` (`50.174 bytes`) — capa estática inicial; F2 (`pilot_bench_f2_intermediario_1797383662385.jpg`) preservado apenas como fonte externa até gerar F3 e o `demo.gif` pós-reset de cota.
 - **Prompt utilizado (F1 / F2):**
   - *F1:* `3/4 side-front anatomical 3D render matching canonical matte gray figure; flat horizontal bench + integrated barbell rack + straight matte barbell with blank plates; supine posture with retracted scapulae, natural lumbar arch, flat feet on floor; closed pronated grip slightly wider than shoulders, neutral wrists stacked over vertical forearms above shoulder line; only pectoralis major highlighted in crimson red; seamless #FFFFFF background, zero text/logos.`
   - *F2:* `Continuity edit from bench frame 1: exact same camera, bench, rack, barbell and character; barbell lowered halfway toward mid/lower sternum along slight J-curve; elbows tucked ~45-60 deg to torso (never 90 deg flared), forearms vertical directly under neutral wrists; pectoralis major highlighted in crimson red.`
@@ -73,10 +71,9 @@ Durante a execução controlada do piloto, foram geradas **11 imagens originais*
 - **Vídeos inspecionados visualmente no YouTube:**
   - EN: `https://www.youtube.com/watch?v=LY1V6UbRHFM` (ScottHermanFitness)
   - PT-BR: `https://www.youtube.com/watch?v=Q8TqfD8E7BU` (Leandro Twin)
-- **Arquivos gerados (3/3):**
-  - `public/media/exercises/cmxo5u29a0062igohvwjsgzr6/frame-01-inicio.jpg` (`39.365 bytes`)
-  - `public/media/exercises/cmxo5u29a0062igohvwjsgzr6/frame-02-intermediario.jpg` (`39.836 bytes`)
-  - `public/media/exercises/cmxo5u29a0062igohvwjsgzr6/frame-03-final.jpg` (`40.027 bytes`)
+- **Ativos finais armazenados em `public/media/exercises/` (política leve: 1 imagem + 1 GIF):**
+  - `public/media/exercises/cmxo5u29a0062igohvwjsgzr6/frame-01-inicio.jpg` (`39.365 bytes`) — capa estática
+  - `public/media/exercises/cmxo5u29a0062igohvwjsgzr6/demo.gif` (`439.241 bytes`) — prévia animada (quadros fonte F2/F3 removidos de `public/` e mantidos apenas no diretório de origem)
 - **Prompts utilizados:**
   - *F1:* `3/4 front-side full-body studio render matching canonical matte gray figure; standing upright feet shoulder-width apart; arms straight down holding straight barbell in front of thighs with shoulder-width supinated grip, neutral wrists, upper arms pinned at sides; only biceps brachii highlighted in crimson red; seamless #FFFFFF background.`
   - *F2:* `Continuity edit from curl frame 1: identical framing, character, shorts, sneakers and barbell; elbows flexed to 90 deg with forearms horizontal holding barbell in front of abdomen; humeri locked vertically against torso sides, upright spine, biceps brachii highlighted in crimson red.`
@@ -90,10 +87,9 @@ Durante a execução controlada do piloto, foram geradas **11 imagens originais*
 - **Vídeos inspecionados visualmente no YouTube:**
   - EN: `https://www.youtube.com/watch?v=3VcKaXpzqRo` (ScottHermanFitness)
   - PT-BR: `https://www.youtube.com/watch?v=ORparUDksUk` (Guilherme Stellbrink / FisioPrev)
-- **Arquivos gerados (3/3):**
-  - `public/media/exercises/cmxo57jdi0012jgohknvwm80r/frame-01-inicio.jpg` (`33.464 bytes`)
-  - `public/media/exercises/cmxo57jdi0012jgohknvwm80r/frame-02-intermediario.jpg` (`37.791 bytes`)
-  - `public/media/exercises/cmxo57jdi0012jgohknvwm80r/frame-03-final.jpg` (`36.753 bytes`)
+- **Ativos finais armazenados em `public/media/exercises/` (política leve: 1 imagem + 1 GIF):**
+  - `public/media/exercises/cmxo57jdi0012jgohknvwm80r/frame-01-inicio.jpg` (`33.464 bytes`) — capa estática
+  - `public/media/exercises/cmxo57jdi0012jgohknvwm80r/demo.gif` (`407.520 bytes`) — animação final em loop (total de apenas **441 KB** para o exercício completo; quadros fonte F2/F3 mantidos fora de `public/`)
 - **Prompts utilizados:**
   - *F1:* `Front-3/4 full-body studio render matching canonical matte gray figure; standing upright feet shoulder-width apart, shoulders depressed; arms hanging at outer thighs with slight ~15 deg elbow bend holding unbranded matte hex dumbbells in neutral grip; only lateral deltoid caps highlighted in crimson red; seamless #FFFFFF background.`
   - *F2:* `Continuity edit from lateral raise frame 1: identical character, framing, shorts, sneakers and dumbbells; arms abducted ~45 deg in slight scapular plane (~20 deg forward), maintaining fixed ~15 deg elbow bend, neutral wrists, depressed shoulders (no trap shrugging); crimson lateral deltoids.`
