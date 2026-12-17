@@ -3,6 +3,34 @@ import { hashPassword } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { HttpError } from "@/modules/tenant/guard";
 
+export async function listTrainersForAdmin() {
+  const trainers = await db.trainerProfile.findMany({
+    orderBy: { createdAt: "desc" },
+    include: {
+      user: { select: { id: true, name: true, email: true, isActive: true, createdAt: true } },
+      _count: {
+        select: {
+          studentLinks: { where: { status: "ACTIVE" } },
+          workoutPlans: true,
+        },
+      },
+    },
+  });
+
+  return trainers.map((t) => ({
+    id: t.id,
+    userId: t.user.id,
+    name: t.user.name,
+    email: t.user.email,
+    isActive: t.user.isActive,
+    cref: t.cref,
+    brandName: t.brandName,
+    activeStudentsCount: t._count.studentLinks,
+    plansCount: t._count.workoutPlans,
+    createdAt: t.createdAt,
+  }));
+}
+
 export async function createTrainerByAdmin(params: {
   actorUserId: string;
   name: string;
@@ -69,4 +97,102 @@ export async function createTrainerByAdmin(params: {
     cref: created.trainerProfile.cref,
     brandName: created.trainerProfile.brandName,
   };
+}
+
+export async function listReviewableMediaForAdmin(limit: number = 80) {
+  const media = await db.exerciseMedia.findMany({
+    where: {
+      licenseStatus: { in: ["ORIGINAL_AI", "LICENSED", "PENDING"] },
+    },
+    orderBy: [{ reviewStatus: "asc" }, { createdAt: "desc" }],
+    take: Math.min(200, Math.max(1, limit)),
+    include: {
+      exercise: {
+        include: {
+          primaryMuscle: { select: { namePt: true } },
+          equipment: { select: { namePt: true } },
+        },
+      },
+    },
+  });
+
+  return media.map((m) => ({
+    id: m.id,
+    exerciseId: m.exerciseId,
+    exerciseNamePt: m.exercise.namePt,
+    exerciseNameEn: m.exercise.nameEn,
+    muscleGroup: m.exercise.primaryMuscle.namePt,
+    equipment: m.exercise.equipment.namePt,
+    type: m.type,
+    url: m.url,
+    format: m.format,
+    fileSizeBytes: m.fileSizeBytes,
+    width: m.width,
+    height: m.height,
+    sourceName: m.sourceName,
+    licenseStatus: m.licenseStatus,
+    reviewStatus: m.reviewStatus,
+    isDistributable: m.isDistributable,
+    isPrimary: m.isPrimary,
+    referenceUrls: m.referenceUrls,
+    createdAt: m.createdAt,
+  }));
+}
+
+export async function reviewExerciseMediaByAdmin(params: {
+  mediaId: string;
+  adminUserId: string;
+  decision: "APPROVED" | "REJECTED";
+  setAsPrimary?: boolean;
+  ipAddress?: string | null;
+}) {
+  const existing = await db.exerciseMedia.findUnique({
+    where: { id: params.mediaId },
+  });
+  if (!existing) {
+    throw new HttpError(404, "MEDIA_NOT_FOUND", "Mídia não encontrada.");
+  }
+
+  if (existing.licenseStatus === "UNAUTHORIZED") {
+    throw new HttpError(
+      400,
+      "UNAUTHORIZED_MEDIA_LOCKED",
+      "Mídias sem autorização de redistribuição não podem ser aprovadas para exibição.",
+    );
+  }
+
+  const isApproved = params.decision === "APPROVED";
+
+  const updated = await db.$transaction(async (tx) => {
+    if (isApproved && params.setAsPrimary) {
+      await tx.exerciseMedia.updateMany({
+        where: { exerciseId: existing.exerciseId, id: { not: existing.id } },
+        data: { isPrimary: false },
+      });
+    }
+
+    return tx.exerciseMedia.update({
+      where: { id: existing.id },
+      data: {
+        reviewStatus: params.decision,
+        isDistributable: isApproved,
+        isPrimary: isApproved ? Boolean(params.setAsPrimary ?? existing.isPrimary) : false,
+      },
+    });
+  });
+
+  await recordAuditLog({
+    actorUserId: params.adminUserId,
+    action: "ADMIN_MEDIA_REVIEWED",
+    entityType: "ExerciseMedia",
+    entityId: existing.id,
+    metadata: {
+      exerciseId: existing.exerciseId,
+      decision: params.decision,
+      setAsPrimary: Boolean(params.setAsPrimary),
+    },
+    ipAddress: params.ipAddress ?? null,
+  });
+
+  return updated;
 }

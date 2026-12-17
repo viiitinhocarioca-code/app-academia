@@ -3,6 +3,7 @@ import { z } from "zod";
 import { handleApiError } from "@/lib/api-utils";
 import { getRequestMeta } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { sendStudentInviteEmail } from "@/lib/mailer";
 import { getTrainerScopeId, requireAuth } from "@/modules/tenant/guard";
 import { createStudentInvite } from "@/modules/workouts/service";
 
@@ -55,7 +56,23 @@ export async function POST(request: Request) {
       ipAddress: meta.ipAddress,
     });
 
-    return NextResponse.json({ invite }, { status: 201 });
+    const emailDelivery = await sendStudentInviteEmail({
+      to: parsed.email.trim().toLowerCase(),
+      studentName: parsed.studentName.trim(),
+      trainerName: user.name,
+      token: invite.rawToken,
+    });
+
+    return NextResponse.json(
+      {
+        invite,
+        emailDelivery: {
+          delivered: emailDelivery.delivered,
+          provider: emailDelivery.provider,
+        },
+      },
+      { status: 201 },
+    );
   } catch (error) {
     return handleApiError(error);
   }

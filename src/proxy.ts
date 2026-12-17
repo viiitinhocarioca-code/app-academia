@@ -15,9 +15,25 @@ export function proxy(request: NextRequest) {
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=()",
   );
+  response.headers.set(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+  );
+  if (process.env.NODE_ENV === "production") {
+    response.headers.set(
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains",
+    );
+  }
 
-  // Evita indexação indevida de endpoints privados
-  if (request.nextUrl.pathname.startsWith("/api/")) {
+  // Evita cache de endpoints e rotas privadas autenticadas
+  const p = request.nextUrl.pathname;
+  if (
+    p.startsWith("/api/") ||
+    p.startsWith("/app") ||
+    p.startsWith("/personal") ||
+    p.startsWith("/admin")
+  ) {
     response.headers.set("Cache-Control", "no-store");
   }
 

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { handleApiError } from "@/lib/api-utils";
 import { getRequestMeta } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { createTrainerByAdmin } from "@/modules/admin/service";
+import { createTrainerByAdmin, listTrainersForAdmin } from "@/modules/admin/service";
 import { assertRole, HttpError, requireAuth } from "@/modules/tenant/guard";
 
 const createTrainerSchema = z.object({
@@ -14,6 +14,17 @@ const createTrainerSchema = z.object({
   bio: z.string().max(500).optional().nullable(),
   brandName: z.string().max(120).optional().nullable(),
 });
+
+export async function GET() {
+  try {
+    const user = await requireAuth();
+    assertRole(user, ["ADMIN"]);
+    const trainers = await listTrainersForAdmin();
+    return NextResponse.json({ trainers });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
 
 export async function POST(request: Request) {
   try {

@@ -70,8 +70,11 @@ Em produção com `docker-compose.yml`, manter PostgreSQL em rede privada (`127.
 3. **Rollback**: restaurar tag Git anterior (`git checkout <tag-anterior>`), rebuildar/resubir imagem anterior; caso uma migration tenha sido destrutiva (evitadas por política aditiva), restaurar snapshot do `pg_dump` antes de subir a versão anterior.
 
 ## 4. Checklist Pré-Liberação aos Primeiros Usuários
-- [ ] Definir `AUTH_SECRET` forte e alterar/remover usuários seed antes do go-live.
-- [ ] Configurar proxy reverso com certificado HTTPS válido e headers de segurança (`HSTS`, `CSP`).
+- [x] Cabeçalhos `Content-Security-Policy`, `HSTS` (em produção), `X-Frame-Options: DENY` e `Cache-Control: no-store` aplicados em `src/proxy.ts`.
+- [x] Painel administrativo `/admin` implementado (gestão de personais, revisão de traduções e aprovação de mídias) e remoção do segredo padrão de `docker-compose.yml`.
+- [x] Camada de e-mail transacional (`src/lib/mailer.ts` via Resend API) integrada a convites de aluno e recuperação de senha (`RESEND_API_KEY` + `MAIL_FROM`).
+- [ ] Definir `SESSION_SECRET` e `RESEND_API_KEY` no `.env` de produção e alterar/remover usuários seed antes do go-live.
+- [ ] Configurar proxy reverso com certificado HTTPS válido.
 - [ ] Agendar `pg_dump` diário com retenção externa testada.
-- [ ] Submeter mídias visuais produzidas na etapa piloto à revisão de profissional de Educação Física antes de alterar `isDistributable` para `true` (atualmente 0 mídias distribuíveis — sistema opera em modo seguro com instruções textuais e placeholder neutro).
+- [x] 5 exercícios piloto aprovados e liberados (`Supino Reto`, `Agachamento Livre`, `Puxada Frontal`, `Rosca Direta`, `Elevação Lateral`); demais lotes seguem fluxo controlado via `/admin`.
 - [ ] Validar instalação PWA em Android Chrome e iOS Safari ("Adicionar à Tela de Início").

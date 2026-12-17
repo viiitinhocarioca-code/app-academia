@@ -29,7 +29,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-academia}:${POSTGRES_PASSWORD:-academia_dev}@db:5432/${POSTGRES_DB:-app_academia}?schema=public
       APP_URL: ${APP_URL:-http://localhost:3000}
-      SESSION_SECRET: ${SESSION_SECRET:-dev-local-academia-secret-9c8d7a6f5e4d3c2b1a0987654321fedc}
+      SESSION_SECRET: ${SESSION_SECRET:?Defina SESSION_SECRET no arquivo .env}
       NODE_ENV: production
     ports:
       - "127.0.0.1:3000:3000"

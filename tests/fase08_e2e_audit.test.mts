@@ -2,7 +2,15 @@ import "dotenv/config";
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { db } from "../src/lib/db";
-import { createTrainerByAdmin } from "../src/modules/admin/service";
+import {
+  createTrainerByAdmin,
+  listTrainersForAdmin,
+  reviewExerciseMediaByAdmin,
+} from "../src/modules/admin/service";
+import {
+  sendPasswordResetEmail,
+  sendStudentInviteEmail,
+} from "../src/lib/mailer";
 import {
   activateStudentAccount,
   authenticateUser,
@@ -383,5 +391,46 @@ describe("Fases 05, 07 e 08 — Fluxo Ponta a Ponta, Evolução e Isolamento", (
     });
     assert.equal(detail.media.length, 0);
     assert.equal(detail.hasAuthorizedMedia, false);
+
+    // C) Painel Admin: listagem de personais e bloqueio de aprovação de mídia UNAUTHORIZED
+    const allTrainers = await listTrainersForAdmin();
+    assert.ok(allTrainers.some((t) => t.id === trainer.id));
+
+    const unauthorizedMedia = await db.exerciseMedia.findFirstOrThrow({
+      where: { licenseStatus: "UNAUTHORIZED" },
+    });
+    await assert.rejects(
+      async () => {
+        await reviewExerciseMediaByAdmin({
+          mediaId: unauthorizedMedia.id,
+          adminUserId: admin.id,
+          decision: "APPROVED",
+        });
+      },
+      (err: unknown) =>
+        err instanceof HttpError &&
+        err.status === 400 &&
+        err.code === "UNAUTHORIZED_MEDIA_LOCKED",
+    );
+
+    // D) Camada de e-mail transacional opera de forma segura em console_dev sem RESEND_API_KEY
+    const prevKey = process.env.RESEND_API_KEY;
+    delete process.env.RESEND_API_KEY;
+    try {
+      const resetMail = await sendPasswordResetEmail({
+        to: `aluno.e2e.${suffix}@academia.dev`,
+        token: "tok_demo",
+      });
+      const inviteMail = await sendStudentInviteEmail({
+        to: `aluno.e2e.${suffix}@academia.dev`,
+        studentName: "Aluno E2E",
+        trainerName: "Personal E2E",
+        token: "inv_demo",
+      });
+      assert.equal(resetMail.provider, "console_dev");
+      assert.equal(inviteMail.provider, "console_dev");
+    } finally {
+      if (prevKey !== undefined) process.env.RESEND_API_KEY = prevKey;
+    }
   });
 });

@@ -473,10 +473,24 @@ const CORE_MOVEMENTS: Array<[RegExp, string]> = [
 const MODIFIER_TOKENS: Array<[RegExp, string]> = [
   [/\((male|female)\)/gi, ""],
   [/\bmale\b|\bfemale\b/gi, ""],
-  [/\bclose-grip\b|\bclose grip\b/gi, "Pegada Fechada"],
+  [/\bnarrow parallel grip\b|\(narrow parallel grip\)/gi, "(Pegada Fechada Neutra)"],
+  [/\bclose-grip\b|\bclose grip\b|\bnarrow grip\b/gi, "Pegada Fechada"],
   [/\bwide-grip\b|\bwide grip\b/gi, "Pegada Aberta"],
+  [/\bparallel grip\b/gi, "Pegada Neutra"],
   [/\breverse-grip\b|\breverse grip\b/gi, "Pegada Supinada"],
   [/\bneutral grip\b/gi, "Pegada Neutra"],
+  [/\bwith rope attachment\b|\brope attachment\b|\(with rope attachment\)|\(rope attachment\)/gi, "(com Corda)"],
+  [/\battachment\b/gi, ""],
+  [/\bv\.?\s*2\b/gi, "Variação 2"],
+  [/\bv\.?\s*3\b/gi, "Variação 3"],
+  [/\bcross body\b/gi, "Cruzada"],
+  [/\bcuban\b/gi, "Cubano"],
+  [/\brevers\b|\breverse\b/gi, "Inverso"],
+  [/\binverse\b/gi, "Inversa"],
+  [/\bassisted\b/gi, "Assistido"],
+  [/\btwo legs\b/gi, "Bilateral"],
+  [/\bunder both legs\b/gi, "sob as duas pernas"],
+  [/\bside bent\b/gi, "Inclinação Lateral"],
   [/\bunderhand\b/gi, "Supinado"],
   [/\boverhand\b/gi, "Pronado"],
   [/\balternating\b|\balternate\b/gi, "Alternado"],
@@ -548,6 +562,7 @@ export function translateExerciseName(
   targetPt: string,
 ): { namePt: string; aliases: string[] } {
   const cleanedEn = nameEn
+    .replace(/в°/g, "°")
     .replace(/\((male|female)\)/gi, "")
     .replace(/\s+/g, " ")
     .trim();
