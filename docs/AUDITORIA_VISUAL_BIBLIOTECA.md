@@ -8,17 +8,19 @@
 | Indicador | Quantidade | Observação Técnica |
 | :--- | :---: | :--- |
 | **Total de exercícios cadastrados** | **1.339** | 1.324 importados (`hasaneyldrm/exercises-dataset`) + 15 exercícios base |
-| **Exercícios sem nenhuma mídia associada** | **0** | Todos possuem registro em `ExerciseMedia`, porém não liberado |
-| **Mídias aprovadas e distribuíveis (`isDistributable = true` e `APPROVED`)** | **0** | Nenhuma animação/imagem pronta e autorizada para exibição ao aluno |
-| **Exercícios que precisam de complementação visual** | **1.339** | **100%** da biblioteca aguarda mídia original produzida/licenciada |
+| **Exercícios sem nenhuma mídia associada** | **10** | Exercícios base ainda sem registro de ativo aprovado ou pendente |
+| **Exercícios com mídia aprovada e distribuível (`isDistributable = true` e `APPROVED`)** | **5** | 5 exercícios do Projeto Piloto liberados no aplicativo (5 capas + 5 GIFs) |
+| **Exercícios que ainda precisam de complementação visual** | **1.334** | Inclui 2 exercícios do Lote 02 aguardando revisão (`PENDING`) e 3 pendentes de geração pós-cota |
 
 ### Detalhamento por Status de Licença e Revisão (`ExerciseMedia`)
 
 | Tipo | `licenseStatus` | `reviewStatus` | `isDistributable` | Quantidade | Origem / Situação |
 | :--- | :--- | :--- | :---: | :---: | :--- |
+| `ANIMATION` | `ORIGINAL_AI` | `APPROVED` | `true` | **5** | Lote Piloto publicado (`demo.gif`) após aprovação do usuário |
+| `IMAGE` | `ORIGINAL_AI` | `APPROVED` | `true` | **5** | Lote Piloto publicado (`frame-01-inicio.jpg`) após aprovação do usuário |
+| `ANIMATION` | `ORIGINAL_AI` | `PENDING` | `false` | **2** | Lote 02 parcial (*Leg Press 45°* e *Tríceps Corda na Polia*) aguardando aprovação final |
+| `IMAGE` | `ORIGINAL_AI` | `PENDING` | `false` | **2** | Lote 02 parcial (*Leg Press 45°* e *Tríceps Corda na Polia*) aguardando aprovação final |
 | `ANIMATION` | `UNAUTHORIZED` | `REJECTED` | `false` | **1.324** | Mídias herdadas (`Gym visual`), bloqueadas por ausência de licença de redistribuição |
-| `IMAGE` | `PENDING` | `PENDING` | `false` | **7** | Cadastros iniciais sem imagem final validada |
-| `ANIMATION` | `ORIGINAL_AI` | `APPROVED` | `false` | **8** | Registros seed com distribuição desabilitada (`isDistributable: false`) até validação final de ativo |
 
 ## 2. Projeto Piloto — 5 Exercícios Selecionados
 
@@ -59,4 +61,15 @@ Critério: exercícios clássicos de alta frequência em prescrições, abrangen
   - **Puxada Frontal Aberta na Polia**: 3/3 `APROVADO PARA REVISÃO HUMANA` + `demo.gif`
   - **Rosca Direta com Barra (v2)**: 3/3 `APROVADO PARA REVISÃO HUMANA` + `demo.gif`
   - **Elevação Lateral com Halteres**: 3/3 `APROVADO PARA REVISÃO HUMANA` + `demo.gif`
-- **Política leve e status de publicação**: cada exercício armazena exclusivamente **1 capa estática** (`frame-01-inicio.jpg`, `800×800`, 24–39 KB) + **1 animação GIF89a em loop contínuo** (`demo.gif`, `640×640`, 691–873 KB) em `public/media/exercises/<exerciseId>/`, mantendo os 10 registros em `ExerciseMedia` com `reviewStatus: "PENDING"` e `isDistributable: false` até revisão e aprovação final do profissional de Educação Física (consulte `docs/PILOTO_VISUAL_NANO_BANANA.md`).
+- **Política leve e status de publicação**: cada exercício armazena exclusivamente **1 capa estática** (`frame-01-inicio.jpg`, `800×800`, 24–39 KB) + **1 animação GIF89a em loop contínuo** (`demo.gif`, `640×640`, 691–873 KB) em `public/media/exercises/<exerciseId>/`. Os 5 exercícios do Piloto (10 ativos) já foram promovidos para `reviewStatus: "APPROVED"` e `isDistributable: true` via `scripts/approve-pilot-media.ts` (consulte `docs/PILOTO_VISUAL_NANO_BANANA.md`).
+
+## 5. Progresso do Lote 02 (2/5 Concluídos · 3/5 Aguardando Cota do Nano Banana)
+
+- **Seção 2 (Inspeção visual real no YouTube) — CONCLUÍDA 5/5**: 10 vídeos reais (5 EN + 5 PT) assistidos quadro a quadro no Chrome.
+- **Concluídos e registrados como `PENDING` (`isDistributable: false`)**:
+  - **Leg Press 45°** (`cmxo57jck000ujgohvyv53rei`): 3/3 `APROVADO PARA REVISÃO HUMANA` + `frame-01-inicio.jpg` (50.371 B) + `demo.gif` (924.014 B).
+  - **Tríceps Corda na Polia** (`cmxo57jdw0016jgohcxm43on6`): 3/3 `APROVADO PARA REVISÃO HUMANA` + `frame-01-inicio.jpg` (34.806 B) + `demo.gif` (764.381 B).
+- **Aguardando reset da cota do Nano Banana (`HTTP 429 RESOURCE_EXHAUSTED`, pesquisa visual já salva em `docs/LOTE02_VISUAL_NANO_BANANA.md`)**:
+  - **Cadeira Extensora** (`cmxo57jcu000wjgohuukdlkyn`): `F1` aprovado; `F2/F3` reprovados no QA por haste extra no came (fora de `public/`).
+  - **Remada Baixa com Triângulo** (`cmxo57jc1000qjgohwck4zhep`): pronto para gerar `F1/F2/F3`.
+  - **Desenvolvimento com Halteres** (`cmxo57jdb0010jgoh2oed8qsm`): pronto para gerar `F1/F2/F3`.
