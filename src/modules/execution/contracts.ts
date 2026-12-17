@@ -56,6 +56,8 @@ export interface ExecutionExerciseState {
   prescribedRestSeconds: number;
   instructions: string[];
   trainerNotes: string | null;
+  mediaUrl?: string | null;
+  mediaType?: "IMAGE" | "ANIMATION" | "VIDEO" | null;
   status: ExerciseExecutionStatus;
   skippedReason: string | null;
   completedAt: string | null;

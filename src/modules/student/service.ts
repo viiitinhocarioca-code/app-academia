@@ -121,6 +121,8 @@ export function mapSessionToExecutionState(
             ? [ex.exercise.instructions]
             : [],
     trainerNotes: ex.notesSnapshot ?? ex.notes,
+    mediaUrl: ex.exercise?.media[0]?.url ?? null,
+    mediaType: ex.exercise?.media[0]?.type ?? null,
     status:
       ex.status === "COMPLETED" ||
       ex.status === "IN_PROGRESS" ||

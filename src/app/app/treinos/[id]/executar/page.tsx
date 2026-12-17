@@ -11,7 +11,6 @@ import {
   ChevronRight,
   Cloud,
   CloudOff,
-  Dumbbell,
   Flag,
   Info,
   Minus,
@@ -25,6 +24,7 @@ import {
 import { StudentShell } from "@/components/layout/StudentShell";
 import { StudentAuthPrompt } from "@/components/student/StudentAuthGate";
 import { Badge, Button, Card, ProgressBar } from "@/components/ui/primitives";
+import { ExerciseMediaViewer } from "@/components/workout/ExerciseMediaViewer";
 import { RestTimer } from "@/components/workout/RestTimer";
 import type {
   ExecutionCommand,
@@ -575,20 +575,23 @@ export default function WorkoutExecutionPage({
               </button>
             </div>
 
-            {/* Quadro de demonstração visual / placeholder licenciado */}
-            <div className="flex items-center gap-3 rounded-[16px] border border-white/[0.06] bg-[#242424] p-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-[#CDFA48]/10 text-[#CDFA48]">
-                <Dumbbell className="h-6 w-6" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#F5F5F5]">
-                  Execução guiada sem mídia externa não licenciada
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#A1A1AA]">
-                  Toque em Instruções para consultar o passo a passo sem sair desta sessão.
-                </p>
-              </div>
-            </div>
+            {/* Demonstração visual autorizada (ou fallback neutro seguro) */}
+            <ExerciseMediaViewer
+              exerciseName={currentExercise.name}
+              muscleGroup={currentExercise.muscleGroup}
+              equipment={currentExercise.equipment}
+              media={
+                currentExercise.mediaUrl
+                  ? [
+                      {
+                        id: `${currentExercise.id}_media`,
+                        type: currentExercise.mediaType ?? "ANIMATION",
+                        url: currentExercise.mediaUrl,
+                      },
+                    ]
+                  : []
+              }
+            />
 
             {/* Prescrição e última carga */}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
