@@ -43,8 +43,8 @@ Auditoria independente realizada via agente de pesquisa (`Security & QA Auditor`
 ### Variáveis de Ambiente Obrigatórias (`.env`)
 Consulte `.env.example` — **nunca** comitar credenciais reais no repositório:
 - `DATABASE_URL`: string de conexão PostgreSQL com TLS em produção.
-- `AUTH_SECRET`: segredo criptográfico aleatório (>= 32 bytes).
-- `NEXT_PUBLIC_APP_URL`: URL pública HTTPS (ex.: `https://app.seudominio.com.br`).
+- `SESSION_SECRET`: segredo criptográfico aleatório (>= 32 bytes).
+- `APP_URL`: URL pública HTTPS (ex.: `https://app.seudominio.com.br`).
 - `NODE_ENV=production`
 
 ### HTTPS (Proxy Reverso Recomendado)
@@ -76,5 +76,5 @@ Em produção com `docker-compose.yml`, manter PostgreSQL em rede privada (`127.
 - [ ] Definir `SESSION_SECRET` e `RESEND_API_KEY` no `.env` de produção e alterar/remover usuários seed antes do go-live.
 - [ ] Configurar proxy reverso com certificado HTTPS válido.
 - [ ] Agendar `pg_dump` diário com retenção externa testada.
-- [x] 5 exercícios piloto aprovados e liberados (`Supino Reto`, `Agachamento Livre`, `Puxada Frontal`, `Rosca Direta`, `Elevação Lateral`); demais lotes seguem fluxo controlado via `/admin`.
+- [x] **12 exercícios com animações 3D aprovadas e liberadas** (5 do Piloto + 5 do Lote 02 + 2 equivalentes base); demais lotes seguem fluxo controlado via `/admin`.
 - [ ] Validar instalação PWA em Android Chrome e iOS Safari ("Adicionar à Tela de Início").

@@ -2,19 +2,19 @@
 
 - **Ferramenta utilizada:** Gemini Nano Banana (`image-generator` exclusivamente durante o desenvolvimento) + montagem local em loop contínuo via `sharp` (`GIF89a` via `scripts/build-lote02-gifs.ts` e `scripts/visual-pipeline/package-batch.ts`). **Zero API ou geração de IA em tempo de execução no aplicativo** (Seção 9).
 - **Política leve mantida (Seção 8):** Para cada um dos **5 exercícios concluídos**, o repositório e a aplicação armazenam exclusivamente **1 imagem estática de capa (`frame-01-inicio.jpg`, `800×800`, 25–50 KB)** + **1 animação em loop (`demo.gif`, `640×640`, 468–924 KB, cadência `F1 → F2 → F3 → F2`, `loop: 0`, delays `650/360/750/460 ms`)** em `public/media/exercises/<exerciseId>/`. Os quadros brutos permanecem em `data/visual-batches/` (ignorado pelo Git) e nos artifacts de desenvolvimento.
-- **Status no PostgreSQL (`ExerciseMedia`):** Todos os **10 ativos** (5 capas + 5 GIFs) foram registrados com `licenseStatus: "ORIGINAL_AI"`, `reviewStatus: "PENDING"` e `isDistributable: false` até revisão e aprovação formal do profissional de Educação Física (Seção 7).
+- **Status no PostgreSQL (`ExerciseMedia`):** Todos os **10 ativos** (5 capas + 5 GIFs) foram aprovados e liberados para distribuição no aplicativo via `scripts/approve-lote02-media.ts` com `licenseStatus: "ORIGINAL_AI"`, `reviewStatus: "APPROVED"`, `isDistributable: true` e `isPrimary: true` no `demo.gif` (junto com os 2 equivalentes base vinculados do Piloto).
 
 ---
 
-## 1. Resumo Consolidado — 5/5 Concluídos e Aprovados na Revisão Independente
+## 1. Resumo Consolidado — 5/5 Aprovados e Publicados no Aplicativo
 
 | Exercício | ID Interno | Vídeos Inspecionados (Seção 2) | Capa (`jpg`) | Animação (`demo.gif`) | Parecer QA Independente | Status no Banco |
 | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
-| **Leg Press 45°** | `cmxo57jck000ujgohvyv53rei` | EN `B6rGDcfyPto` · PT `adPY6cd4h58` | 50.371 B | 924.014 B | **3/3 `APROVADO PARA REVISÃO HUMANA`** | `PENDING` (`isDistributable: false`) |
-| **Cadeira Extensora** | `cmxo57jcu000wjgohuukdlkyn` | EN `ljO4jkwv8wQ` · PT `el3oHblB5DM` | 47.729 B | 922.318 B | **3/3 `APROVADO PARA REVISÃO HUMANA`** | `PENDING` (`isDistributable: false`) |
-| **Tríceps Corda na Polia** | `cmxo57jdw0016jgohcxm43on6` | EN `_w-HpW70nSQ` · PT `btj6dDfAQ2w` | 34.806 B | 764.381 B | **3/3 `APROVADO PARA REVISÃO HUMANA`** | `PENDING` (`isDistributable: false`) |
-| **Remada Baixa com Triângulo** | `cmxo57jc1000qjgohwck4zhep` | EN `xQNrFHEMhI4` · PT `EHHKXwVcAoM` | 41.947 B | 798.587 B | **3/3 `APROVADO PARA REVISÃO HUMANA`** | `PENDING` (`isDistributable: false`) |
-| **Desenvolvimento com Halteres** | `cmxo57jdb0010jgoh2oed8qsm` | EN `guW_ENwLOMI` · PT `rH-ns_GJM3U` | 25.651 B | 467.862 B | **3/3 `APROVADO PARA REVISÃO HUMANA`** | `PENDING` (`isDistributable: false`) |
+| **Leg Press 45°** | `cmxo57jck000ujgohvyv53rei` | EN `B6rGDcfyPto` · PT `adPY6cd4h58` | 50.371 B | 924.014 B | **3/3 `APROVADO PARA REVISÃO HUMANA`** | `APPROVED` (`isDistributable: true`) |
+| **Cadeira Extensora** | `cmxo57jcu000wjgohuukdlkyn` | EN `ljO4jkwv8wQ` · PT `el3oHblB5DM` | 47.729 B | 922.318 B | **3/3 `APROVADO PARA REVISÃO HUMANA`** | `APPROVED` (`isDistributable: true`) |
+| **Tríceps Corda na Polia** | `cmxo57jdw0016jgohcxm43on6` | EN `_w-HpW70nSQ` · PT `btj6dDfAQ2w` | 34.806 B | 764.381 B | **3/3 `APROVADO PARA REVISÃO HUMANA`** | `APPROVED` (`isDistributable: true`) |
+| **Remada Baixa com Triângulo** | `cmxo57jc1000qjgohwck4zhep` | EN `xQNrFHEMhI4` · PT `EHHKXwVcAoM` | 41.947 B | 798.587 B | **3/3 `APROVADO PARA REVISÃO HUMANA`** | `APPROVED` (`isDistributable: true`) |
+| **Desenvolvimento com Halteres** | `cmxo57jdb0010jgoh2oed8qsm` | EN `guW_ENwLOMI` · PT `rH-ns_GJM3U` | 25.651 B | 467.862 B | **3/3 `APROVADO PARA REVISÃO HUMANA`** | `APPROVED` (`isDistributable: true`) |
 
 ---
 
@@ -36,4 +36,4 @@
 ## 3. Condições de Utilização
 
 - Todos os ativos pertencem exclusivamente ao projeto ApexFit (`Original - Uso Exclusivo ApexFit`).
-- Nenhuma mídia gerada é exibida aos alunos enquanto `isDistributable = false`. Após aprovação final de profissional de Educação Física, a liberação ocorre atualizando `reviewStatus = "APPROVED"`, `isDistributable = true` e `isPrimary = true` no registro `ANIMATION` (`demo.gif`) correspondente (ou via aba **Revisão de Mídias** em `/admin`).
+- Nenhuma mídia `UNAUTHORIZED` é exibida aos alunos (`isDistributable = false`). Os 5 exercícios do Lote 02 já foram promovidos para `reviewStatus = "APPROVED"`, `isDistributable = true` e `isPrimary = true` no registro `ANIMATION` (`demo.gif`) via `scripts/approve-lote02-media.ts`.
