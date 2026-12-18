@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { TrainerShell } from "@/components/layout/TrainerShell";
 import { TrainerAuthPrompt } from "@/components/trainer/TrainerAuthGate";
+import { StudentAssessmentManager } from "@/components/trainer/StudentAssessmentManager";
 import { StudentRunningScheduleCard } from "@/components/trainer/StudentRunningScheduleCard";
 import { Badge, Button, Card, Input } from "@/components/ui/primitives";
 
@@ -488,6 +489,7 @@ export default function PersonalStudentDetailPage({
             </Card>
 
             <StudentRunningScheduleCard studentId={studentId} />
+            <StudentAssessmentManager studentId={studentId} />
           </div>
         </div>
       )}

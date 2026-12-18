@@ -43,6 +43,7 @@ export interface BuilderExercise {
   targetLoadKg: string;
   restSeconds: number;
   notes: string;
+  alternativeExerciseIds?: string[];
   media: DistributableMediaItem[];
   instructions: string | null;
 }
@@ -52,6 +53,13 @@ export interface BuilderDay {
   label: string;
   name: string;
   notes: string;
+  cardioConfig?: {
+    enabled: boolean;
+    mode: "RUNNING" | "WALKING" | "TREADMILL";
+    targetKm?: number | null;
+    targetDurationMin?: number | null;
+    notes?: string | null;
+  } | null;
   exercises: BuilderExercise[];
 }
 
@@ -371,6 +379,7 @@ export function WorkoutBuilder({
       label: d.label,
       name: d.name,
       notes: d.notes || null,
+      cardioConfig: d.cardioConfig?.enabled ? d.cardioConfig : null,
       exercises: d.exercises.map((ex) => ({
         exerciseId: ex.exerciseId,
         sets: Math.max(1, Number(ex.sets) || 3),
@@ -378,6 +387,7 @@ export function WorkoutBuilder({
         targetLoadKg: ex.targetLoadKg ? Number(ex.targetLoadKg) : null,
         restSeconds: Math.max(10, Number(ex.restSeconds) || 60),
         notes: ex.notes || null,
+        alternativeExerciseIds: ex.alternativeExerciseIds ?? [],
       })),
     }));
   }
@@ -645,6 +655,82 @@ export function WorkoutBuilder({
             />
           </div>
 
+          {/* Treinamento Híbrido opcional no dia */}
+          <div className="rounded-[14px] border border-white/10 bg-[#141414] p-3 space-y-2">
+            <label className="flex items-center justify-between text-xs font-medium text-[#F5F5F5]">
+              <span>Treino Híbrido (combinar corrida / caminhada / esteira neste dia)</span>
+              <input
+                type="checkbox"
+                checked={Boolean(activeDay.cardioConfig?.enabled)}
+                onChange={(e) =>
+                  updateActiveDay({
+                    cardioConfig: e.target.checked
+                      ? {
+                          enabled: true,
+                          mode: activeDay.cardioConfig?.mode ?? "RUNNING",
+                          targetKm: activeDay.cardioConfig?.targetKm ?? 3,
+                          targetDurationMin:
+                            activeDay.cardioConfig?.targetDurationMin ?? 20,
+                        }
+                      : null,
+                  })
+                }
+                className="h-4 w-4 accent-[#CDFA48]"
+              />
+            </label>
+            {activeDay.cardioConfig?.enabled && (
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                <select
+                  value={activeDay.cardioConfig.mode}
+                  onChange={(e) =>
+                    updateActiveDay({
+                      cardioConfig: {
+                        ...activeDay.cardioConfig!,
+                        mode: e.target.value as "RUNNING" | "WALKING" | "TREADMILL",
+                      },
+                    })
+                  }
+                  className="min-h-[38px] rounded-[10px] border border-white/10 bg-[#171717] px-2 text-xs text-white"
+                >
+                  <option value="RUNNING">Corrida (Rua)</option>
+                  <option value="TREADMILL">Esteira</option>
+                  <option value="WALKING">Caminhada</option>
+                </select>
+                <input
+                  type="number"
+                  step="0.5"
+                  placeholder="km"
+                  value={activeDay.cardioConfig.targetKm ?? ""}
+                  onChange={(e) =>
+                    updateActiveDay({
+                      cardioConfig: {
+                        ...activeDay.cardioConfig!,
+                        targetKm: e.target.value ? Number(e.target.value) : null,
+                      },
+                    })
+                  }
+                  className="min-h-[38px] rounded-[10px] border border-white/10 bg-[#171717] px-2 text-xs text-white"
+                />
+                <input
+                  type="number"
+                  placeholder="min"
+                  value={activeDay.cardioConfig.targetDurationMin ?? ""}
+                  onChange={(e) =>
+                    updateActiveDay({
+                      cardioConfig: {
+                        ...activeDay.cardioConfig!,
+                        targetDurationMin: e.target.value
+                          ? Number(e.target.value)
+                          : null,
+                      },
+                    })
+                  }
+                  className="min-h-[38px] rounded-[10px] border border-white/10 bg-[#171717] px-2 text-xs text-white"
+                />
+              </div>
+            )}
+          </div>
+
           {/* Lista com Drag and Drop */}
           <div className="space-y-3">
             {activeDay.exercises.length === 0 ? (
@@ -800,6 +886,54 @@ export function WorkoutBuilder({
                     placeholder="Observações técnicas (cadência, pausa, pegada...)"
                     className="mt-2 min-h-[38px] w-full rounded-[10px] border border-white/[0.06] bg-[#171717] px-3 text-xs text-[#F5F5F5] placeholder:text-[#71717A]"
                   />
+
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#A1A1AA]">
+                    <span>Alternativa autorizada:</span>
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const altId = e.target.value;
+                        if (!altId) return;
+                        const current = item.alternativeExerciseIds ?? [];
+                        if (!current.includes(altId) && current.length < 5) {
+                          updateExercise(item.uid, {
+                            alternativeExerciseIds: [...current, altId],
+                          });
+                        }
+                      }}
+                      className="min-h-[32px] max-w-[220px] rounded-lg border border-white/10 bg-[#171717] px-2 text-[11px] text-[#F5F5F5]"
+                    >
+                      <option value="">+ Vincular alternativa...</option>
+                      {library
+                        .filter((l) => l.id !== item.exerciseId)
+                        .slice(0, 40)
+                        .map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.namePt}
+                          </option>
+                        ))}
+                    </select>
+                    {(item.alternativeExerciseIds ?? []).map((altId) => {
+                      const altName =
+                        library.find((l) => l.id === altId)?.namePt ?? altId.slice(0, 8);
+                      return (
+                        <button
+                          key={altId}
+                          type="button"
+                          onClick={() =>
+                            updateExercise(item.uid, {
+                              alternativeExerciseIds: (
+                                item.alternativeExerciseIds ?? []
+                              ).filter((id) => id !== altId),
+                            })
+                          }
+                          className="rounded-md bg-[#171717] px-2 py-0.5 text-[10px] text-[#CDFA48]"
+                        >
+                          {altName} ×
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               ))
             )}

@@ -148,6 +148,29 @@ export default function AdminPortalPage() {
     };
   }, []);
 
+  async function handleToggleUserActive(
+    targetUserId: string,
+    nextActive: boolean,
+    displayName: string,
+  ) {
+    setError(null);
+    setStatusMsg(null);
+    const res = await fetch(`/api/admin/users/${targetUserId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: nextActive }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setError(json.error ?? "Erro ao atualizar status da conta.");
+      return;
+    }
+    setStatusMsg(
+      `${displayName} ${nextActive ? "ativado" : "desativado (sessões revogadas)"} com sucesso.`,
+    );
+    await loadAll();
+  }
+
   async function handleCreateTrainer(e: React.FormEvent) {
     e.preventDefault();
     if (creatingTrainer) return;
@@ -431,10 +454,26 @@ export default function AdminPortalPage() {
                           </p>
                         </div>
                         <div className="flex items-center gap-2 text-xs tabular-nums">
+                          <Badge tone={t.isActive ? "success" : "danger"}>
+                            {t.isActive ? "Ativo" : "Inativo"}
+                          </Badge>
                           <Badge tone="neutral">
                             {t.activeStudentsCount} alunos ativos
                           </Badge>
                           <Badge tone="accent">{t.plansCount} fichas</Badge>
+                          <Button
+                            type="button"
+                            variant={t.isActive ? "danger" : "secondary"}
+                            onClick={() =>
+                              void handleToggleUserActive(
+                                t.userId,
+                                !t.isActive,
+                                t.name,
+                              )
+                            }
+                          >
+                            {t.isActive ? "Desativar" : "Reativar"}
+                          </Button>
                         </div>
                       </div>
                     ))}

@@ -11,6 +11,17 @@ import {
 import { replaceTrainerPlanContent } from "@/modules/trainer/service";
 import { updatePrescribedExercise } from "@/modules/workouts/service";
 
+const cardioConfigSchema = z
+  .object({
+    enabled: z.boolean(),
+    mode: z.enum(["RUNNING", "WALKING", "TREADMILL"]),
+    targetKm: z.number().min(0.1).max(100).nullable().optional(),
+    targetDurationMin: z.number().int().min(1).max(600).nullable().optional(),
+    notes: z.string().max(300).nullable().optional(),
+  })
+  .nullable()
+  .optional();
+
 const replaceSchema = z.object({
   name: z.string().min(2).optional(),
   goal: z.string().nullable().optional(),
@@ -23,6 +34,7 @@ const replaceSchema = z.object({
         name: z.string().min(1),
         dayOfWeek: z.string().nullable().optional(),
         notes: z.string().nullable().optional(),
+        cardioConfig: cardioConfigSchema,
         exercises: z.array(
           z.object({
             exerciseId: z.string().min(1),
@@ -32,6 +44,7 @@ const replaceSchema = z.object({
             restSeconds: z.number().int().min(10).max(600).optional(),
             rpeTarget: z.number().min(1).max(10).nullable().optional(),
             notes: z.string().nullable().optional(),
+            alternativeExerciseIds: z.array(z.string().min(1)).max(5).optional(),
           }),
         ),
       }),

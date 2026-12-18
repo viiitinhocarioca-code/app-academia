@@ -26,19 +26,30 @@ Este roadmap consolida o histórico entregue nas Fases 01–08 + Biblioteca Visu
 6. [x] **CRM de Retenção de Alunos** (detecção por inatividade de acesso, inatividade de treino, baixa frequência, fichas vencidas/a vencer, avaliações atrasadas/reavaliações; intervalos configuráveis e histórico de follow-up sem IA especulativa)
 7. [x] **Central de Notificações** (eventos de treino, corrida, hidratação, avaliação e retenção; prevenção de duplicidade `dedupeKey`; preferências, horários de silêncio e infraestrutura push `sw.js` v3)
 8. [x] **Central de Permissões** (notificações, localização, câmera, galeria sob demanda e recursos PWA do dispositivo com estado real e orientação nativa)
-9. [x] **Testes de Integração & Regressão** (`tests/carbon_modules.test.mts` + suítes Fases 02–08: 32/32 testes aprovados)
+9. [x] **Testes de Integração & Regressão Carbon** (`tests/carbon_modules.test.mts` + suítes Fases 02–08)
 
 ---
 
-## 3. Funcionalidades Reservadas para Etapas Posteriores
+## 3. Fase 1 Completa — Blocos 1, 2 e 3 + Auditoria (Concluída e Validada)
+
+- [x] **Governança & Fila Permanente:** `docs/MASTER_TASKS.md`, `docs/HANDOFF.md`, `docs/EXERCISE_MEDIA_QUEUE.json`, `docs/DECISIONS.md` e `docs/LICENSES.md`.
+- [x] **Bloco 1 — Avaliação Física, Anamnese, Fotos Privadas & LGPD/Admin:** medidas bilaterais, composição corporal verificada, armazenamento privado fora de `public/` com remoção de metadados EXIF/XMP em JPEG/PNG/WebP, comparador lado a lado, exportação LGPD e desativação Admin (`tests/fase1_assessments_lgpd.test.mts`).
+- [x] **Bloco 2 — Running Avançado & PoC GPS:** motor puro de ruído GPS (`<= 35m`, anti-salto, `PARTIAL_GPS_GAP`), Auto-Pause, Pace Control em m/s, Audio Cues PT-BR, templates de treino estruturado, esteira sem GPS, privacidade de rota, Running Mode em 3 visões (`Indicadores`, `Mapa`, `Personagem`) e `docs/GPS_POC_REPORT.md` (`tests/fase1_running_advanced.test.mts`).
+- [x] **Bloco 3 — Aparelho Ocupado, Treino Híbrido & Hardening:** adiar máquina ocupada (`DEFER_BUSY_EXERCISE`), substituição restrita a `alternativeExerciseIds` prescritos (`SUBSTITUTE_WITH_ALTERNATIVE`), treinamento híbrido (`cardioConfigJson`) sem duplicidade em Minha Rotina, KPIs estendidos no Dashboard Personal, `Wake Lock` na Central de Permissões e remediação integral dos achados da auditoria independente (`tests/fase1_hybrid_busy_dashboard.test.mts`).
+- [x] **Verificação Final Fase 1:** `npm.cmd run typecheck` (0 erros), `npm.cmd run lint` (0 erros), `npm.cmd test` (**40/40 testes em 8 suítes**), `npm.cmd run build` (**60/60** páginas Next.js `16.5.0`).
+
+---
+
+## 4. Funcionalidades Reservadas para Etapas Posteriores
 
 > Os itens abaixo **não** são simulados nem implementados especulativamente nesta etapa; apenas contratos de extensão limpos são preservados:
 
-- GPS avançado em segundo plano e filtro de ruído de GPS
+- GPS contínuo nativo em segundo plano via wrapper Capacitor (validação física Android/iOS conforme `docs/GPS_POC_REPORT.md`)
+- Retomada do pipeline offline de Mídias 3D (Lote 03+ para `1.327` exercícios pendentes ao liberar cota Gemini Nano Banana)
 - Integração com Strava, Apple HealthKit e Google Health Connect
 - Aplicativos nativos de Smartwatches (Apple Watch / Wear OS)
 - Motor gráfico 3D avançado em tempo real (substituição futura do `<HydrationGlassOrb />` e visualizadores)
 - Módulo completo de Nutrição (plano alimentar e macros) e Controle de Sono completo
-- Módulo de Lojistas / Marketplace
+- Módulo de Lojistas / Marketplace e Gestão Financeira
 - Inteligência artificial integrada em runtime no produto
-- Splash Screen cinematográfica
+- Splash Screen cinematográfica e fundos especiais em todas as telas

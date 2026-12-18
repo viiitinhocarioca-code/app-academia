@@ -1,24 +1,35 @@
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { db } from "@/lib/db";
 import {
   formatLocalDate,
   getLocalDayOfWeek,
+  getMonthDateRange,
   getWeekDateRange,
   normalizeTimezone,
 } from "@/lib/timezone";
 import { assertTrainerOwnsStudent, HttpError } from "@/modules/tenant/guard";
 import { createNotification } from "@/modules/notifications/service";
 import {
+  buildPrivacySafeSharedRoute,
+  type FilteredRoutePoint,
+  type KmSplitDTO,
+} from "./gps-engine";
+import {
   computeLiveElapsedSeconds,
   computePaceSecPerKm,
   computeSpeedKmH,
+  type ActivityDataSource,
   type RunningEnvironment,
   type RunningPrescriptionDTO,
+  type RunningReportDTO,
   type RunningSessionDTO,
   type RunningSessionEnvironment,
+  type RunningStageSpec,
   type RunningTelemetryContract,
   type RunningWeekDayDTO,
+  type RunningWorkoutTemplateDTO,
+  type RunningWorkoutType,
   type StudentRunningDashboardData,
 } from "./contracts";
 
@@ -29,6 +40,10 @@ function serializePrescription(row: {
   trainerId: string;
   studentId: string;
   isActive: boolean;
+  title: string | null;
+  goal: string | null;
+  scheduledDate: string | null;
+  workoutType: RunningWorkoutType;
   dailyGoalKm: number;
   weeklyGoalKm: number;
   runDaysOfWeek: number[];
@@ -36,6 +51,12 @@ function serializePrescription(row: {
   allowedEnvironment: RunningEnvironment;
   expectedDurationMin: number | null;
   targetPaceSecPerKm: number | null;
+  paceMinSecPerKm: number | null;
+  paceMaxSecPerKm: number | null;
+  intensityLabel: string | null;
+  targetRpe: number | null;
+  stagesJson: unknown;
+  version: number;
   allowMultipleSessions: boolean;
   notes: string | null;
   updatedAt: Date;
@@ -45,6 +66,10 @@ function serializePrescription(row: {
     trainerId: row.trainerId,
     studentId: row.studentId,
     isActive: row.isActive,
+    title: row.title,
+    goal: row.goal,
+    scheduledDate: row.scheduledDate,
+    workoutType: row.workoutType,
     dailyGoalKm: row.dailyGoalKm,
     weeklyGoalKm: row.weeklyGoalKm,
     runDaysOfWeek: row.runDaysOfWeek,
@@ -52,6 +77,14 @@ function serializePrescription(row: {
     allowedEnvironment: row.allowedEnvironment,
     expectedDurationMin: row.expectedDurationMin,
     targetPaceSecPerKm: row.targetPaceSecPerKm,
+    paceMinSecPerKm: row.paceMinSecPerKm,
+    paceMaxSecPerKm: row.paceMaxSecPerKm,
+    intensityLabel: row.intensityLabel,
+    targetRpe: row.targetRpe,
+    stages: Array.isArray(row.stagesJson)
+      ? (row.stagesJson as RunningStageSpec[])
+      : [],
+    version: row.version,
     allowMultipleSessions: row.allowMultipleSessions,
     notes: row.notes,
     updatedAt: row.updatedAt.toISOString(),
@@ -62,13 +95,28 @@ function serializeSession(row: {
   id: string;
   localDate: string;
   environment: RunningEnvironment;
+  workoutType: RunningWorkoutType;
+  dataSource: ActivityDataSource;
   status: "IN_PROGRESS" | "PAUSED" | "COMPLETED" | "CANCELLED";
   distanceKm: number;
   durationSeconds: number;
+  activeDurationSeconds: number;
+  autoPausedSeconds: number;
   startedAt: Date;
   pausedAt: Date | null;
   accumulatedPauseSec: number;
   finishedAt: Date | null;
+  treadmillSpeedKmH: number | null;
+  treadmillInclinePct: number | null;
+  elevationGainM: number | null;
+  routePointsJson: unknown;
+  splitsJson: unknown;
+  routePrivate: boolean;
+  hideStartEndOnShare: boolean;
+  dataQualityFlag: string;
+  rpe: number | null;
+  feedbackComment: string | null;
+  linkedWorkoutDayId: string | null;
   notes: string | null;
   telemetryContractJson: unknown;
 }): RunningSessionDTO {
@@ -76,13 +124,30 @@ function serializeSession(row: {
     id: row.id,
     localDate: row.localDate,
     environment: row.environment,
+    workoutType: row.workoutType,
+    dataSource: row.dataSource,
     status: row.status,
     distanceKm: Number(row.distanceKm.toFixed(2)),
     durationSeconds: row.durationSeconds,
+    activeDurationSeconds: row.activeDurationSeconds,
+    autoPausedSeconds: row.autoPausedSeconds,
     startedAt: row.startedAt.toISOString(),
     pausedAt: row.pausedAt ? row.pausedAt.toISOString() : null,
     accumulatedPauseSec: row.accumulatedPauseSec,
     finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
+    treadmillSpeedKmH: row.treadmillSpeedKmH,
+    treadmillInclinePct: row.treadmillInclinePct,
+    elevationGainM: row.elevationGainM,
+    routePoints: Array.isArray(row.routePointsJson)
+      ? (row.routePointsJson as FilteredRoutePoint[])
+      : null,
+    splits: Array.isArray(row.splitsJson) ? (row.splitsJson as KmSplitDTO[]) : [],
+    routePrivate: row.routePrivate,
+    hideStartEndOnShare: row.hideStartEndOnShare,
+    dataQualityFlag: row.dataQualityFlag,
+    rpe: row.rpe,
+    feedbackComment: row.feedbackComment,
+    linkedWorkoutDayId: row.linkedWorkoutDayId,
     notes: row.notes,
     telemetry:
       row.telemetryContractJson && typeof row.telemetryContractJson === "object"
@@ -112,7 +177,19 @@ export async function getTrainerStudentRunningOverview(
 
   return {
     prescription: prescription ? serializePrescription(prescription) : null,
-    recentSessions: recentSessions.map(serializeSession),
+    recentSessions: recentSessions.map((s) => {
+      const dto = serializeSession(s);
+      if (dto.routePrivate) {
+        return { ...dto, routePoints: null };
+      }
+      if (dto.hideStartEndOnShare && dto.routePoints) {
+        return {
+          ...dto,
+          routePoints: buildPrivacySafeSharedRoute(dto.routePoints).visiblePoints,
+        };
+      }
+      return dto;
+    }),
   };
 }
 
@@ -121,6 +198,10 @@ export async function upsertStudentRunningPrescription(
   studentId: string,
   actorUserId: string,
   input: {
+    title?: string | null;
+    goal?: string | null;
+    scheduledDate?: string | null;
+    workoutType?: RunningWorkoutType;
     dailyGoalKm: number;
     weeklyGoalKm: number;
     runDaysOfWeek: number[];
@@ -128,6 +209,11 @@ export async function upsertStudentRunningPrescription(
     allowedEnvironment: RunningEnvironment;
     expectedDurationMin?: number | null;
     targetPaceSecPerKm?: number | null;
+    paceMinSecPerKm?: number | null;
+    paceMaxSecPerKm?: number | null;
+    intensityLabel?: string | null;
+    targetRpe?: number | null;
+    stages?: RunningStageSpec[];
     allowMultipleSessions: boolean;
     notes?: string | null;
   },
@@ -144,6 +230,12 @@ export async function upsertStudentRunningPrescription(
   ).sort((a, b) => a - b);
 
   const created = await db.$transaction(async (tx) => {
+    const latestPrev = await tx.runningPrescription.findFirst({
+      where: { trainerId, studentId },
+      orderBy: { version: "desc" },
+      select: { version: true },
+    });
+
     await tx.runningPrescription.updateMany({
       where: { trainerId, studentId, isActive: true },
       data: { isActive: false },
@@ -154,6 +246,10 @@ export async function upsertStudentRunningPrescription(
         trainerId,
         studentId,
         isActive: true,
+        title: input.title?.trim() || null,
+        goal: input.goal?.trim() || null,
+        scheduledDate: input.scheduledDate?.trim() || null,
+        workoutType: input.workoutType ?? "CONTINUOUS",
         dailyGoalKm: Number(Math.max(0.5, Math.min(100, input.dailyGoalKm)).toFixed(2)),
         weeklyGoalKm: Number(Math.max(0.5, Math.min(500, input.weeklyGoalKm)).toFixed(2)),
         runDaysOfWeek: cleanRunDays,
@@ -161,6 +257,12 @@ export async function upsertStudentRunningPrescription(
         allowedEnvironment: input.allowedEnvironment,
         expectedDurationMin: input.expectedDurationMin ?? null,
         targetPaceSecPerKm: input.targetPaceSecPerKm ?? null,
+        paceMinSecPerKm: input.paceMinSecPerKm ?? null,
+        paceMaxSecPerKm: input.paceMaxSecPerKm ?? null,
+        intensityLabel: input.intensityLabel?.trim() || null,
+        targetRpe: input.targetRpe ?? null,
+        stagesJson: (input.stages ?? []) as unknown as Prisma.InputJsonValue,
+        version: (latestPrev?.version ?? 0) + 1,
         allowMultipleSessions: input.allowMultipleSessions,
         notes: input.notes?.trim() || null,
       },
@@ -341,6 +443,8 @@ export async function startRunningSession(
   studentId: string,
   input: {
     environment: RunningSessionEnvironment;
+    workoutType?: RunningWorkoutType;
+    linkedWorkoutDayId?: string | null;
     clientSessionUuid?: string;
     notes?: string | null;
   },
@@ -409,11 +513,18 @@ export async function startRunningSession(
       prescriptionId: prescription?.id ?? null,
       localDate: todayDate,
       environment: input.environment,
+      workoutType:
+        input.workoutType ??
+        (input.environment === "TREADMILL"
+          ? "TREADMILL"
+          : prescription?.workoutType ?? "CONTINUOUS"),
+      dataSource: "APP_TIMER",
       status: "IN_PROGRESS",
       distanceKm: 0,
       durationSeconds: 0,
       startedAt: new Date(),
       accumulatedPauseSec: 0,
+      linkedWorkoutDayId: input.linkedWorkoutDayId ?? null,
       notes: input.notes?.trim() || null,
       clientSessionUuid: input.clientSessionUuid ?? null,
       telemetryContractJson: telemetry as unknown as Prisma.InputJsonValue,
@@ -426,10 +537,28 @@ export async function startRunningSession(
 export async function updateRunningSession(
   studentId: string,
   sessionId: string,
-  action: "PAUSE" | "RESUME" | "FINISH" | "CANCEL",
+  action:
+    | "PAUSE"
+    | "RESUME"
+    | "FINISH"
+    | "CANCEL"
+    | "UPDATE_PRIVACY"
+    | "DELETE_LOCATION_HISTORY",
   payload?: {
     distanceKm?: number;
     durationSeconds?: number;
+    activeDurationSeconds?: number;
+    autoPausedSeconds?: number;
+    treadmillSpeedKmH?: number | null;
+    treadmillInclinePct?: number | null;
+    elevationGainM?: number | null;
+    routePoints?: FilteredRoutePoint[] | null;
+    splits?: KmSplitDTO[];
+    dataQualityFlag?: string;
+    rpe?: number | null;
+    feedbackComment?: string | null;
+    routePrivate?: boolean;
+    hideStartEndOnShare?: boolean;
     notes?: string | null;
   },
 ): Promise<RunningSessionDTO> {
@@ -494,6 +623,36 @@ export async function updateRunningSession(
     return serializeSession(updated);
   }
 
+  if (action === "UPDATE_PRIVACY") {
+    const updated = await db.runningSession.update({
+      where: { id: sessionId },
+      data: {
+        routePrivate: payload?.routePrivate ?? session.routePrivate,
+        hideStartEndOnShare:
+          payload?.hideStartEndOnShare ?? session.hideStartEndOnShare,
+      },
+    });
+    return serializeSession(updated);
+  }
+
+  if (action === "DELETE_LOCATION_HISTORY") {
+    const updated = await db.runningSession.update({
+      where: { id: sessionId },
+      data: {
+        routePointsJson: Prisma.JsonNull,
+        elevationGainM: null,
+      },
+    });
+    await recordAuditLog({
+      trainerId: session.trainerId,
+      action: "RUNNING_LOCATION_HISTORY_DELETED",
+      entityType: "RunningSession",
+      entityId: sessionId,
+      metadata: { studentId },
+    });
+    return serializeSession(updated);
+  }
+
   // FINISH
   const distanceKm = Number(payload?.distanceKm ?? session.distanceKm);
   if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
@@ -516,15 +675,32 @@ export async function updateRunningSession(
       ? Math.round(payload.durationSeconds)
       : Math.max(1, computedDuration);
 
-  const pace = computePaceSecPerKm(distanceKm, finalDuration);
-  const speed = computeSpeedKmH(distanceKm, finalDuration);
+  const isTreadmill = session.environment === "TREADMILL";
+  // Nunca utiliza GPS para calcular/armazenar coordenadas em corrida na esteira
+  const safeRoutePoints =
+    !isTreadmill && Array.isArray(payload?.routePoints) && payload.routePoints.length > 0
+      ? payload.routePoints
+      : null;
+  const safeElevationGain =
+    !isTreadmill && payload?.elevationGainM !== undefined
+      ? payload.elevationGainM
+      : null;
+  const safeActiveDuration =
+    payload?.activeDurationSeconds !== undefined && payload.activeDurationSeconds > 0
+      ? Math.round(payload.activeDurationSeconds)
+      : finalDuration;
+  const safeAutoPaused = Math.max(0, Math.round(payload?.autoPausedSeconds ?? 0));
+  const dataSource: ActivityDataSource = safeRoutePoints ? "APP_GPS" : "APP_TIMER";
+
+  const pace = computePaceSecPerKm(distanceKm, safeActiveDuration);
+  const speed = computeSpeedKmH(distanceKm, safeActiveDuration);
   const telemetry: RunningTelemetryContract = {
-    source: "MANUAL_TIMER",
+    source: safeRoutePoints ? "APP_GPS" : "MANUAL_TIMER",
     deviceConnected: false,
     calculatedPaceSecPerKm: pace,
     calculatedSpeedKmH: speed,
     gpsPoints: null,
-    elevationGainM: null,
+    elevationGainM: safeElevationGain,
     averageHeartRateBpm: null,
     cadenceSpm: null,
   };
@@ -533,10 +709,23 @@ export async function updateRunningSession(
     where: { id: sessionId },
     data: {
       status: "COMPLETED",
+      dataSource,
       distanceKm: Number(distanceKm.toFixed(2)),
       durationSeconds: finalDuration,
+      activeDurationSeconds: safeActiveDuration,
+      autoPausedSeconds: safeAutoPaused,
       pausedAt: null,
       finishedAt: now,
+      treadmillSpeedKmH: isTreadmill ? (payload?.treadmillSpeedKmH ?? null) : null,
+      treadmillInclinePct: isTreadmill ? (payload?.treadmillInclinePct ?? null) : null,
+      elevationGainM: safeElevationGain,
+      routePointsJson: safeRoutePoints
+        ? (safeRoutePoints as unknown as Prisma.InputJsonValue)
+        : Prisma.JsonNull,
+      splitsJson: (payload?.splits ?? []) as unknown as Prisma.InputJsonValue,
+      dataQualityFlag: payload?.dataQualityFlag || "COMPLETE",
+      rpe: payload?.rpe ?? null,
+      feedbackComment: payload?.feedbackComment?.trim() || null,
       notes: payload?.notes !== undefined ? payload.notes?.trim() || null : session.notes,
       telemetryContractJson: telemetry as unknown as Prisma.InputJsonValue,
     },
@@ -599,9 +788,15 @@ export async function recordManualRunningSession(
   studentId: string,
   input: {
     environment: RunningSessionEnvironment;
+    workoutType?: RunningWorkoutType;
     localDate?: string;
     distanceKm: number;
     durationSeconds: number;
+    treadmillSpeedKmH?: number | null;
+    treadmillInclinePct?: number | null;
+    rpe?: number | null;
+    feedbackComment?: string | null;
+    linkedWorkoutDayId?: string | null;
     notes?: string | null;
     clientSessionUuid?: string;
   },
@@ -670,11 +865,25 @@ export async function recordManualRunningSession(
       prescriptionId: prescription?.id ?? null,
       localDate: safeLocalDate,
       environment: input.environment,
+      workoutType:
+        input.workoutType ??
+        (input.environment === "TREADMILL"
+          ? "TREADMILL"
+          : prescription?.workoutType ?? "CONTINUOUS"),
+      dataSource: "MANUAL_LOG",
       status: "COMPLETED",
       distanceKm: safeDistance,
       durationSeconds: safeDuration,
+      activeDurationSeconds: safeDuration,
       startedAt,
       finishedAt: now,
+      treadmillSpeedKmH:
+        input.environment === "TREADMILL" ? (input.treadmillSpeedKmH ?? null) : null,
+      treadmillInclinePct:
+        input.environment === "TREADMILL" ? (input.treadmillInclinePct ?? null) : null,
+      rpe: input.rpe ?? null,
+      feedbackComment: input.feedbackComment?.trim() || null,
+      linkedWorkoutDayId: input.linkedWorkoutDayId ?? null,
       notes: input.notes?.trim() || null,
       clientSessionUuid: input.clientSessionUuid ?? null,
       telemetryContractJson: telemetry as unknown as Prisma.InputJsonValue,
@@ -689,4 +898,218 @@ export async function recordManualRunningSession(
   );
 
   return serializeSession(created);
+}
+
+// ─── Modelos Reutilizáveis de Corrida (Treinador) ────────────────
+
+function serializeTemplate(row: {
+  id: string;
+  trainerId: string;
+  name: string;
+  description: string | null;
+  workoutType: RunningWorkoutType;
+  defaultEnvironment: RunningEnvironment;
+  estimatedDistanceKm: number | null;
+  estimatedDurationMin: number | null;
+  stagesJson: unknown;
+  updatedAt: Date;
+}): RunningWorkoutTemplateDTO {
+  return {
+    id: row.id,
+    trainerId: row.trainerId,
+    name: row.name,
+    description: row.description,
+    workoutType: row.workoutType,
+    defaultEnvironment: row.defaultEnvironment,
+    estimatedDistanceKm: row.estimatedDistanceKm,
+    estimatedDurationMin: row.estimatedDurationMin,
+    stages: Array.isArray(row.stagesJson)
+      ? (row.stagesJson as RunningStageSpec[])
+      : [],
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function listRunningTemplates(
+  trainerId: string,
+): Promise<RunningWorkoutTemplateDTO[]> {
+  const rows = await db.runningWorkoutTemplate.findMany({
+    where: { trainerId },
+    orderBy: { updatedAt: "desc" },
+  });
+  return rows.map(serializeTemplate);
+}
+
+export async function createRunningTemplate(
+  trainerId: string,
+  actorUserId: string,
+  input: {
+    name: string;
+    description?: string | null;
+    workoutType: RunningWorkoutType;
+    defaultEnvironment: RunningEnvironment;
+    estimatedDistanceKm?: number | null;
+    estimatedDurationMin?: number | null;
+    stages: RunningStageSpec[];
+  },
+): Promise<RunningWorkoutTemplateDTO> {
+  const created = await db.runningWorkoutTemplate.create({
+    data: {
+      trainerId,
+      name: input.name.trim(),
+      description: input.description?.trim() || null,
+      workoutType: input.workoutType,
+      defaultEnvironment: input.defaultEnvironment,
+      estimatedDistanceKm: input.estimatedDistanceKm ?? null,
+      estimatedDurationMin: input.estimatedDurationMin ?? null,
+      stagesJson: input.stages as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  await recordAuditLog({
+    actorUserId,
+    trainerId,
+    action: "RUNNING_TEMPLATE_CREATED",
+    entityType: "RunningWorkoutTemplate",
+    entityId: created.id,
+    metadata: { name: created.name, workoutType: created.workoutType },
+  });
+
+  return serializeTemplate(created);
+}
+
+export async function deleteRunningTemplate(
+  trainerId: string,
+  templateId: string,
+  actorUserId: string,
+): Promise<{ deletedId: string }> {
+  const existing = await db.runningWorkoutTemplate.findUnique({
+    where: { id: templateId },
+  });
+  if (!existing) {
+    throw new HttpError(404, "RUNNING_TEMPLATE_NOT_FOUND", "Modelo não encontrado.");
+  }
+  if (existing.trainerId !== trainerId) {
+    throw new HttpError(
+      403,
+      "FORBIDDEN_TENANT_RESOURCE",
+      "Acesso negado ao modelo de outro profissional.",
+    );
+  }
+  await db.runningWorkoutTemplate.delete({ where: { id: templateId } });
+  await recordAuditLog({
+    actorUserId,
+    trainerId,
+    action: "RUNNING_TEMPLATE_DELETED",
+    entityType: "RunningWorkoutTemplate",
+    entityId: templateId,
+  });
+  return { deletedId: templateId };
+}
+
+// ─── Relatórios e Recordes Reais de Corrida ──────────────────────
+
+export async function getStudentRunningReport(
+  studentId: string,
+): Promise<RunningReportDTO> {
+  const { trainerId, timezone } = await getStudentRunningContext(studentId);
+  const todayDate = formatLocalDate(new Date(), timezone);
+  const week = getWeekDateRange(todayDate);
+  const month = getMonthDateRange(todayDate);
+
+  const [prescription, completedRows] = await Promise.all([
+    db.runningPrescription.findFirst({
+      where: { studentId, trainerId, isActive: true },
+      orderBy: { updatedAt: "desc" },
+    }),
+    db.runningSession.findMany({
+      where: { studentId, status: "COMPLETED" },
+      orderBy: { startedAt: "desc" },
+      take: 120,
+    }),
+  ]);
+
+  let weeklyKm = 0;
+  let monthlyKm = 0;
+  let completeQualitySessions = 0;
+  let partialQualitySessions = 0;
+  let totalDistComplete = 0;
+  let totalSecComplete = 0;
+
+  let longestDistanceKm: number | null = null;
+  let bestPaceSecPerKm: number | null = null;
+  let best5kSeconds: number | null = null;
+  let best10kSeconds: number | null = null;
+
+  for (const row of completedRows) {
+    if (row.localDate >= week.startDate && row.localDate <= week.endDate) {
+      weeklyKm += row.distanceKm;
+    }
+    if (row.localDate >= month.startDate && row.localDate <= month.endDate) {
+      monthlyKm += row.distanceKm;
+    }
+
+    const activeSec =
+      row.activeDurationSeconds > 0 ? row.activeDurationSeconds : row.durationSeconds;
+
+    if (row.dataQualityFlag === "COMPLETE") {
+      completeQualitySessions += 1;
+      totalDistComplete += row.distanceKm;
+      totalSecComplete += activeSec;
+
+      if (longestDistanceKm === null || row.distanceKm > longestDistanceKm) {
+        longestDistanceKm = Number(row.distanceKm.toFixed(2));
+      }
+      const pace = computePaceSecPerKm(row.distanceKm, activeSec);
+      if (pace && (bestPaceSecPerKm === null || pace < bestPaceSecPerKm)) {
+        bestPaceSecPerKm = pace;
+      }
+      if (row.distanceKm >= 5 && row.distanceKm <= 5.5) {
+        if (best5kSeconds === null || activeSec < best5kSeconds) {
+          best5kSeconds = activeSec;
+        }
+      }
+      if (row.distanceKm >= 10 && row.distanceKm <= 10.5) {
+        if (best10kSeconds === null || activeSec < best10kSeconds) {
+          best10kSeconds = activeSec;
+        }
+      }
+    } else {
+      partialQualitySessions += 1;
+    }
+  }
+
+  const weeklyGoalKm = prescription?.weeklyGoalKm ?? 0;
+  const roundedWeekly = Number(weeklyKm.toFixed(2));
+  const adherencePercent =
+    weeklyGoalKm > 0
+      ? Math.round((roundedWeekly / weeklyGoalKm) * 100)
+      : null;
+
+  return {
+    summary: {
+      weeklyKm: roundedWeekly,
+      monthlyKm: Number(monthlyKm.toFixed(2)),
+      totalCompletedSessions: completedRows.length,
+      completeQualitySessions,
+      partialQualitySessions,
+      averagePaceSecPerKm: computePaceSecPerKm(totalDistComplete, totalSecComplete),
+    },
+    prescribedVsActual: {
+      weeklyGoalKm,
+      weeklyCompletedKm: roundedWeekly,
+      adherencePercent,
+    },
+    records: {
+      longestDistanceKm,
+      bestPaceSecPerKm,
+      best5kSeconds,
+      best10kSeconds,
+      notes:
+        partialQualitySessions > 0
+          ? `${partialQualitySessions} corrida(s) com perda parcial de sinal (PARTIAL_GPS_GAP) foram excluídas dos recordes pessoais para preservar fidelidade.`
+          : "Recordes calculados exclusivamente sobre sessões completas sem lacunas de rastreamento.",
+    },
+    recentSessions: completedRows.slice(0, 30).map(serializeSession),
+  };
 }

@@ -5,7 +5,15 @@ import Link from "next/link";
 import { BarChart3, Info, TrendingUp } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { StudentAuthPrompt } from "@/components/student/StudentAuthGate";
+import {
+  BodyEvolutionPanel,
+  type BodyEvolutionPoint,
+} from "@/components/student/BodyEvolutionPanel";
 import { Badge, Card } from "@/components/ui/primitives";
+import type {
+  PhysicalAssessmentDTO,
+  ProgressPhotoDTO,
+} from "@/modules/assessments/contracts";
 
 interface EvolutionPoint {
   sessionId: string;
@@ -140,6 +148,28 @@ export default function StudentEvolutionPage() {
   const [needsAuth, setNeedsAuth] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"strength" | "body">("strength");
+  const [bodyData, setBodyData] = useState<{
+    assessments: PhysicalAssessmentDTO[];
+    points: BodyEvolutionPoint[];
+    photos: ProgressPhotoDTO[];
+  }>({ assessments: [], points: [], photos: [] });
+
+  const loadBodyData = useCallback(async () => {
+    const res = await fetch("/api/student/assessments", { cache: "no-store" });
+    if (res.ok) {
+      const json = (await res.json()) as {
+        assessments: PhysicalAssessmentDTO[];
+        bodyEvolution: { points: BodyEvolutionPoint[] };
+        photos: ProgressPhotoDTO[];
+      };
+      setBodyData({
+        assessments: json.assessments ?? [],
+        points: json.bodyEvolution?.points ?? [],
+        photos: json.photos ?? [],
+      });
+    }
+  }, []);
 
   const fetchEvolution = useCallback(async (exKey: string, days: number) => {
     const params = new URLSearchParams({ periodDays: String(days) });
@@ -192,6 +222,7 @@ export default function StudentEvolutionPage() {
           setSelectedKey(json.selectedSeries.exerciseKey);
         }
         setNeedsAuth(false);
+        void loadBodyData();
       })
       .catch(() => {
         if (!cancelled) setError("Sem conexão para consultar sua evolução.");
@@ -203,7 +234,7 @@ export default function StudentEvolutionPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedKey, periodDays]);
+  }, [selectedKey, periodDays, loadBodyData]);
 
   return (
     <StudentShell
@@ -231,6 +262,40 @@ export default function StudentEvolutionPage() {
         </Card>
       ) : (
         <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-[#171717] p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab("strength")}
+              className={`min-h-[40px] rounded-xl text-xs font-semibold ${
+                activeTab === "strength"
+                  ? "bg-[#CDFA48] text-[#090909]"
+                  : "text-[#A1A1AA] hover:text-white"
+              }`}
+            >
+              Treino & Força
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("body")}
+              className={`min-h-[40px] rounded-xl text-xs font-semibold ${
+                activeTab === "body"
+                  ? "bg-[#CDFA48] text-[#090909]"
+                  : "text-[#A1A1AA] hover:text-white"
+              }`}
+            >
+              Corporal & Fotos
+            </button>
+          </div>
+
+          {activeTab === "body" ? (
+            <BodyEvolutionPanel
+              assessments={bodyData.assessments}
+              points={bodyData.points}
+              photos={bodyData.photos}
+              onReload={loadBodyData}
+            />
+          ) : (
+            <div className="space-y-4">
           {/* Totais reais */}
           <div className="grid grid-cols-3 gap-2.5">
             <Card padding="sm">
@@ -410,6 +475,8 @@ export default function StudentEvolutionPage() {
               </p>
             </div>
           </Card>
+            </div>
+          )}
         </div>
       )}
     </StudentShell>

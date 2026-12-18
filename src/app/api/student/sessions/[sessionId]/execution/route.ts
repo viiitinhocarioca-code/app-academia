@@ -60,6 +60,18 @@ const executionCommandSchema = z.discriminatedUnion("type", [
     exerciseSessionId: z.string().min(1),
     reason: z.string().max(300).optional().nullable(),
   }),
+  z.object({
+    type: z.literal("DEFER_BUSY_EXERCISE"),
+    ...baseCmd,
+    exerciseSessionId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("SUBSTITUTE_WITH_ALTERNATIVE"),
+    ...baseCmd,
+    exerciseSessionId: z.string().min(1),
+    alternativeExerciseId: z.string().min(1),
+    reason: z.string().max(300).optional().nullable(),
+  }),
   z.object({ type: z.literal("PAUSE_WORKOUT"), ...baseCmd }),
   z.object({ type: z.literal("RESUME_WORKOUT"), ...baseCmd }),
   z.object({

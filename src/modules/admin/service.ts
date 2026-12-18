@@ -196,3 +196,58 @@ export async function reviewExerciseMediaByAdmin(params: {
 
   return updated;
 }
+
+export async function setUserActiveStatusByAdmin(params: {
+  targetUserId: string;
+  adminUserId: string;
+  isActive: boolean;
+  ipAddress?: string | null;
+}) {
+  if (params.targetUserId === params.adminUserId && !params.isActive) {
+    throw new HttpError(
+      400,
+      "CANNOT_DISABLE_SELF",
+      "Você não pode desativar sua própria conta administrativa.",
+    );
+  }
+
+  const target = await db.user.findUnique({
+    where: { id: params.targetUserId },
+    select: { id: true, email: true, role: true, isActive: true },
+  });
+  if (!target) {
+    throw new HttpError(404, "USER_NOT_FOUND", "Usuário não encontrado.");
+  }
+
+  const updated = await db.$transaction(async (tx) => {
+    const user = await tx.user.update({
+      where: { id: params.targetUserId },
+      data: { isActive: params.isActive },
+      select: { id: true, name: true, email: true, role: true, isActive: true },
+    });
+
+    if (!params.isActive) {
+      await tx.session.deleteMany({
+        where: { userId: params.targetUserId },
+      });
+    }
+
+    return user;
+  });
+
+  await recordAuditLog({
+    actorUserId: params.adminUserId,
+    action: "ADMIN_USER_STATUS_UPDATED",
+    entityType: "User",
+    entityId: updated.id,
+    metadata: {
+      email: updated.email,
+      role: updated.role,
+      isActive: updated.isActive,
+      sessionsRevoked: !params.isActive,
+    },
+    ipAddress: params.ipAddress ?? null,
+  });
+
+  return updated;
+}

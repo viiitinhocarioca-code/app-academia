@@ -41,6 +41,23 @@ export interface ExecutionSetLog {
   clientMutationId: string;
 }
 
+export interface PrescribedAlternativeDTO {
+  exerciseId: string;
+  name: string;
+  muscleGroup: string;
+  equipment: string;
+  instructions?: string[];
+  mediaUrl?: string | null;
+}
+
+export interface HybridCardioConfigDTO {
+  enabled: boolean;
+  mode: "RUNNING" | "WALKING" | "TREADMILL";
+  targetKm?: number | null;
+  targetDurationMin?: number | null;
+  notes?: string | null;
+}
+
 export interface ExecutionExerciseState {
   id: string;
   exerciseId: string | null;
@@ -58,6 +75,9 @@ export interface ExecutionExerciseState {
   trainerNotes: string | null;
   mediaUrl?: string | null;
   mediaType?: "IMAGE" | "ANIMATION" | "VIDEO" | null;
+  prescribedAlternatives?: PrescribedAlternativeDTO[];
+  substitutedFromExerciseId?: string | null;
+  substitutionReason?: string | null;
   status: ExerciseExecutionStatus;
   skippedReason: string | null;
   completedAt: string | null;
@@ -72,6 +92,7 @@ export interface WorkoutExecutionState {
   planVersion: number;
   dayId: string | null;
   dayLabel: string;
+  hybridCardio?: HybridCardioConfigDTO | null;
   machineState: ExecutionMachineState;
   stateBeforePause: Exclude<ExecutionMachineState, "PAUSED" | "COMPLETED" | "PARTIALLY_COMPLETED"> | null;
   currentExerciseIndex: number;
@@ -156,6 +177,20 @@ export type ExecutionCommand =
       type: "SKIP_EXERCISE";
       clientMutationId: string;
       exerciseSessionId: string;
+      reason?: string | null;
+      nowMs?: number;
+    }
+  | {
+      type: "DEFER_BUSY_EXERCISE";
+      clientMutationId: string;
+      exerciseSessionId: string;
+      nowMs?: number;
+    }
+  | {
+      type: "SUBSTITUTE_WITH_ALTERNATIVE";
+      clientMutationId: string;
+      exerciseSessionId: string;
+      alternativeExerciseId: string;
       reason?: string | null;
       nowMs?: number;
     }

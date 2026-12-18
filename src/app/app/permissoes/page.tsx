@@ -25,6 +25,7 @@ interface PermissionCheckResult {
   pwaInstalled: boolean;
   serviceWorkerActive: boolean;
   vibrationSupported: boolean;
+  wakeLockSupported: boolean;
 }
 
 const INITIAL_STATE: PermissionCheckResult = {
@@ -35,6 +36,7 @@ const INITIAL_STATE: PermissionCheckResult = {
   pwaInstalled: false,
   serviceWorkerActive: false,
   vibrationSupported: false,
+  wakeLockSupported: false,
 };
 
 function badgeToneFor(state: PermState): "success" | "danger" | "warning" | "neutral" {
@@ -116,6 +118,7 @@ export default function PermissionsCenterPage() {
       pwaInstalled,
       serviceWorkerActive,
       vibrationSupported: typeof navigator.vibrate === "function",
+      wakeLockSupported: typeof navigator !== "undefined" && "wakeLock" in navigator,
     });
   }, []);
 
@@ -305,6 +308,14 @@ export default function PermissionsCenterPage() {
                 {perms.vibrationSupported
                   ? "API disponível (Android)"
                   : "Limitado / iOS Safari"}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#202020] p-2.5 sm:col-span-3">
+              <p className="text-[#A1A1AA]">Manter Tela Ativa (Screen Wake Lock API)</p>
+              <p className="mt-0.5 font-semibold text-white">
+                {perms.wakeLockSupported
+                  ? "Suportado neste navegador durante treinos e corridas em primeiro plano"
+                  : "Não suportado neste navegador; configure o bloqueio de tela do aparelho"}
               </p>
             </div>
           </div>

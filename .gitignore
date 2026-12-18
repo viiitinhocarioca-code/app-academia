@@ -22,6 +22,7 @@ tsconfig.tsbuildinfo
 # Dados brutos importados, backups locais e uploads de mídia
 /data/imports/
 /data/visual-batches/
+/data/private-photos/
 /public/uploads/
 /backups/
 

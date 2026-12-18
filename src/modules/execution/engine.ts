@@ -618,6 +618,107 @@ export function applyExecutionCommand(
       });
     }
 
+    case "DEFER_BUSY_EXERCISE": {
+      const targetIndex = state.exercises.findIndex(
+        (ex) => ex.id === command.exerciseSessionId,
+      );
+      if (targetIndex === -1) {
+        return { state, applied: false, reason: "Exercício não encontrado." };
+      }
+      const target = state.exercises[targetIndex];
+      if (target.status === "COMPLETED" || target.status === "SKIPPED") {
+        return {
+          state,
+          applied: false,
+          reason: "Apenas exercícios pendentes ou em andamento podem ser adiados.",
+        };
+      }
+      if (state.exercises.length < 2) {
+        return {
+          state,
+          applied: false,
+          reason: "Não há outro exercício disponível para reordenar.",
+        };
+      }
+
+      const withoutTarget = state.exercises.filter((_, idx) => idx !== targetIndex);
+      const reordered = [...withoutTarget, target].map((ex, idx) => ({
+        ...ex,
+        orderIndex: idx,
+      }));
+      const nextIndex = Math.min(targetIndex, reordered.length - 1);
+      const nextRest =
+        state.rest?.exerciseSessionId === command.exerciseSessionId
+          ? null
+          : state.rest;
+
+      return withMutation({
+        ...state,
+        exercises: reordered,
+        rest: nextRest,
+        currentExerciseIndex: nextIndex,
+        machineState: deriveActiveMachineState(reordered, nextIndex, nextRest, nowMs),
+      });
+    }
+
+    case "SUBSTITUTE_WITH_ALTERNATIVE": {
+      const targetIndex = state.exercises.findIndex(
+        (ex) => ex.id === command.exerciseSessionId,
+      );
+      if (targetIndex === -1) {
+        return { state, applied: false, reason: "Exercício não encontrado." };
+      }
+      const target = state.exercises[targetIndex];
+      if (target.sets.length > 0 || target.status === "COMPLETED") {
+        return {
+          state,
+          applied: false,
+          reason: "Não é possível substituir exercício que já possui séries registradas.",
+        };
+      }
+
+      const alt = (target.prescribedAlternatives ?? []).find(
+        (a) => a.exerciseId === command.alternativeExerciseId,
+      );
+      if (!alt) {
+        return {
+          state,
+          applied: false,
+          reason:
+            "ALTERNATIVE_NOT_PRESCRIBED: Substituição bloqueada porque o exercício alternativo não foi autorizado pelo personal.",
+        };
+      }
+
+      const originalId = target.substitutedFromExerciseId ?? target.exerciseId;
+      const nextExercises = state.exercises.map((ex, idx) =>
+        idx === targetIndex
+          ? {
+              ...ex,
+              exerciseId: alt.exerciseId,
+              name: alt.name,
+              muscleGroup: alt.muscleGroup,
+              equipment: alt.equipment,
+              instructions: alt.instructions ?? ex.instructions,
+              mediaUrl: alt.mediaUrl ?? null,
+              substitutedFromExerciseId: originalId,
+              substitutionReason:
+                command.reason?.trim() || "Equipamento ocupado — alternativa prescrita.",
+            }
+          : ex,
+      );
+
+      return withMutation({
+        ...state,
+        exercises: nextExercises,
+        machineState: deriveActiveMachineState(
+          nextExercises,
+          state.currentExerciseIndex,
+          state.rest,
+          nowMs,
+        ),
+      });
+    }
+
     case "FINISH_WORKOUT": {
       const normalizedExercises = state.exercises.map((ex) => ({
         ...ex,

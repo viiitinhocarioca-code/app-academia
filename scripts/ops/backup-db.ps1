@@ -1,4 +1,4 @@
-﻿param(
+param(
   [int]$RetentionDays = 14,
   [string]$ContainerName = "app-academia-db",
   [string]$PostgresUser = $(if ($env:POSTGRES_USER) { $env:POSTGRES_USER } else { "academia" }),

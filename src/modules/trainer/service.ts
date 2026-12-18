@@ -21,6 +21,10 @@ export async function getTrainerDashboardData(trainerId: string) {
     draftPlansCount,
     completedSessionsTotal,
     completedSessionsLast7Days,
+    completedRunsTotal,
+    completedRunsLast7Days,
+    draftAssessmentsCount,
+    pendingScheduledAssessmentsCount,
     recentSessions,
     recentFeedbacks,
     recentInvites,
@@ -40,6 +44,26 @@ export async function getTrainerDashboardData(trainerId: string) {
         trainerId,
         status: { in: ["COMPLETED", "PARTIALLY_COMPLETED"] },
         finishedAt: { gte: sevenDaysAgo },
+      },
+    }),
+    db.runningSession.count({
+      where: { trainerId, status: "COMPLETED" },
+    }),
+    db.runningSession.count({
+      where: {
+        trainerId,
+        status: "COMPLETED",
+        finishedAt: { gte: sevenDaysAgo },
+      },
+    }),
+    db.physicalAssessment.count({
+      where: { trainerId, status: { in: ["DRAFT", "IN_REVIEW"] } },
+    }),
+    db.routineScheduledItem.count({
+      where: {
+        trainerId,
+        type: { in: ["PHYSICAL_ASSESSMENT", "REASSESSMENT"] },
+        status: "PENDING",
       },
     }),
     db.workoutSession.findMany({
@@ -179,6 +203,10 @@ export async function getTrainerDashboardData(trainerId: string) {
       draftPlansCount,
       completedSessionsTotal,
       completedSessionsLast7Days,
+      completedRunsTotal,
+      completedRunsLast7Days,
+      pendingAssessmentsCount:
+        draftAssessmentsCount + pendingScheduledAssessmentsCount,
     },
     studentsNeedingAttention,
     recentActivities,
@@ -588,11 +616,20 @@ export async function updateTrainerStudentAndLink(params: {
 
 // ─── Construtor de Fichas (Rascunho, Publicação, Edição, Duplicação) ─
 
+export interface HybridCardioPayload {
+  enabled: boolean;
+  mode: "RUNNING" | "WALKING" | "TREADMILL";
+  targetKm?: number | null;
+  targetDurationMin?: number | null;
+  notes?: string | null;
+}
+
 export interface PlanDayPayload {
   label: string;
   name: string;
   dayOfWeek?: string | null;
   notes?: string | null;
+  cardioConfig?: HybridCardioPayload | null;
   exercises: Array<{
     exerciseId: string;
     sets: number;
@@ -601,6 +638,7 @@ export interface PlanDayPayload {
     restSeconds?: number;
     rpeTarget?: number | null;
     notes?: string | null;
+    alternativeExerciseIds?: string[];
   }>;
 }
 
@@ -610,7 +648,14 @@ async function assertExercisesAccessibleToTrainer(
   days: PlanDayPayload[],
 ) {
   const exerciseIds = Array.from(
-    new Set(days.flatMap((d) => d.exercises.map((e) => e.exerciseId))),
+    new Set(
+      days.flatMap((d) =>
+        d.exercises.flatMap((e) => [
+          e.exerciseId,
+          ...(e.alternativeExerciseIds ?? []),
+        ]),
+      ),
+    ),
   );
   if (exerciseIds.length === 0) return;
 
@@ -686,6 +731,9 @@ export async function createTrainerPlan(params: {
             dayOfWeek: d.dayOfWeek?.trim() || null,
             orderIndex: dIdx,
             notes: d.notes?.trim() || null,
+            cardioConfigJson: d.cardioConfig
+              ? (d.cardioConfig as unknown as Prisma.InputJsonValue)
+              : undefined,
             exercises: {
               create: d.exercises.map((ex, eIdx) => ({
                 exerciseId: ex.exerciseId,
@@ -696,6 +744,7 @@ export async function createTrainerPlan(params: {
                 restSeconds: ex.restSeconds ?? 60,
                 rpeTarget: ex.rpeTarget ?? null,
                 notes: ex.notes?.trim() || null,
+                alternativeExerciseIds: ex.alternativeExerciseIds ?? [],
               })),
             },
           })),
@@ -793,6 +842,9 @@ export async function replaceTrainerPlanContent(params: {
             dayOfWeek: d.dayOfWeek?.trim() || null,
             orderIndex: dIdx,
             notes: d.notes?.trim() || null,
+            cardioConfigJson: d.cardioConfig
+              ? (d.cardioConfig as unknown as Prisma.InputJsonValue)
+              : undefined,
             exercises: {
               create: d.exercises.map((ex, eIdx) => ({
                 exerciseId: ex.exerciseId,
@@ -803,6 +855,7 @@ export async function replaceTrainerPlanContent(params: {
                 restSeconds: ex.restSeconds ?? 60,
                 rpeTarget: ex.rpeTarget ?? null,
                 notes: ex.notes?.trim() || null,
+                alternativeExerciseIds: ex.alternativeExerciseIds ?? [],
               })),
             },
           })),

@@ -9,6 +9,8 @@ import type {
   ExecutionCommand,
   ExecutionExerciseState,
   ExecutionMachineState,
+  HybridCardioConfigDTO,
+  PrescribedAlternativeDTO,
   RestTimerState,
   WorkoutExecutionState,
 } from "@/modules/execution/contracts";
@@ -17,6 +19,7 @@ import {
   buildExecutionSummary,
   reconcileExecutionClock,
 } from "@/modules/execution/engine";
+import { createNotification } from "@/modules/notifications/service";
 import { assertStudentOwnsSession, HttpError } from "@/modules/tenant/guard";
 
 type SessionWithExercises = Prisma.WorkoutSessionGetPayload<{
@@ -99,53 +102,81 @@ function normalizeMachineState(
 export function mapSessionToExecutionState(
   session: SessionWithExercises,
 ): WorkoutExecutionState {
-  const exercises: ExecutionExerciseState[] = session.exercises.map((ex) => ({
-    id: ex.id,
-    exerciseId: ex.exerciseId,
-    name: ex.exerciseNameSnapshot,
-    englishName: ex.exercise?.nameEn ?? null,
-    muscleGroup: ex.muscleGroupSnapshot,
-    equipment: ex.equipmentSnapshot,
-    orderIndex: ex.orderIndex,
-    prescribedSets: ex.prescribedSets,
-    prescribedReps: ex.prescribedReps,
-    prescribedTargetLoadKg: ex.prescribedTargetLoadKg,
-    lastLoadKg: ex.lastLoadKgSnapshot,
-    prescribedRestSeconds: ex.prescribedRestSeconds,
-    instructions:
-      parseInstructions(ex.instructionsSnapshot).length > 0
-        ? parseInstructions(ex.instructionsSnapshot)
-        : ex.exercise?.instructionStepsPt?.length
-          ? ex.exercise.instructionStepsPt
-          : ex.exercise?.instructions
-            ? [ex.exercise.instructions]
-            : [],
-    trainerNotes: ex.notesSnapshot ?? ex.notes,
-    mediaUrl: ex.exercise?.media[0]?.url ?? null,
-    mediaType: ex.exercise?.media[0]?.type ?? null,
-    status:
-      ex.status === "COMPLETED" ||
-      ex.status === "IN_PROGRESS" ||
-      ex.status === "SKIPPED"
-        ? ex.status
-        : ex.sets.length >= ex.prescribedSets
-          ? "COMPLETED"
-          : ex.sets.length > 0
-            ? "IN_PROGRESS"
-            : "PENDING",
-    skippedReason: ex.skippedReason,
-    completedAt: ex.completedAt ? ex.completedAt.toISOString() : null,
-    sets: ex.sets.map((st) => ({
-      id: st.id,
-      setNumber: st.setNumber,
-      reps: st.reps,
-      loadKg: st.loadKg,
-      completedAt: (st.completedAt ?? session.startedAt).toISOString(),
-      restUsedSeconds: st.restUsedSeconds,
-      notes: st.notes,
-      clientMutationId: st.clientMutationId ?? `db_set_${st.id}`,
-    })),
-  }));
+  const snapObj =
+    session.prescriptionSnapshot &&
+    typeof session.prescriptionSnapshot === "object" &&
+    !Array.isArray(session.prescriptionSnapshot)
+      ? (session.prescriptionSnapshot as {
+          hybridCardio?: HybridCardioConfigDTO | null;
+          exercises?: Array<{
+            exerciseId?: string;
+            alternatives?: PrescribedAlternativeDTO[];
+          }>;
+        })
+      : null;
+
+  const altByOriginalId = new Map<string, PrescribedAlternativeDTO[]>();
+  for (const snapEx of snapObj?.exercises ?? []) {
+    if (snapEx.exerciseId && Array.isArray(snapEx.alternatives)) {
+      altByOriginalId.set(snapEx.exerciseId, snapEx.alternatives);
+    }
+  }
+
+  const exercises: ExecutionExerciseState[] = session.exercises.map((ex) => {
+    const lookupOrigId = ex.substitutedFromExerciseId ?? ex.exerciseId ?? "";
+    const alternatives = altByOriginalId.get(lookupOrigId) ?? [];
+
+    return {
+      id: ex.id,
+      exerciseId: ex.exerciseId,
+      name: ex.exerciseNameSnapshot,
+      englishName: ex.exercise?.nameEn ?? null,
+      muscleGroup: ex.muscleGroupSnapshot,
+      equipment: ex.equipmentSnapshot,
+      orderIndex: ex.orderIndex,
+      prescribedSets: ex.prescribedSets,
+      prescribedReps: ex.prescribedReps,
+      prescribedTargetLoadKg: ex.prescribedTargetLoadKg,
+      lastLoadKg: ex.lastLoadKgSnapshot,
+      prescribedRestSeconds: ex.prescribedRestSeconds,
+      instructions:
+        parseInstructions(ex.instructionsSnapshot).length > 0
+          ? parseInstructions(ex.instructionsSnapshot)
+          : ex.exercise?.instructionStepsPt?.length
+            ? ex.exercise.instructionStepsPt
+            : ex.exercise?.instructions
+              ? [ex.exercise.instructions]
+              : [],
+      trainerNotes: ex.notesSnapshot ?? ex.notes,
+      mediaUrl: ex.exercise?.media[0]?.url ?? null,
+      mediaType: ex.exercise?.media[0]?.type ?? null,
+      prescribedAlternatives: alternatives,
+      substitutedFromExerciseId: ex.substitutedFromExerciseId,
+      substitutionReason: ex.substitutionReason,
+      status:
+        ex.status === "COMPLETED" ||
+        ex.status === "IN_PROGRESS" ||
+        ex.status === "SKIPPED"
+          ? ex.status
+          : ex.sets.length >= ex.prescribedSets
+            ? "COMPLETED"
+            : ex.sets.length > 0
+              ? "IN_PROGRESS"
+              : "PENDING",
+      skippedReason: ex.skippedReason,
+      completedAt: ex.completedAt ? ex.completedAt.toISOString() : null,
+      sets: ex.sets.map((st) => ({
+        id: st.id,
+        setNumber: st.setNumber,
+        reps: st.reps,
+        loadKg: st.loadKg,
+        completedAt: (st.completedAt ?? session.startedAt).toISOString(),
+        restUsedSeconds: st.restUsedSeconds,
+        notes: st.notes,
+        clientMutationId: st.clientMutationId ?? `db_set_${st.id}`,
+      })),
+    };
+  });
 
   const processedMutationIds = session.exercises.flatMap((ex) =>
     ex.sets
@@ -163,6 +194,7 @@ export function mapSessionToExecutionState(
     dayLabel:
       session.dayLabelSnapshot ??
       (session.day ? `${session.day.label} — ${session.day.name}` : "Treino"),
+    hybridCardio: snapObj?.hybridCardio ?? null,
     machineState: normalizeMachineState(session.machineState, session.status),
     stateBeforePause: null,
     currentExerciseIndex: Math.min(
@@ -563,6 +595,41 @@ export async function startOrResumeStudentSession(params: {
     }
   }
 
+  const altIds = Array.from(
+    new Set(day.exercises.flatMap((e) => e.alternativeExerciseIds ?? [])),
+  );
+  const altExercises =
+    altIds.length > 0
+      ? await db.exercise.findMany({
+          where: { id: { in: altIds } },
+          include: {
+            primaryMuscle: true,
+            equipment: true,
+            media: {
+              where: { isDistributable: true, reviewStatus: "APPROVED" },
+              orderBy: { isPrimary: "desc" },
+              take: 1,
+            },
+          },
+        })
+      : [];
+  const altMap = new Map<string, PrescribedAlternativeDTO>();
+  for (const alt of altExercises) {
+    altMap.set(alt.id, {
+      exerciseId: alt.id,
+      name: alt.namePt,
+      muscleGroup: alt.primaryMuscle.namePt,
+      equipment: alt.equipment.namePt,
+      instructions:
+        alt.instructionStepsPt.length > 0
+          ? alt.instructionStepsPt
+          : alt.instructions
+            ? [alt.instructions]
+            : [],
+      mediaUrl: alt.media[0]?.url ?? null,
+    });
+  }
+
   const snapshot = {
     planId: day.plan.id,
     planName: day.plan.name,
@@ -570,6 +637,7 @@ export async function startOrResumeStudentSession(params: {
     dayId: day.id,
     dayLabel: day.label,
     dayName: day.name,
+    hybridCardio: day.cardioConfigJson ?? null,
     capturedAt: new Date().toISOString(),
     exercises: day.exercises.map((item) => ({
       workoutExerciseId: item.id,
@@ -584,6 +652,9 @@ export async function startOrResumeStudentSession(params: {
       restSeconds: item.restSeconds,
       notes: item.notes,
       instructionStepsPt: item.exercise.instructionStepsPt,
+      alternatives: (item.alternativeExerciseIds ?? [])
+        .map((id) => altMap.get(id))
+        .filter((a): a is PrescribedAlternativeDTO => Boolean(a)),
     })),
   };
 
@@ -596,7 +667,7 @@ export async function startOrResumeStudentSession(params: {
       planVersion: day.plan.version,
       planNameSnapshot: day.plan.name,
       dayLabelSnapshot: `${day.label} — ${day.name}`,
-      prescriptionSnapshot: snapshot as Prisma.InputJsonValue,
+      prescriptionSnapshot: snapshot as unknown as Prisma.InputJsonValue,
       status: "IN_PROGRESS",
       machineState: "SET_IN_PROGRESS",
       currentExerciseIndex: 0,
@@ -750,6 +821,13 @@ export async function applyServerExecutionBatch(params: {
       await tx.exerciseSession.update({
         where: { id: ex.id },
         data: {
+          orderIndex: ex.orderIndex,
+          exerciseId: ex.exerciseId,
+          exerciseNameSnapshot: ex.name,
+          muscleGroupSnapshot: ex.muscleGroup,
+          equipmentSnapshot: ex.equipment,
+          substitutedFromExerciseId: ex.substitutedFromExerciseId ?? null,
+          substitutionReason: ex.substitutionReason ?? null,
           status: ex.status,
           skippedReason: ex.skippedReason,
           completedAt: ex.completedAt ? new Date(ex.completedAt) : null,
@@ -800,6 +878,33 @@ export async function applyServerExecutionBatch(params: {
       },
       ipAddress: params.ipAddress ?? null,
     });
+
+    try {
+      const [trainer, student] = await Promise.all([
+        db.trainerProfile.findUnique({
+          where: { id: existing.trainerId },
+          select: { userId: true },
+        }),
+        db.studentProfile.findUnique({
+          where: { id: params.studentId },
+          select: { user: { select: { name: true } } },
+        }),
+      ]);
+      if (trainer) {
+        const studentName = student?.user.name ?? "Aluno";
+        await createNotification({
+          userId: trainer.userId,
+          trainerId: existing.trainerId,
+          type: "WORKOUT_COMPLETED",
+          title: `Treino finalizado: ${studentName}`,
+          body: `${studentName} concluiu "${state.dayLabel}" (${summary.completedExercises}/${summary.totalExercises} exercícios · ${Math.round(summary.totalVolumeKg)} kg).`,
+          linkUrl: `/personal/alunos/${params.studentId}`,
+          dedupeKey: `workout-done:${existing.id}`,
+        });
+      }
+    } catch (notifyErr) {
+      console.warn("[NOTIFY_WORKOUT_COMPLETED_WARNING]", notifyErr);
+    }
   }
 
   const updated = await fetchFullSession(params.sessionId);
@@ -877,6 +982,33 @@ export async function saveStudentWorkoutFeedback(params: {
     },
     ipAddress: params.ipAddress ?? null,
   });
+
+  try {
+    const [trainer, student] = await Promise.all([
+      db.trainerProfile.findUnique({
+        where: { id: owned.trainerId },
+        select: { userId: true },
+      }),
+      db.studentProfile.findUnique({
+        where: { id: owned.studentId },
+        select: { user: { select: { name: true } } },
+      }),
+    ]);
+    if (trainer) {
+      const studentName = student?.user.name ?? "Aluno";
+      await createNotification({
+        userId: trainer.userId,
+        trainerId: owned.trainerId,
+        type: "FEEDBACK_RECEIVED",
+        title: `Novo feedback: ${studentName}`,
+        body: `${studentName} avaliou o treino como "${mapped.label}"${params.painReported ? " (dor relatada)" : ""}.`,
+        linkUrl: `/personal/alunos/${owned.studentId}`,
+        dedupeKey: `feedback:${feedback.id}`,
+      });
+    }
+  } catch (notifyErr) {
+    console.warn("[NOTIFY_FEEDBACK_WARNING]", notifyErr);
+  }
 
   return feedback;
 }

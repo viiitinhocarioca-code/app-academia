@@ -6,12 +6,15 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRightLeft,
   Check,
   CheckCircle2,
   ChevronRight,
+  Clock,
   Cloud,
   CloudOff,
   Flag,
+  Footprints,
   Info,
   Minus,
   Pause,
@@ -872,6 +875,103 @@ export default function WorkoutExecutionPage({
                   Avançar para o próximo exercício
                   <ChevronRight className="h-5 w-5" />
                 </Button>
+              )}
+
+            {/* Bloco híbrido aeróbico / corrida vinculado ao dia */}
+            {state.hybridCardio?.enabled && (
+              <div className="flex items-center justify-between gap-3 rounded-[14px] border border-[#CDFA48]/25 bg-[#191d11] p-3">
+                <div className="flex items-start gap-2.5 text-xs">
+                  <Footprints className="mt-0.5 h-4 w-4 shrink-0 text-[#CDFA48]" />
+                  <div>
+                    <p className="font-semibold text-[#F5F5F5]">
+                      Treino Híbrido ({state.hybridCardio.mode === "TREADMILL" ? "Esteira" : state.hybridCardio.mode === "WALKING" ? "Caminhada" : "Corrida"})
+                    </p>
+                    <p className="mt-0.5 text-[#A1A1AA]">
+                      {state.hybridCardio.targetKm ? `${state.hybridCardio.targetKm} km` : ""}
+                      {state.hybridCardio.targetDurationMin ? ` · ${state.hybridCardio.targetDurationMin} min` : ""}
+                      {state.hybridCardio.notes ? ` · ${state.hybridCardio.notes}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/app/corrida"
+                  className="shrink-0 rounded-xl bg-[#CDFA48] px-3 py-2 text-xs font-semibold text-[#090909]"
+                >
+                  Running Mode
+                </Link>
+              </div>
+            )}
+
+            {/* Opções de aparelho ocupado */}
+            {currentExercise.status !== "COMPLETED" &&
+              currentExercise.status !== "SKIPPED" && (
+                <div className="space-y-2 rounded-[14px] border border-white/10 bg-[#1a1a1a] p-3">
+                  <p className="text-xs font-semibold text-[#F5F5F5]">
+                    Aparelho ocupado ou indisponível?
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {state.exercises.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          dispatchCommand({
+                            type: "DEFER_BUSY_EXERCISE",
+                            clientMutationId: generateMutationId("defer"),
+                            exerciseSessionId: currentExercise.id,
+                          })
+                        }
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/10 bg-[#242424] px-3 text-xs font-medium text-[#F5F5F5] hover:border-[#CDFA48]/40"
+                      >
+                        <Clock className="h-3.5 w-3.5 text-[#CDFA48]" />
+                        Adiar para depois
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        dispatchCommand({
+                          type: "SKIP_EXERCISE",
+                          clientMutationId: generateMutationId("unavail"),
+                          exerciseSessionId: currentExercise.id,
+                          reason: "Equipamento indisponível",
+                        })
+                      }
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 text-xs font-medium text-amber-200"
+                    >
+                      Equipamento indisponível
+                    </button>
+                  </div>
+
+                  {currentExercise.sets.length === 0 &&
+                    (currentExercise.prescribedAlternatives?.length ?? 0) > 0 && (
+                      <div className="border-t border-white/8 pt-2">
+                        <p className="mb-1.5 text-[11px] text-[#A1A1AA]">
+                          Alternativas autorizadas pelo personal:
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {currentExercise.prescribedAlternatives?.map((alt) => (
+                            <button
+                              key={alt.exerciseId}
+                              type="button"
+                              onClick={() =>
+                                dispatchCommand({
+                                  type: "SUBSTITUTE_WITH_ALTERNATIVE",
+                                  clientMutationId: generateMutationId("sub"),
+                                  exerciseSessionId: currentExercise.id,
+                                  alternativeExerciseId: alt.exerciseId,
+                                  reason: "Equipamento ocupado — alternativa prescrita.",
+                                })
+                              }
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#CDFA48]/30 bg-[#CDFA48]/10 px-2.5 text-xs font-medium text-[#CDFA48]"
+                            >
+                              <ArrowRightLeft className="h-3 w-3" />
+                              Trocar por {alt.name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                </div>
               )}
 
             <div className="grid grid-cols-2 gap-2.5 pt-1">

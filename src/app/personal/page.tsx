@@ -24,6 +24,9 @@ interface DashboardResponse {
     draftPlansCount: number;
     completedSessionsTotal: number;
     completedSessionsLast7Days: number;
+    completedRunsTotal: number;
+    completedRunsLast7Days: number;
+    pendingAssessmentsCount: number;
   };
   studentsNeedingAttention: Array<{
     studentId: string;
@@ -152,8 +155,39 @@ export default function PersonalDashboardPage() {
               <p className="tabular-nums mt-2 text-2xl font-bold text-[#F5F5F5]">
                 {data.studentsNeedingAttention.length}
               </p>
+              <Link
+                href="/personal/retencao"
+                className="mt-1 inline-flex items-center gap-1 text-xs text-[#CDFA48] hover:underline"
+              >
+                Abrir CRM de Retenção →
+              </Link>
+            </Card>
+          </div>
+
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Card>
+              <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+                <span>Corridas realizadas</span>
+                <Activity className="h-4 w-4 text-[#CDFA48]" />
+              </div>
+              <p className="tabular-nums mt-2 text-2xl font-bold text-[#F5F5F5]">
+                {data.indicators.completedRunsTotal}
+              </p>
               <p className="mt-1 text-xs text-[#A1A1AA]">
-                Baseado em feedbacks e frequência
+                {data.indicators.completedRunsLast7Days} nos últimos 7 dias
+              </p>
+            </Card>
+
+            <Card>
+              <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+                <span>Avaliações pendentes</span>
+                <ClipboardCheck className="h-4 w-4 text-amber-300" />
+              </div>
+              <p className="tabular-nums mt-2 text-2xl font-bold text-[#F5F5F5]">
+                {data.indicators.pendingAssessmentsCount}
+              </p>
+              <p className="mt-1 text-xs text-[#A1A1AA]">
+                Rascunhos físicos + agendamentos pendentes
               </p>
             </Card>
           </div>

@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import {
   Bell,
   CalendarCheck,
+  Download,
   Droplets,
   LogOut,
+  Ruler,
   Shield,
   ShieldCheck,
   TrendingUp,
@@ -213,12 +215,27 @@ export default function StudentProfilePage() {
                 Notificações
               </Link>
               <Link
+                href="/app/avaliacoes"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+              >
+                <Ruler className="h-4 w-4 text-[#CDFA48]" />
+                Avaliações
+              </Link>
+              <Link
                 href="/app/permissoes"
-                className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
               >
                 <Shield className="h-4 w-4 text-[#CDFA48]" />
-                Central de Permissões do Dispositivo
+                Permissões
               </Link>
+              <a
+                href="/api/student/privacy/export"
+                download="apexfit-lgpd-export.json"
+                className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+              >
+                <Download className="h-4 w-4 text-[#CDFA48]" />
+                Exportar meus dados (LGPD)
+              </a>
             </div>
           </Card>
 
