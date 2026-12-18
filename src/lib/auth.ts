@@ -53,6 +53,13 @@ export async function createSessionRecord(
     },
   });
 
+  await db.user
+    .update({
+      where: { id: userId },
+      data: { lastAccessAt: new Date() },
+    })
+    .catch(() => {});
+
   return { rawToken, expiresAt };
 }
 
@@ -107,6 +114,16 @@ export async function validateSessionToken(
   }
 
   if (!session.user.isActive) return null;
+
+  const lastAccessMs = session.user.lastAccessAt?.getTime() ?? 0;
+  if (!session.user.lastAccessAt || Date.now() - lastAccessMs > 5 * 60 * 1000) {
+    await db.user
+      .update({
+        where: { id: session.user.id },
+        data: { lastAccessAt: new Date() },
+      })
+      .catch(() => {});
+  }
 
   return {
     id: session.user.id,

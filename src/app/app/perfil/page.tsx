@@ -3,7 +3,17 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, ShieldCheck, User, UserCheck } from "lucide-react";
+import {
+  Bell,
+  CalendarCheck,
+  Droplets,
+  LogOut,
+  Shield,
+  ShieldCheck,
+  TrendingUp,
+  User,
+  UserCheck,
+} from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { StudentAuthPrompt } from "@/components/student/StudentAuthGate";
 import { Badge, Button, Card } from "@/components/ui/primitives";
@@ -167,6 +177,49 @@ export default function StudentProfilePage() {
             <p className="text-xs leading-relaxed text-[#A1A1AA]">
               Seus registros de treino pertencem apenas ao seu perfil e ao personal vinculado, com sincronização segura e proteção conforme a LGPD.
             </p>
+          </Card>
+
+          <Card padding="sm" className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+              Atalhos & Configurações
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                href="/app/rotina"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+              >
+                <CalendarCheck className="h-4 w-4 text-[#CDFA48]" />
+                Minha Rotina
+              </Link>
+              <Link
+                href="/app/hidratacao"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-sky-400/20 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+              >
+                <Droplets className="h-4 w-4 text-sky-400" />
+                Hidratação
+              </Link>
+              <Link
+                href="/app/evolucao"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+              >
+                <TrendingUp className="h-4 w-4 text-[#CDFA48]" />
+                Evolução
+              </Link>
+              <Link
+                href="/app/notificacoes"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+              >
+                <Bell className="h-4 w-4 text-[#CDFA48]" />
+                Notificações
+              </Link>
+              <Link
+                href="/app/permissoes"
+                className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+              >
+                <Shield className="h-4 w-4 text-[#CDFA48]" />
+                Central de Permissões do Dispositivo
+              </Link>
+            </div>
           </Card>
 
           <div className="grid grid-cols-2 gap-2.5">

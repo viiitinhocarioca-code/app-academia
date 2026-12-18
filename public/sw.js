@@ -1,7 +1,12 @@
-const CACHE_VERSION = "apexfit-shell-v2";
+const CACHE_VERSION = "apexfit-shell-v3";
 const SHELL_ASSETS = [
   "/",
   "/app",
+  "/app/rotina",
+  "/app/hidratacao",
+  "/app/corrida",
+  "/app/notificacoes",
+  "/app/permissoes",
   "/app/treinos",
   "/app/historico",
   "/app/evolucao",
@@ -110,4 +115,46 @@ self.addEventListener("fetch", (event) => {
       }),
     );
   }
+});
+
+// Infraestrutura Web Push preparada (depende de VAPID e permissões do navegador)
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+  let payload = { title: "ApexFit", body: "Nova atualização disponível", url: "/app/notificacoes" };
+  try {
+    const parsed = event.data.json();
+    payload = {
+      title: parsed.title || payload.title,
+      body: parsed.body || payload.body,
+      url: parsed.url || payload.url,
+    };
+  } catch {
+    payload.body = event.data.text() || payload.body;
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: payload.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl =
+    (event.notification.data && event.notification.data.url) || "/app/notificacoes";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ("focus" in client) {
+          client.navigate?.(targetUrl);
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(targetUrl);
+    }),
+  );
 });

@@ -1,0 +1,315 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Bell,
+  Camera,
+  FolderOpen,
+  MapPin,
+  RefreshCw,
+  Shield,
+  Smartphone,
+} from "lucide-react";
+import { StudentShell } from "@/components/layout/StudentShell";
+import { Badge, Button, Card } from "@/components/ui/primitives";
+
+type PermState = "granted" | "denied" | "prompt" | "unsupported" | "on-demand";
+
+interface PermissionCheckResult {
+  notifications: PermState;
+  geolocation: PermState;
+  camera: PermState;
+  gallery: PermState;
+  pwaInstalled: boolean;
+  serviceWorkerActive: boolean;
+  vibrationSupported: boolean;
+}
+
+const INITIAL_STATE: PermissionCheckResult = {
+  notifications: "unsupported",
+  geolocation: "unsupported",
+  camera: "unsupported",
+  gallery: "on-demand",
+  pwaInstalled: false,
+  serviceWorkerActive: false,
+  vibrationSupported: false,
+};
+
+function badgeToneFor(state: PermState): "success" | "danger" | "warning" | "neutral" {
+  if (state === "granted") return "success";
+  if (state === "denied") return "danger";
+  if (state === "prompt") return "warning";
+  return "neutral";
+}
+
+function labelFor(state: PermState): string {
+  switch (state) {
+    case "granted":
+      return "Permitida";
+    case "denied":
+      return "Bloqueada no sistema";
+    case "prompt":
+      return "Aguardando solicitação";
+    case "on-demand":
+      return "Sob demanda (seletor nativo)";
+    default:
+      return "Indisponível neste navegador";
+  }
+}
+
+export default function PermissionsCenterPage() {
+  const [perms, setPerms] = useState<PermissionCheckResult>(INITIAL_STATE);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const inspectPermissions = useCallback(async () => {
+    if (typeof window === "undefined") return;
+
+    let notif: PermState = "unsupported";
+    if ("Notification" in window) {
+      notif = Notification.permission as PermState;
+    }
+
+    const queryPerm = async (name: PermissionName): Promise<PermState | null> => {
+      if (!navigator.permissions?.query) return null;
+      try {
+        const res = await navigator.permissions.query({ name });
+        return res.state as PermState;
+      } catch {
+        return null;
+      }
+    };
+
+    const [geoPerm, camPerm] = await Promise.all([
+      queryPerm("geolocation"),
+      queryPerm("camera" as PermissionName),
+    ]);
+
+    const geolocation: PermState =
+      geoPerm ?? ("geolocation" in navigator ? "prompt" : "unsupported");
+    const camera: PermState =
+      camPerm ??
+      (typeof navigator.mediaDevices?.getUserMedia === "function"
+        ? "prompt"
+        : "unsupported");
+
+    const pwaInstalled =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+
+    let serviceWorkerActive = false;
+    if ("serviceWorker" in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        serviceWorkerActive = Boolean(reg?.active);
+      } catch {
+        serviceWorkerActive = false;
+      }
+    }
+
+    setPerms({
+      notifications: notif,
+      geolocation,
+      camera,
+      gallery: "on-demand",
+      pwaInstalled,
+      serviceWorkerActive,
+      vibrationSupported: typeof navigator.vibrate === "function",
+    });
+  }, []);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      void inspectPermissions();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [inspectPermissions]);
+
+  async function requestNotificationPermission() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setFeedback("API de notificações não suportada neste navegador.");
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      await inspectPermissions();
+      setFeedback(
+        result === "granted"
+          ? "Permissão de notificações concedida!"
+          : result === "denied"
+            ? "Permissão negada. Para reativar, acesse os ajustes do navegador/sistema."
+            : "Solicitação adiada pelo usuário.",
+      );
+    } catch {
+      setFeedback("Não foi possível solicitar permissão de notificações agora.");
+    }
+  }
+
+  return (
+    <StudentShell
+      header={
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/app/perfil"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#171717] text-[#F5F5F5]"
+              aria-label="Voltar ao perfil"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+            <div>
+              <h1 className="text-base font-semibold text-[#F5F5F5]">
+                Central de Permissões
+              </h1>
+              <p className="text-xs text-[#A1A1AA]">
+                Estado real e finalidade dos recursos do dispositivo
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void inspectPermissions()}
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#171717] text-[#F5F5F5]"
+            aria-label="Reverificar permissões"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-4 py-2">
+        {feedback && (
+          <Card className="border-[#CDFA48]/30 bg-[#CDFA48]/10 py-2.5 text-xs text-[#e8ff9c]">
+            {feedback}
+          </Card>
+        )}
+
+        <Card className="border-white/10 bg-[#141414] py-3 text-xs text-[#A1A1AA]">
+          <div className="flex items-start gap-2.5">
+            <Shield className="mt-0.5 h-4 w-4 shrink-0 text-[#CDFA48]" />
+            <p>
+              Esta central consulta apenas o estado real retornado pelo navegador e pelo sistema operacional. Nenhuma permissão é contornada ou simulada.
+            </p>
+          </div>
+        </Card>
+
+        {/* Notificações */}
+        <Card className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Bell className="h-4 w-4 text-[#CDFA48]" />
+              <h2 className="text-sm font-semibold text-[#F5F5F5]">Notificações</h2>
+            </div>
+            <Badge tone={badgeToneFor(perms.notifications)}>
+              {labelFor(perms.notifications)}
+            </Badge>
+          </div>
+          <p className="text-xs text-[#A1A1AA]">
+            Usada para avisar sobre novas fichas, metas de corrida, avaliações agendadas e lembretes de hidratação conforme suas preferências.
+          </p>
+          {perms.notifications === "prompt" && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => void requestNotificationPermission()}
+            >
+              Solicitar permissão agora
+            </Button>
+          )}
+          {perms.notifications === "denied" && (
+            <p className="rounded-xl bg-[#202020] p-2.5 text-[11px] text-[#D4D4D8]">
+              Como habilitar: no Android/Chrome toque no cadeado na barra de endereço → Permissões → Notificações. No iOS (16.4+), instale na Tela de Início e ajuste em Ajustes → ApexFit → Notificações.
+            </p>
+          )}
+        </Card>
+
+        {/* Localização */}
+        <Card className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <MapPin className="h-4 w-4 text-[#CDFA48]" />
+              <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                Localização (GPS)
+              </h2>
+            </div>
+            <Badge tone={badgeToneFor(perms.geolocation)}>
+              {labelFor(perms.geolocation)}
+            </Badge>
+          </div>
+          <p className="text-xs text-[#A1A1AA]">
+            Preparada para futuras etapas de corrida ao ar livre com GPS em segundo plano. Atualmente suas corridas funcionam sem coleta de GPS (cronômetro real e registro manual).
+          </p>
+          {perms.geolocation === "denied" && (
+            <p className="rounded-xl bg-[#202020] p-2.5 text-[11px] text-[#D4D4D8]">
+              Como habilitar: Ajustes do celular → Privacidade → Serviços de Localização → navegador/ApexFit.
+            </p>
+          )}
+        </Card>
+
+        {/* Câmera */}
+        <Card className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Camera className="h-4 w-4 text-[#CDFA48]" />
+              <h2 className="text-sm font-semibold text-[#F5F5F5]">Câmera</h2>
+            </div>
+            <Badge tone={badgeToneFor(perms.camera)}>
+              {labelFor(perms.camera)}
+            </Badge>
+          </div>
+          <p className="text-xs text-[#A1A1AA]">
+            Solicitada apenas quando você optar por capturar foto de perfil, avaliação física ou mídia personalizada, sem acesso contínuo em segundo plano.
+          </p>
+        </Card>
+
+        {/* Galeria / Arquivos */}
+        <Card className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <FolderOpen className="h-4 w-4 text-[#CDFA48]" />
+              <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                Galeria e Arquivos
+              </h2>
+            </div>
+            <Badge tone="neutral">{labelFor(perms.gallery)}</Badge>
+          </div>
+          <p className="text-xs text-[#A1A1AA]">
+            Em aplicativos web/PWA, o sistema operacional abre o seletor nativo sob demanda apenas no momento em que você seleciona uma imagem — sem acesso amplo à sua galeria.
+          </p>
+        </Card>
+
+        {/* Recursos do PWA */}
+        <Card className="space-y-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#F5F5F5]">
+            <Smartphone className="h-4 w-4 text-[#CDFA48]" />
+            Recursos suportados pelo dispositivo
+          </div>
+          <div className="grid grid-cols-1 gap-2 pt-1 text-xs sm:grid-cols-3">
+            <div className="rounded-xl bg-[#202020] p-2.5">
+              <p className="text-[#A1A1AA]">Modo App (PWA)</p>
+              <p className="mt-0.5 font-semibold text-white">
+                {perms.pwaInstalled ? "Instalado (Standalone)" : "Navegador Web"}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#202020] p-2.5">
+              <p className="text-[#A1A1AA]">Service Worker</p>
+              <p className="mt-0.5 font-semibold text-white">
+                {perms.serviceWorkerActive ? "Ativo (Cache v3)" : "Inativo / Dev"}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#202020] p-2.5">
+              <p className="text-[#A1A1AA]">Vibração (Cronômetro)</p>
+              <p className="mt-0.5 font-semibold text-white">
+                {perms.vibrationSupported
+                  ? "API disponível (Android)"
+                  : "Limitado / iOS Safari"}
+              </p>
+            </div>
+          </div>
+        </Card>
+      </div>
+    </StudentShell>
+  );
+}

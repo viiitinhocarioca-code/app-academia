@@ -2,6 +2,7 @@ import type { LinkStatus, PlanStatus, Prisma } from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { generateOpaqueToken, hashPassword } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import { createNotification } from "@/modules/notifications/service";
 import {
   assertTrainerOwnsPlan,
   assertTrainerOwnsStudent,
@@ -880,6 +881,28 @@ export async function publishTrainerPlan(params: {
     metadata: { version: updated.version, publishedAt: now.toISOString() },
     ipAddress: params.ipAddress ?? null,
   });
+
+  try {
+    const student = await db.studentProfile.findUnique({
+      where: { id: updated.studentId },
+      select: { userId: true, timezone: true },
+    });
+    if (student) {
+      const isUpdate = updated.version > 1;
+      await createNotification({
+        userId: student.userId,
+        trainerId: params.trainerId,
+        type: isUpdate ? "WORKOUT_UPDATED" : "WORKOUT_PUBLISHED",
+        title: isUpdate ? "Ficha de treino atualizada" : "Novo treino publicado",
+        body: `Sua ficha "${updated.name}" (v${updated.version}) já está disponível no app.`,
+        linkUrl: "/app/treinos",
+        dedupeKey: `workout-plan:${updated.id}:v${updated.version}`,
+        timeZone: student.timezone,
+      });
+    }
+  } catch (notifyErr) {
+    console.warn("[NOTIFY_WORKOUT_PLAN_WARNING]", notifyErr);
+  }
 
   return updated;
 }

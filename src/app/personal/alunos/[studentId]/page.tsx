@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { TrainerShell } from "@/components/layout/TrainerShell";
 import { TrainerAuthPrompt } from "@/components/trainer/TrainerAuthGate";
+import { StudentRunningScheduleCard } from "@/components/trainer/StudentRunningScheduleCard";
 import { Badge, Button, Card, Input } from "@/components/ui/primitives";
 
 interface StudentDetailResponse {
@@ -485,6 +486,8 @@ export default function PersonalStudentDetailPage({
                 ))}
               </div>
             </Card>
+
+            <StudentRunningScheduleCard studentId={studentId} />
           </div>
         </div>
       )}

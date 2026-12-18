@@ -5,12 +5,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  Bell,
   CalendarCheck,
   Clock,
+  Droplets,
   Dumbbell,
+  Footprints,
   History,
   Play,
   RotateCcw,
+  TrendingUp,
   UserCheck,
   WifiOff,
 } from "lucide-react";
@@ -219,11 +223,51 @@ export default function StudentHomePage() {
                 {firstName}
               </h1>
             </div>
-            <div className="flex items-center gap-1.5 rounded-full border border-white/10 bg-[#171717] px-3 py-1.5 text-xs font-medium text-[#A1A1AA]">
-              <UserCheck className="h-3.5 w-3.5 text-[#CDFA48]" />
-              <span className="max-w-[130px] truncate">{data.trainerName}</span>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 rounded-full border border-white/10 bg-[#171717] px-3 py-1.5 text-xs font-medium text-[#A1A1AA]">
+                <UserCheck className="h-3.5 w-3.5 text-[#CDFA48]" />
+                <span className="max-w-[115px] truncate">{data.trainerName}</span>
+              </div>
+              <Link
+                href="/app/notificacoes"
+                aria-label="Central de notificações"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-[#171717] text-[#F5F5F5] hover:border-[#CDFA48]/50"
+              >
+                <Bell className="h-4 w-4 text-[#CDFA48]" />
+              </Link>
             </div>
           </div>
+
+          <section className="mt-4 grid grid-cols-4 gap-2">
+            <Link
+              href="/app/rotina"
+              className="flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-[16px] border border-white/8 bg-[#171717] p-2 text-center hover:border-[#CDFA48]/40"
+            >
+              <CalendarCheck className="h-4 w-4 text-[#CDFA48]" />
+              <span className="text-[11px] font-medium text-[#F5F5F5]">Rotina</span>
+            </Link>
+            <Link
+              href="/app/hidratacao"
+              className="flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-[16px] border border-sky-400/20 bg-[#171717] p-2 text-center hover:border-sky-400/50"
+            >
+              <Droplets className="h-4 w-4 text-sky-400" />
+              <span className="text-[11px] font-medium text-[#F5F5F5]">Água</span>
+            </Link>
+            <Link
+              href="/app/corrida"
+              className="flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-[16px] border border-white/8 bg-[#171717] p-2 text-center hover:border-[#CDFA48]/40"
+            >
+              <Footprints className="h-4 w-4 text-[#CDFA48]" />
+              <span className="text-[11px] font-medium text-[#F5F5F5]">Corrida</span>
+            </Link>
+            <Link
+              href="/app/evolucao"
+              className="flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-[16px] border border-white/8 bg-[#171717] p-2 text-center hover:border-[#CDFA48]/40"
+            >
+              <TrendingUp className="h-4 w-4 text-[#CDFA48]" />
+              <span className="text-[11px] font-medium text-[#F5F5F5]">Evolução</span>
+            </Link>
+          </section>
 
           {error && (
             <div className="mt-4 rounded-[14px] border border-red-400/30 bg-red-400/10 px-4 py-3 text-xs text-red-300">

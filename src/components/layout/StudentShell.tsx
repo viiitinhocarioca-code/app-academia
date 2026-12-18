@@ -3,12 +3,13 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Dumbbell, Home, TrendingUp, User } from "lucide-react";
+import { CalendarCheck, Dumbbell, Footprints, Home, User } from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/app", label: "Início", icon: Home, exact: true },
+  { href: "/app/rotina", label: "Rotina", icon: CalendarCheck, exact: false },
   { href: "/app/treinos", label: "Treinos", icon: Dumbbell, exact: false },
-  { href: "/app/evolucao", label: "Evolução", icon: TrendingUp, exact: false },
+  { href: "/app/corrida", label: "Corrida", icon: Footprints, exact: false },
   { href: "/app/perfil", label: "Perfil", icon: User, exact: false },
 ];
 
@@ -45,7 +46,7 @@ export function StudentShell({
             aria-label="Navegação principal do aluno"
             className="safe-bottom fixed bottom-0 left-1/2 z-40 w-full max-w-[520px] -translate-x-1/2 border-t border-white/[0.08] bg-[#171717]/95 px-2 pt-2 backdrop-blur-md"
           >
-            <ul className="grid grid-cols-4 gap-1">
+            <ul className="grid grid-cols-5 gap-1">
               {NAV_ITEMS.map((item) => {
                 const isActive = item.exact
                   ? pathname === item.href
