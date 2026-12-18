@@ -1,4 +1,4 @@
-const CACHE_VERSION = "apexfit-shell-v1";
+const CACHE_VERSION = "apexfit-shell-v2";
 const SHELL_ASSETS = [
   "/",
   "/app",
@@ -8,6 +8,9 @@ const SHELL_ASSETS = [
   "/app/perfil",
   "/login",
   "/manifest.webmanifest",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/apple-touch-icon.png",
   "/icons/icon-192.svg",
   "/icons/icon-512.svg",
 ];
@@ -85,10 +88,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Assets estáticos: Stale-While-Revalidate
+  // Assets estáticos e mídias de exercícios sob demanda: Stale-While-Revalidate
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/media/exercises/") ||
     url.pathname === "/manifest.webmanifest"
   ) {
     event.respondWith(

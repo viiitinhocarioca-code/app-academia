@@ -77,4 +77,5 @@ Em produção com `docker-compose.yml`, manter PostgreSQL em rede privada (`127.
 - [ ] Configurar proxy reverso com certificado HTTPS válido.
 - [ ] Agendar `pg_dump` diário com retenção externa testada.
 - [x] **12 exercícios com animações 3D aprovadas e liberadas** (5 do Piloto + 5 do Lote 02 + 2 equivalentes base); demais lotes seguem fluxo controlado via `/admin`.
-- [ ] Validar instalação PWA em Android Chrome e iOS Safari ("Adicionar à Tela de Início").
+- [x] **Pacote de Deploy HTTPS, PWA e Backup pronto no repositório:** `Caddyfile`, `docker-compose.prod.yml`, healthcheck no `docker-compose.yml`, scripts `scripts/ops/backup-db.ps1` / `backup-db.sh` / `restore-db.sh`, ícones PNG PWA (`192`, `512`, `apple-touch-icon`) e guia [DEPLOY_PRODUCAO.md](file:///C:/Users/vitor/app-academia/docs/DEPLOY_PRODUCAO.md).
+- [ ] Validar instalação PWA em Android Chrome e iOS Safari ("Adicionar à Tela de Início") após publicar em HTTPS real.

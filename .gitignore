@@ -19,8 +19,9 @@ Thumbs.db
 coverage/
 tsconfig.tsbuildinfo
 
-# Dados brutos importados e uploads locais de mídia
+# Dados brutos importados, backups locais e uploads de mídia
 /data/imports/
 /data/visual-batches/
 /public/uploads/
+/backups/
 

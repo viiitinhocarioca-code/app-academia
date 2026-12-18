@@ -115,6 +115,7 @@ export function WorkoutBuilder({
   const [templates, setTemplates] = useState<TemplateOpt[]>([]);
   const [library, setLibrary] = useState<LibraryExercise[]>([]);
   const [searchQ, setSearchQ] = useState("");
+  const [mediaOnly, setMediaOnly] = useState(false);
   const [searching, setSearching] = useState(false);
 
   const [studentId, setStudentId] = useState(
@@ -181,6 +182,7 @@ export function WorkoutBuilder({
     try {
       const sp = new URLSearchParams({ pageSize: "15" });
       if (searchQ.trim()) sp.set("q", searchQ.trim());
+      if (mediaOnly) sp.set("mediaOnly", "true");
       const res = await fetch(`/api/exercises?${sp.toString()}`, {
         cache: "no-store",
       });
@@ -191,7 +193,7 @@ export function WorkoutBuilder({
     } finally {
       setSearching(false);
     }
-  }, [searchQ]);
+  }, [searchQ, mediaOnly]);
 
   useEffect(() => {
     let cancelled = false;
@@ -904,6 +906,18 @@ export function WorkoutBuilder({
             />
           </div>
 
+          <button
+            type="button"
+            onClick={() => setMediaOnly((prev) => !prev)}
+            className={`mt-2.5 inline-flex min-h-[34px] items-center rounded-full px-3 text-[11px] font-semibold transition-colors ${
+              mediaOnly
+                ? "bg-[#CDFA48] text-[#090909]"
+                : "border border-[#CDFA48]/30 bg-[#090909] text-[#CDFA48]"
+            }`}
+          >
+            Apenas com demonstração 3D
+          </button>
+
           <div className="mt-4 max-h-[560px] space-y-2 overflow-y-auto pr-1">
             {searching ? (
               <p className="text-xs text-[#A1A1AA]">Pesquisando...</p>
@@ -920,9 +934,16 @@ export function WorkoutBuilder({
                     onClick={() => setPreviewExercise(ex)}
                     className="min-w-0 flex-1 text-left"
                   >
-                    <p className="truncate text-sm font-medium text-[#F5F5F5]">
-                      {ex.namePt}
-                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-sm font-medium text-[#F5F5F5]">
+                        {ex.namePt}
+                      </p>
+                      {ex.media.length > 0 && (
+                        <span className="shrink-0 rounded-full bg-[#CDFA48]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#CDFA48]">
+                          3D
+                        </span>
+                      )}
+                    </div>
                     <p className="truncate text-xs text-[#A1A1AA]">
                       {ex.primaryMuscle.namePt} · {ex.equipment.namePt}
                     </p>

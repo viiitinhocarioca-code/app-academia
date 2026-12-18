@@ -33,6 +33,7 @@ interface ExerciseRow {
   equipment: FacetItem;
   hasAuthorizedMedia: boolean;
   externalMediaBlockedCount: number;
+  media?: Array<{ id: string; type: string; url: string }>;
 }
 
 export default function ExerciseLibraryPage() {
@@ -46,6 +47,7 @@ export default function ExerciseLibraryPage() {
   const [muscleGroupId, setMuscleGroupId] = useState("");
   const [equipmentId, setEquipmentId] = useState("");
   const [scope, setScope] = useState<"all" | "global" | "custom">("all");
+  const [mediaOnly, setMediaOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
@@ -68,6 +70,7 @@ export default function ExerciseLibraryPage() {
       if (muscleGroupId) sp.set("muscleGroupId", muscleGroupId);
       if (equipmentId) sp.set("equipmentId", equipmentId);
       sp.set("scope", scope);
+      if (mediaOnly) sp.set("mediaOnly", "true");
       sp.set("page", String(page));
       sp.set("pageSize", "24");
       if (muscles.length === 0) sp.set("includeFacets", "1");
@@ -94,7 +97,7 @@ export default function ExerciseLibraryPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, muscleGroupId, equipmentId, scope, page, muscles.length, cMuscleId, cEquipmentId]);
+  }, [q, muscleGroupId, equipmentId, scope, mediaOnly, page, muscles.length, cMuscleId, cEquipmentId]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -347,6 +350,20 @@ export default function ExerciseLibraryPage() {
               {tab.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => {
+              setMediaOnly((prev) => !prev);
+              setPage(1);
+            }}
+            className={`min-h-[40px] rounded-full px-4 text-xs font-semibold transition-colors ${
+              mediaOnly
+                ? "bg-[#CDFA48] text-[#090909]"
+                : "border border-[#CDFA48]/30 bg-[#171717] text-[#CDFA48]"
+            }`}
+          >
+            Com demonstração 3D
+          </button>
         </div>
       </div>
 
@@ -363,57 +380,76 @@ export default function ExerciseLibraryPage() {
         </Card>
       ) : (
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((ex) => (
-            <Link
-              key={ex.id}
-              href={`/personal/exercicios/${ex.id}`}
-              className="group flex flex-col justify-between rounded-[18px] border border-white/[0.08] bg-[#171717] p-4 transition-colors hover:border-[#CDFA48]/40 hover:bg-[#242424]"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <Badge tone={ex.hasAuthorizedMedia ? "success" : "neutral"}>
-                    {ex.hasAuthorizedMedia ? (
-                      <>
-                        <CheckCircle2 className="h-3 w-3" /> Mídia autorizada
-                      </>
-                    ) : (
-                      <>
-                        <ImageOff className="h-3 w-3" /> Sem mídia local
-                      </>
+          {items.map((ex) => {
+            const thumbUrl =
+              ex.media?.find((m) => m.type === "IMAGE")?.url ??
+              ex.media?.[0]?.url;
+            return (
+              <Link
+                key={ex.id}
+                href={`/personal/exercicios/${ex.id}`}
+                className="group flex flex-col justify-between rounded-[18px] border border-white/[0.08] bg-[#171717] p-4 transition-colors hover:border-[#CDFA48]/40 hover:bg-[#242424]"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <Badge tone={ex.hasAuthorizedMedia ? "success" : "neutral"}>
+                      {ex.hasAuthorizedMedia ? (
+                        <>
+                          <CheckCircle2 className="h-3 w-3" /> Demonstração 3D
+                        </>
+                      ) : (
+                        <>
+                          <ImageOff className="h-3 w-3" /> Sem mídia local
+                        </>
+                      )}
+                    </Badge>
+                    {ex.trainerId ? (
+                      <Badge tone="accent">Particular</Badge>
+                    ) : ex.externalId ? (
+                      <span className="font-mono text-[11px] text-[#71717A]">
+                        #{ex.externalId}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-3 flex items-start gap-3">
+                    {ex.hasAuthorizedMedia && thumbUrl && (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={thumbUrl}
+                        alt={`Prévia de ${ex.namePt}`}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-14 w-14 shrink-0 rounded-[12px] bg-white object-contain p-1"
+                      />
                     )}
-                  </Badge>
-                  {ex.trainerId ? (
-                    <Badge tone="accent">Particular</Badge>
-                  ) : ex.externalId ? (
-                    <span className="font-mono text-[11px] text-[#71717A]">
-                      #{ex.externalId}
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-base font-semibold text-[#F5F5F5] group-hover:text-[#CDFA48]">
+                        {ex.namePt}
+                      </h2>
+                      <p className="text-xs text-[#A1A1AA]">{ex.nameEn}</p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    <span className="rounded-full bg-[#242424] px-2.5 py-0.5 text-[11px] text-[#F5F5F5]">
+                      {ex.primaryMuscle.namePt}
                     </span>
-                  ) : null}
+                    <span className="rounded-full bg-[#242424] px-2.5 py-0.5 text-[11px] text-[#A1A1AA]">
+                      {ex.equipment.namePt}
+                    </span>
+                  </div>
                 </div>
 
-                <h2 className="mt-3 text-base font-semibold text-[#F5F5F5] group-hover:text-[#CDFA48]">
-                  {ex.namePt}
-                </h2>
-                <p className="text-xs text-[#A1A1AA]">{ex.nameEn}</p>
-
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  <span className="rounded-full bg-[#242424] px-2.5 py-0.5 text-[11px] text-[#F5F5F5]">
-                    {ex.primaryMuscle.namePt}
+                <div className="mt-3 flex items-center justify-between text-xs text-[#A1A1AA]">
+                  <span className="truncate">
+                    {ex.targetMuscle ? `Alvo: ${ex.targetMuscle}` : "Ver instruções"}
                   </span>
-                  <span className="rounded-full bg-[#242424] px-2.5 py-0.5 text-[11px] text-[#A1A1AA]">
-                    {ex.equipment.namePt}
-                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#CDFA48]" />
                 </div>
-              </div>
-
-              <div className="mt-3 flex items-center justify-between text-xs text-[#A1A1AA]">
-                <span className="truncate">
-                  {ex.targetMuscle ? `Alvo: ${ex.targetMuscle}` : "Ver instruções"}
-                </span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#CDFA48]" />
-              </div>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </div>
       )}
 

@@ -427,4 +427,28 @@ describe("Fases 03 e 04 — Biblioteca de Exercícios e Portal do Personal", () 
     assert.ok(t2.namePt.startsWith("Rosca"), `Esperado iniciar com Rosca, veio: ${t2.namePt}`);
     assert.ok(t2.namePt.includes("com Halteres"), `Esperado equipamento no fim, veio: ${t2.namePt}`);
   });
+
+  it("9. Busca prioriza exercícios com demonstração 3D no topo e suporta filtro mediaOnly", async () => {
+    const topPage = await searchExercises({
+      viewerRole: "TRAINER",
+      viewerTrainerId: null,
+      page: 1,
+      pageSize: 12,
+    });
+    assert.equal(topPage.items.length, 12);
+    assert.ok(
+      topPage.items.every((item) => item.hasAuthorizedMedia),
+      "Os 12 primeiros exercícios na página 1 devem possuir mídia autorizada",
+    );
+
+    const onlyMedia = await searchExercises({
+      viewerRole: "TRAINER",
+      viewerTrainerId: null,
+      mediaOnly: true,
+      page: 1,
+      pageSize: 24,
+    });
+    assert.ok(onlyMedia.pagination.total >= 12);
+    assert.ok(onlyMedia.items.every((item) => item.hasAuthorizedMedia));
+  });
 });

@@ -51,26 +51,24 @@ export async function searchExercises(params: SearchExercisesParams) {
     }
   }
 
-  const where: Prisma.ExerciseWhereInput = {
+  const authorizedMediaClause: Prisma.ExerciseWhereInput = {
+    media: {
+      some: {
+        isDistributable: true,
+        licenseStatus: {
+          in: ["LICENSED", "ORIGINAL_AI"] as MediaLicenseStatus[],
+        },
+      },
+    },
+  };
+
+  const baseWhere: Prisma.ExerciseWhereInput = {
     isActive: true,
     AND: [
       ...scopeConditions,
       ...(params.muscleGroupId ? [{ primaryMuscleId: params.muscleGroupId }] : []),
       ...(params.equipmentId ? [{ equipmentId: params.equipmentId }] : []),
-      ...(params.mediaOnly
-        ? [
-            {
-              media: {
-                some: {
-                  isDistributable: true,
-                  licenseStatus: {
-                    in: ["LICENSED", "ORIGINAL_AI"] as MediaLicenseStatus[],
-                  },
-                },
-              },
-            },
-          ]
-        : []),
+      ...(params.mediaOnly ? [authorizedMediaClause] : []),
       ...(q
         ? [
             {
@@ -87,22 +85,74 @@ export async function searchExercises(params: SearchExercisesParams) {
     ],
   };
 
-  const [total, rows] = await Promise.all([
-    db.exercise.count({ where }),
-    db.exercise.findMany({
-      where,
-      include: {
-        primaryMuscle: true,
-        equipment: true,
-        media: {
-          orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }],
-        },
-      },
-      orderBy: [{ trainerId: "desc" }, { namePt: "asc" }],
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-    }),
-  ]);
+  const includeSpec = {
+    primaryMuscle: true,
+    equipment: true,
+    media: {
+      orderBy: [{ isPrimary: "desc" as const }, { createdAt: "desc" as const }],
+    },
+  };
+  const orderBySpec = [{ trainerId: "desc" as const }, { namePt: "asc" as const }];
+  const skip = (page - 1) * pageSize;
+
+  let total = 0;
+  let rows: Prisma.ExerciseGetPayload<{ include: typeof includeSpec }>[] = [];
+
+  if (params.mediaOnly) {
+    [total, rows] = await Promise.all([
+      db.exercise.count({ where: baseWhere }),
+      db.exercise.findMany({
+        where: baseWhere,
+        include: includeSpec,
+        orderBy: orderBySpec,
+        skip,
+        take: pageSize,
+      }),
+    ]);
+  } else {
+    const withMediaWhere: Prisma.ExerciseWhereInput = {
+      AND: [baseWhere, authorizedMediaClause],
+    };
+    const withoutMediaWhere: Prisma.ExerciseWhereInput = {
+      AND: [baseWhere, { NOT: authorizedMediaClause }],
+    };
+
+    const [allCount, withMediaCount] = await Promise.all([
+      db.exercise.count({ where: baseWhere }),
+      db.exercise.count({ where: withMediaWhere }),
+    ]);
+    total = allCount;
+
+    if (skip < withMediaCount) {
+      const firstBucket = await db.exercise.findMany({
+        where: withMediaWhere,
+        include: includeSpec,
+        orderBy: orderBySpec,
+        skip,
+        take: pageSize,
+      });
+      if (firstBucket.length < pageSize) {
+        const secondBucket = await db.exercise.findMany({
+          where: withoutMediaWhere,
+          include: includeSpec,
+          orderBy: orderBySpec,
+          skip: 0,
+          take: pageSize - firstBucket.length,
+        });
+        rows = [...firstBucket, ...secondBucket];
+      } else {
+        rows = firstBucket;
+      }
+    } else {
+      rows = await db.exercise.findMany({
+        where: withoutMediaWhere,
+        include: includeSpec,
+        orderBy: orderBySpec,
+        skip: skip - withMediaCount,
+        take: pageSize,
+      });
+    }
+  }
 
   const items = rows.map((row) => {
     const distributableMedia = filterDistributableMedia(row.media);
