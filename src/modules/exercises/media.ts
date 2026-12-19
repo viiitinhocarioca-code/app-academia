@@ -1,10 +1,53 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import type { MediaLicenseStatus, MediaType } from "@/generated/prisma/client";
+import type {
+  MediaLicenseStatus,
+  MediaType,
+  UserRole,
+} from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { db } from "@/lib/db";
+import {
+  detectImageFormatFromMagicBytes,
+  stripUnnecessaryImageMetadata,
+} from "@/modules/assessments/photo-storage";
 import { HttpError } from "@/modules/tenant/guard";
+
+const EXERCISE_UPLOADS_ROOT = path.resolve(process.cwd(), "public", "uploads", "exercises");
+const EXERCISE_UPLOADS_PREFIX = EXERCISE_UPLOADS_ROOT.endsWith(path.sep)
+  ? EXERCISE_UPLOADS_ROOT
+  : `${EXERCISE_UPLOADS_ROOT}${path.sep}`;
+
+function detectExerciseMediaFromMagicBytes(
+  buf: Buffer,
+): { format: "gif" | "webp" | "mp4" | "png" | "jpg"; mimeType: string; type: MediaType } | null {
+  if (buf.length < 12) return null;
+  // GIF87a / GIF89a
+  if (
+    buf[0] === 0x47 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x38 &&
+    (buf[4] === 0x37 || buf[4] === 0x39) &&
+    buf[5] === 0x61
+  ) {
+    return { format: "gif", mimeType: "image/gif", type: "ANIMATION" };
+  }
+  // MP4 (ftyp box at offset 4)
+  if (buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70) {
+    return { format: "mp4", mimeType: "video/mp4", type: "VIDEO" };
+  }
+  const img = detectImageFormatFromMagicBytes(buf);
+  if (!img) return null;
+  if (img.mimeType === "image/webp") {
+    return { format: "webp", mimeType: "image/webp", type: "ANIMATION" };
+  }
+  if (img.mimeType === "image/png") {
+    return { format: "png", mimeType: "image/png", type: "IMAGE" };
+  }
+  return { format: "jpg", mimeType: "image/jpeg", type: "IMAGE" };
+}
 
 export const ALLOWED_MEDIA_FORMATS = new Map<
   string,
@@ -36,7 +79,7 @@ export function filterDistributableMedia<
 async function assertCanManageExerciseMedia(params: {
   exerciseId: string;
   actorUserId: string;
-  actorRole: "ADMIN" | "TRAINER" | "STUDENT";
+  actorRole: UserRole;
   trainerId: string | null;
   ipAddress?: string | null;
 }) {
@@ -48,8 +91,12 @@ async function assertCanManageExerciseMedia(params: {
     throw new HttpError(404, "EXERCISE_NOT_FOUND", "Exercício não encontrado.");
   }
 
-  if (params.actorRole === "STUDENT") {
-    throw new HttpError(403, "FORBIDDEN_ROLE", "Alunos não podem gerenciar mídias.");
+  if (params.actorRole !== "ADMIN" && !params.trainerId) {
+    throw new HttpError(
+      403,
+      "FORBIDDEN_ROLE",
+      "Apenas administradores ou personais aprovados podem gerenciar mídias de exercícios.",
+    );
   }
 
   if (exercise.trainerId === null && params.actorRole !== "ADMIN") {
@@ -87,7 +134,7 @@ async function assertCanManageExerciseMedia(params: {
 export async function attachExternalAuthorizedMedia(params: {
   exerciseId: string;
   actorUserId: string;
-  actorRole: "ADMIN" | "TRAINER" | "STUDENT";
+  actorRole: UserRole;
   trainerId: string | null;
   url: string;
   format: "gif" | "webp" | "mp4" | "png" | "jpg";
@@ -109,10 +156,23 @@ export async function attachExternalAuthorizedMedia(params: {
   }
 
   const trimmedUrl = params.url.trim();
-  const isSafeUrl =
-    trimmedUrl.startsWith("/uploads/") ||
-    trimmedUrl.startsWith("/media/") ||
-    /^https:\/\/[a-zA-Z0-9.-]+/.test(trimmedUrl);
+  const hasTraversal =
+    trimmedUrl.includes("..") ||
+    trimmedUrl.includes("\\") ||
+    trimmedUrl.includes("\0");
+  let isSafeUrl = false;
+  if (!hasTraversal) {
+    if (trimmedUrl.startsWith("/uploads/") || trimmedUrl.startsWith("/media/")) {
+      isSafeUrl = true;
+    } else {
+      try {
+        const parsed = new URL(trimmedUrl);
+        isSafeUrl = parsed.protocol === "https:";
+      } catch {
+        isSafeUrl = false;
+      }
+    }
+  }
   if (!isSafeUrl) {
     throw new HttpError(
       400,
@@ -173,7 +233,7 @@ export async function attachExternalAuthorizedMedia(params: {
 export async function saveUploadedExerciseMedia(params: {
   exerciseId: string;
   actorUserId: string;
-  actorRole: "ADMIN" | "TRAINER" | "STUDENT";
+  actorRole: UserRole;
   trainerId: string | null;
   fileName: string;
   mimeType: string;
@@ -184,15 +244,6 @@ export async function saveUploadedExerciseMedia(params: {
 }) {
   const exercise = await assertCanManageExerciseMedia(params);
 
-  const meta = ALLOWED_MEDIA_FORMATS.get(params.mimeType);
-  if (!meta) {
-    throw new HttpError(
-      400,
-      "UNSUPPORTED_MEDIA_FORMAT",
-      "Formato não suportado. Utilize GIF, WebP, MP4, PNG ou JPG.",
-    );
-  }
-
   if (params.buffer.byteLength === 0 || params.buffer.byteLength > MAX_MEDIA_BYTES) {
     throw new HttpError(
       400,
@@ -201,20 +252,40 @@ export async function saveUploadedExerciseMedia(params: {
     );
   }
 
-  const ownerFolder = exercise.trainerId ? `trainer-${exercise.trainerId}` : "global";
-  const uploadDir = path.join(
-    process.cwd(),
-    "public",
-    "uploads",
-    "exercises",
-    ownerFolder,
-  );
+  const detected = detectExerciseMediaFromMagicBytes(params.buffer);
+  if (!detected) {
+    throw new HttpError(
+      400,
+      "UNSUPPORTED_MEDIA_FORMAT",
+      "Arquivo inválido. Envie apenas GIF, WebP, MP4, PNG ou JPG reais.",
+    );
+  }
+
+  const meta = { format: detected.format, type: detected.type };
+  const cleanedBuffer =
+    detected.mimeType === "image/jpeg" ||
+    detected.mimeType === "image/png" ||
+    detected.mimeType === "image/webp"
+      ? stripUnnecessaryImageMetadata(params.buffer, detected.mimeType)
+      : params.buffer;
+
+  const ownerFolder = exercise.trainerId
+    ? `trainer-${exercise.trainerId.replace(/[^a-zA-Z0-9_-]/g, "")}`
+    : "global";
+  const uploadDir = path.resolve(EXERCISE_UPLOADS_ROOT, ownerFolder);
+  if (!uploadDir.startsWith(EXERCISE_UPLOADS_PREFIX)) {
+    throw new HttpError(400, "INVALID_STORAGE_PATH", "Caminho de armazenamento inválido.");
+  }
   fs.mkdirSync(uploadDir, { recursive: true });
 
+  const safeSlug = exercise.slug.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48) || "exercise";
   const safeId = crypto.randomUUID().slice(0, 12);
-  const storedName = `${exercise.slug}-${safeId}.${meta.format}`;
-  const fullPath = path.join(uploadDir, storedName);
-  fs.writeFileSync(fullPath, params.buffer);
+  const storedName = `${safeSlug}-${safeId}.${meta.format}`;
+  const fullPath = path.resolve(uploadDir, storedName);
+  if (!fullPath.startsWith(EXERCISE_UPLOADS_PREFIX)) {
+    throw new HttpError(400, "INVALID_STORAGE_PATH", "Caminho de arquivo inválido.");
+  }
+  fs.writeFileSync(fullPath, cleanedBuffer);
 
   const publicUrl = `/uploads/exercises/${ownerFolder}/${storedName}`;
 
@@ -232,8 +303,8 @@ export async function saveUploadedExerciseMedia(params: {
         type: meta.type,
         url: publicUrl,
         format: meta.format,
-        mimeType: params.mimeType,
-        fileSizeBytes: params.buffer.byteLength,
+        mimeType: detected.mimeType,
+        fileSizeBytes: cleanedBuffer.byteLength,
         sourceName: "Upload local autorizado",
         sourceLicense:
           params.sourceLicense?.trim() || "Material próprio enviado pelo profissional",
@@ -267,7 +338,7 @@ export async function removeExerciseMedia(params: {
   exerciseId: string;
   mediaId: string;
   actorUserId: string;
-  actorRole: "ADMIN" | "TRAINER" | "STUDENT";
+  actorRole: UserRole;
   trainerId: string | null;
   ipAddress?: string | null;
 }) {
@@ -283,9 +354,13 @@ export async function removeExerciseMedia(params: {
 
   await db.exerciseMedia.delete({ where: { id: media.id } });
 
-  if (media.url.startsWith("/uploads/exercises/")) {
-    const filePath = path.join(process.cwd(), "public", media.url);
-    if (fs.existsSync(filePath)) {
+  if (
+    media.url.startsWith("/uploads/exercises/") &&
+    !media.url.includes("..") &&
+    !media.url.includes("\\")
+  ) {
+    const filePath = path.resolve(process.cwd(), "public", media.url.replace(/^\/+/, ""));
+    if (filePath.startsWith(EXERCISE_UPLOADS_PREFIX) && fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
     }
   }

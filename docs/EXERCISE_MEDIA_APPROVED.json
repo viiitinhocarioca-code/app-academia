@@ -1,0 +1,192 @@
+{
+  "generatedAt": "2026-12-19T19:42:50.328Z",
+  "total": 12,
+  "items": [
+    {
+      "exerciseId": "cmxo57jc1000qjgohwck4zhep",
+      "namePt": "Remada Baixa com Triângulo",
+      "originalName": "Seated Cable Row",
+      "muscle": "Costas",
+      "equipment": "Polia / Cabo",
+      "files": [
+        "/media/exercises/cmxo57jc1000qjgohwck4zhep/demo.gif",
+        "/media/exercises/cmxo57jc1000qjgohwck4zhep/frame-01-inicio.jpg"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": [
+        "https://www.youtube.com/watch?v=xQNrFHEMhI4",
+        "https://www.youtube.com/watch?v=EHHKXwVcAoM"
+      ]
+    },
+    {
+      "exerciseId": "cmxo57jca000sjgoh36cs1vq0",
+      "namePt": "Agachamento Livre com Barra",
+      "originalName": "Barbell Back Squat",
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "files": [
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/demo.gif",
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/frame-01-inicio.jpg"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": []
+    },
+    {
+      "exerciseId": "cmxo57jck000ujgohvyv53rei",
+      "namePt": "Leg Press 45°",
+      "originalName": "45-Degree Leg Press",
+      "muscle": "Quadríceps",
+      "equipment": "Máquina Articulada",
+      "files": [
+        "/media/exercises/cmxo57jck000ujgohvyv53rei/demo.gif",
+        "/media/exercises/cmxo57jck000ujgohvyv53rei/frame-01-inicio.jpg"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": [
+        "https://www.youtube.com/watch?v=B6rGDcfyPto",
+        "https://www.youtube.com/watch?v=adPY6cd4h58"
+      ]
+    },
+    {
+      "exerciseId": "cmxo57jcu000wjgohuukdlkyn",
+      "namePt": "Cadeira Extensora",
+      "originalName": "Leg Extension Machine",
+      "muscle": "Quadríceps",
+      "equipment": "Máquina Articulada",
+      "files": [
+        "/media/exercises/cmxo57jcu000wjgohuukdlkyn/demo.gif",
+        "/media/exercises/cmxo57jcu000wjgohuukdlkyn/frame-01-inicio.jpg"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": [
+        "https://www.youtube.com/watch?v=ljO4jkwv8wQ",
+        "https://www.youtube.com/watch?v=el3oHblB5DM"
+      ]
+    },
+    {
+      "exerciseId": "cmxo57jdb0010jgoh2oed8qsm",
+      "namePt": "Desenvolvimento com Halteres",
+      "originalName": "Seated Dumbbell Shoulder Press",
+      "muscle": "Ombros",
+      "equipment": "Halteres",
+      "files": [
+        "/media/exercises/cmxo57jdb0010jgoh2oed8qsm/demo.gif",
+        "/media/exercises/cmxo57jdb0010jgoh2oed8qsm/frame-01-inicio.jpg"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": [
+        "https://www.youtube.com/watch?v=guW_ENwLOMI",
+        "https://www.youtube.com/watch?v=rH-ns_GJM3U"
+      ]
+    },
+    {
+      "exerciseId": "cmxo57jdi0012jgohknvwm80r",
+      "namePt": "Elevação Lateral com Halteres",
+      "originalName": "Dumbbell Lateral Raise",
+      "muscle": "Ombros",
+      "equipment": "Halteres",
+      "files": [
+        "/media/exercises/cmxo57jdi0012jgohknvwm80r/demo.gif",
+        "/media/exercises/cmxo57jdi0012jgohknvwm80r/frame-01-inicio.jpg"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": [
+        "https://www.youtube.com/watch?v=3VcKaXpzqRo",
+        "https://www.youtube.com/watch?v=ORparUDksUk"
+      ]
+    },
+    {
+      "exerciseId": "cmxo57jdp0014jgohud2bonxh",
+      "namePt": "Rosca Direta com Barra",
+      "originalName": "Barbell Bicep Curl",
+      "muscle": "Bíceps",
+      "equipment": "Barra Livre",
+      "files": [
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/demo.gif",
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/frame-01-inicio.jpg"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": []
+    },
+    {
+      "exerciseId": "cmxo57jdw0016jgohcxm43on6",
+      "namePt": "Tríceps Corda na Polia",
+      "originalName": "Cable Triceps Rope Pushdown",
+      "muscle": "Tríceps",
+      "equipment": "Polia / Cabo",
+      "files": [
+        "/media/exercises/cmxo57jdw0016jgohcxm43on6/demo.gif",
+        "/media/exercises/cmxo57jdw0016jgohcxm43on6/frame-01-inicio.jpg"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": [
+        "https://www.youtube.com/watch?v=_w-HpW70nSQ",
+        "https://www.youtube.com/watch?v=btj6dDfAQ2w"
+      ]
+    },
+    {
+      "exerciseId": "cmxo57ja7000gjgohcv2sp2wc",
+      "namePt": "Supino Reto com Barra",
+      "originalName": "Barbell Bench Press",
+      "muscle": "Peito",
+      "equipment": "Barra Livre",
+      "files": [
+        "/media/exercises/cmxo57ja7000gjgohcv2sp2wc/frame-01-inicio.jpg",
+        "/media/exercises/cmxo57ja7000gjgohcv2sp2wc/demo.gif"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": [
+        "https://www.youtube.com/watch?v=4Y2ZdHCOXok",
+        "https://www.youtube.com/watch?v=fG_03xSzT2s"
+      ]
+    },
+    {
+      "exerciseId": "cmxo57jbi000mjgoh2rytxiwu",
+      "namePt": "Puxada Frontal Aberta na Polia",
+      "originalName": "Wide-Grip Lat Pulldown",
+      "muscle": "Costas",
+      "equipment": "Polia / Cabo",
+      "files": [
+        "/media/exercises/cmxo57jbi000mjgoh2rytxiwu/frame-01-inicio.jpg",
+        "/media/exercises/cmxo57jbi000mjgoh2rytxiwu/demo.gif"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": [
+        "https://www.youtube.com/watch?v=CAwf7n6Luuc",
+        "https://www.youtube.com/watch?v=Hu3TbPgEGDo"
+      ]
+    },
+    {
+      "exerciseId": "cmxo5u29a0062igohvwjsgzr6",
+      "namePt": "Rosca Direta com Barra",
+      "originalName": "barbell curl",
+      "muscle": "Bíceps",
+      "equipment": "Barra Livre",
+      "files": [
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/demo.gif",
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/frame-01-inicio.jpg"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": [
+        "https://www.youtube.com/watch?v=LY1V6UbRHFM",
+        "https://www.youtube.com/watch?v=Q8TqfD8E7BU"
+      ]
+    },
+    {
+      "exerciseId": "cmxo5u2ct006uigoh3tlrmsuv",
+      "namePt": "Agachamento Livre com Barra",
+      "originalName": "barbell full squat",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "files": [
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/frame-01-inicio.jpg",
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/demo.gif"
+      ],
+      "licenseStatus": "ORIGINAL_AI",
+      "references": [
+        "https://www.youtube.com/watch?v=bEv6CCg2BC8",
+        "https://www.youtube.com/watch?v=4L5nBs8Eq7g"
+      ]
+    }
+  ]
+}

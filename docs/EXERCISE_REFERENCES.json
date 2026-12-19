@@ -1,0 +1,141 @@
+{
+  "generatedAt": "2026-12-19T19:42:50.328Z",
+  "totalWithReferences": 15,
+  "references": {
+    "cmxo57jbt000ojgohhrn0dnem": {
+      "namePt": "Remada Curvada com Barra",
+      "originalName": "Bent-Over Barbell Row",
+      "references": [
+        "https://www.youtube.com/watch?v=FWJR5Ve8bnQ",
+        "https://www.youtube.com/watch?v=VJHBEy2duVc"
+      ],
+      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.remada-curvada-barra"
+    },
+    "cmxo57jc1000qjgohwck4zhep": {
+      "namePt": "Remada Baixa com Triângulo",
+      "originalName": "Seated Cable Row",
+      "references": [
+        "https://www.youtube.com/watch?v=xQNrFHEMhI4",
+        "https://www.youtube.com/watch?v=EHHKXwVcAoM"
+      ],
+      "promptUsed": "Lote 02 v2 — Remada baixa V-bar, ponto médio 50% corrigido"
+    },
+    "cmxo57jck000ujgohvyv53rei": {
+      "namePt": "Leg Press 45°",
+      "originalName": "45-Degree Leg Press",
+      "references": [
+        "https://www.youtube.com/watch?v=B6rGDcfyPto",
+        "https://www.youtube.com/watch?v=adPY6cd4h58"
+      ],
+      "promptUsed": "Lote 02 — Leg press 45 plate-loaded sem retroversão lombar"
+    },
+    "cmxo57jcu000wjgohuukdlkyn": {
+      "namePt": "Cadeira Extensora",
+      "originalName": "Leg Extension Machine",
+      "references": [
+        "https://www.youtube.com/watch?v=ljO4jkwv8wQ",
+        "https://www.youtube.com/watch?v=el3oHblB5DM"
+      ],
+      "promptUsed": "Lote 02 v3 — Cadeira extensora com came rotativo limpo e torre lateral"
+    },
+    "cmxo57jd3000yjgohwc90l3kv": {
+      "namePt": "Mesa Flexora",
+      "originalName": "Lying Leg Curl",
+      "references": [
+        "https://www.youtube.com/watch?v=vl5nUdE9mWM",
+        "https://www.youtube.com/watch?v=KIoiwCfcTXM"
+      ],
+      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.mesa-flexora"
+    },
+    "cmxo57jdb0010jgoh2oed8qsm": {
+      "namePt": "Desenvolvimento com Halteres",
+      "originalName": "Seated Dumbbell Shoulder Press",
+      "references": [
+        "https://www.youtube.com/watch?v=guW_ENwLOMI",
+        "https://www.youtube.com/watch?v=rH-ns_GJM3U"
+      ],
+      "promptUsed": "Lote 02 — Desenvolvimento no banco ~80°, plano escapular sem cortes no topo"
+    },
+    "cmxo57jdi0012jgohknvwm80r": {
+      "namePt": "Elevação Lateral com Halteres",
+      "originalName": "Dumbbell Lateral Raise",
+      "references": [
+        "https://www.youtube.com/watch?v=3VcKaXpzqRo",
+        "https://www.youtube.com/watch?v=ORparUDksUk"
+      ],
+      "promptUsed": "Piloto — Abdução bilateral no plano escapular até 90°"
+    },
+    "cmxo57jdw0016jgohcxm43on6": {
+      "namePt": "Tríceps Corda na Polia",
+      "originalName": "Cable Triceps Rope Pushdown",
+      "references": [
+        "https://www.youtube.com/watch?v=_w-HpW70nSQ",
+        "https://www.youtube.com/watch?v=btj6dDfAQ2w"
+      ],
+      "promptUsed": "Lote 02 — Polia alta, úmeros travados, abertura da corda no fundo"
+    },
+    "cmxo57je50018jgohzrecw8me": {
+      "namePt": "Prancha Abdominal Isométrica",
+      "originalName": "Forearm Plank",
+      "references": [
+        "https://www.youtube.com/watch?v=A2b2EmIg0dA",
+        "https://www.youtube.com/watch?v=Wk5paY5G_Qg"
+      ],
+      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.prancha-abdominal-isometrica"
+    },
+    "cmxo57ja7000gjgohcv2sp2wc": {
+      "namePt": "Supino Reto com Barra",
+      "originalName": "Barbell Bench Press",
+      "references": [
+        "https://www.youtube.com/watch?v=4Y2ZdHCOXok",
+        "https://www.youtube.com/watch?v=fG_03xSzT2s"
+      ],
+      "promptUsed": "Piloto v2 — Supino reto com barra, pegada 1.35x ombros, antebraços verticais em F1->F2->F3"
+    },
+    "cmxo57jay000ijgohd9uxhb5i": {
+      "namePt": "Supino Inclinado com Halteres",
+      "originalName": "Incline Dumbbell Bench Press",
+      "references": [
+        "https://www.youtube.com/watch?v=IP4oeKh1Sd4",
+        "https://www.youtube.com/watch?v=Ky_JXqloq0w"
+      ],
+      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.supino-inclinado-halteres"
+    },
+    "cmxo57jb8000kjgoh2wmkx5r8": {
+      "namePt": "Crucifixo na Polia Cruzada",
+      "originalName": "Cable Crossover Fly",
+      "references": [
+        "https://www.youtube.com/watch?v=8Um35Es-ROE",
+        "https://www.youtube.com/watch?v=pdMWt71MPlw"
+      ],
+      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.crucifixo-polia-cruzada"
+    },
+    "cmxo57jbi000mjgoh2rytxiwu": {
+      "namePt": "Puxada Frontal Aberta na Polia",
+      "originalName": "Wide-Grip Lat Pulldown",
+      "references": [
+        "https://www.youtube.com/watch?v=CAwf7n6Luuc",
+        "https://www.youtube.com/watch?v=Hu3TbPgEGDo"
+      ],
+      "promptUsed": "Piloto — Puxada frontal posterolateral com deslocamento real de placas"
+    },
+    "cmxo5u29a0062igohvwjsgzr6": {
+      "namePt": "Rosca Direta com Barra",
+      "originalName": "barbell curl",
+      "references": [
+        "https://www.youtube.com/watch?v=LY1V6UbRHFM",
+        "https://www.youtube.com/watch?v=Q8TqfD8E7BU"
+      ],
+      "promptUsed": "Piloto v2 — Rosca direta supinada com polegares fechados e punhos alinhados"
+    },
+    "cmxo5u2ct006uigoh3tlrmsuv": {
+      "namePt": "Agachamento Livre com Barra",
+      "originalName": "barbell full squat",
+      "references": [
+        "https://www.youtube.com/watch?v=bEv6CCg2BC8",
+        "https://www.youtube.com/watch?v=4L5nBs8Eq7g"
+      ],
+      "promptUsed": "Piloto v4 — Agachamento livre 3/4, short opaco, calcanhares planos"
+    }
+  }
+}

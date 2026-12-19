@@ -18,6 +18,8 @@ const VALID_CATEGORIES = new Set<NotificationCategoryFilter>([
   "ALL",
   "WORKOUT",
   "HYDRATION",
+  "NUTRITION",
+  "COMMERCIAL",
   "ACHIEVEMENTS",
   "ROUTINE",
 ]);

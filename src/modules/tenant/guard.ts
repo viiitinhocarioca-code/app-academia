@@ -22,12 +22,34 @@ export async function requireAuth(): Promise<SessionUser> {
   return user;
 }
 
+/**
+ * Verifica papel primário OU perfil multiprofissional APROVADO.
+ * Nunca concede acesso a perfis PENDING/SUSPENDED/INACTIVE.
+ */
+export function userHasApprovedRole(user: SessionUser, role: UserRole): boolean {
+  if (role === "ADMIN") return user.role === "ADMIN";
+  if (role === "TRAINER") {
+    return Boolean(user.trainerId && user.trainerApproved !== false);
+  }
+  if (role === "NUTRITIONIST") {
+    return Boolean(user.nutritionistId);
+  }
+  if (role === "MERCHANT") {
+    return Boolean(user.merchantId);
+  }
+  if (role === "STUDENT") {
+    return user.role === "STUDENT" || Boolean(user.studentId);
+  }
+  return user.role === role;
+}
+
 export function assertRole(user: SessionUser, allowedRoles: UserRole[]): void {
-  if (!allowedRoles.includes(user.role)) {
+  const allowed = allowedRoles.some((role) => userHasApprovedRole(user, role));
+  if (!allowed) {
     throw new HttpError(
       403,
       "FORBIDDEN_ROLE",
-      "Você não possui permissão para executar esta operação.",
+      "Você não possui permissão aprovada para executar esta operação.",
     );
   }
 }
@@ -38,10 +60,34 @@ export function getTrainerScopeId(user: SessionUser): string {
     throw new HttpError(
       403,
       "MISSING_TRAINER_PROFILE",
-      "Perfil de personal trainer não encontrado para esta conta.",
+      "Perfil de personal trainer aprovado não encontrado para esta conta.",
     );
   }
   return user.trainerId;
+}
+
+export function getNutritionistScopeId(user: SessionUser): string {
+  assertRole(user, ["NUTRITIONIST"]);
+  if (!user.nutritionistId) {
+    throw new HttpError(
+      403,
+      "MISSING_NUTRITIONIST_PROFILE",
+      "Perfil de nutricionista aprovado não encontrado para esta conta.",
+    );
+  }
+  return user.nutritionistId;
+}
+
+export function getMerchantScopeId(user: SessionUser): string {
+  assertRole(user, ["MERCHANT"]);
+  if (!user.merchantId) {
+    throw new HttpError(
+      403,
+      "MISSING_MERCHANT_PROFILE",
+      "Perfil de lojista aprovado não encontrado para esta conta.",
+    );
+  }
+  return user.merchantId;
 }
 
 export function getStudentScopeId(user: SessionUser): string {
@@ -93,6 +139,74 @@ export async function assertTrainerOwnsStudent(
   }
 
   return link;
+}
+
+/**
+ * Garante isolamento multitenancy entre nutricionistas.
+ */
+export async function assertNutritionistOwnsPatient(
+  nutritionistId: string,
+  studentId: string,
+  actorUserId?: string,
+  ipAddress?: string | null,
+) {
+  const link = await db.nutritionistPatient.findUnique({
+    where: {
+      nutritionistId_studentId: {
+        nutritionistId,
+        studentId,
+      },
+    },
+  });
+
+  if (!link || link.status === "ARCHIVED") {
+    await recordAuditLog({
+      actorUserId: actorUserId ?? null,
+      action: "CROSS_TENANT_ACCESS_BLOCKED",
+      entityType: "NutritionistPatient",
+      entityId: studentId,
+      metadata: {
+        nutritionistId,
+        reason: "Nutricionista não possui vínculo ativo com este paciente.",
+      },
+      ipAddress: ipAddress ?? null,
+    });
+    throw new HttpError(
+      403,
+      "FORBIDDEN_TENANT_RESOURCE",
+      "Acesso negado a paciente fora do seu ambiente.",
+    );
+  }
+
+  return link;
+}
+
+/**
+ * Garante isolamento multitenancy de produtos por lojista.
+ */
+export async function assertMerchantOwnsProduct(
+  merchantId: string,
+  productId: string,
+  actorUserId?: string,
+) {
+  const product = await db.product.findUnique({
+    where: { id: productId },
+  });
+  if (!product || product.merchantId !== merchantId) {
+    await recordAuditLog({
+      actorUserId: actorUserId ?? null,
+      action: "CROSS_TENANT_ACCESS_BLOCKED",
+      entityType: "Product",
+      entityId: productId,
+      metadata: { merchantId, reason: "Produto pertence a outro lojista." },
+    });
+    throw new HttpError(
+      403,
+      "FORBIDDEN_MERCHANT_RESOURCE",
+      "Acesso negado a produto de outra loja.",
+    );
+  }
+  return product;
 }
 
 /**

@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { StudentAuthPrompt } from "@/components/student/StudentAuthGate";
-import { Badge, Button, Card } from "@/components/ui/primitives";
+import { Badge, Button, Card, Input } from "@/components/ui/primitives";
 import { clearAllOfflineExecutionData } from "@/modules/execution/offline-store";
 import { clearAllRoutineOfflineData } from "@/modules/routine/offline-store";
 
@@ -51,6 +51,54 @@ export default function StudentProfilePage() {
   const [needsAuth, setNeedsAuth] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [linkedProfs, setLinkedProfs] = useState<{
+    trainers: Array<{ linkId: string; id: string; name: string; brandName: string | null; status: string }>;
+    nutritionists: Array<{ linkId: string; id: string; name: string; clinicName: string | null; status: string }>;
+  } | null>(null);
+  const [inviteCode, setInviteCode] = useState("");
+  const [linkMsg, setLinkMsg] = useState<string | null>(null);
+  const [linkErr, setLinkErr] = useState<string | null>(null);
+
+  const loadLinkedProfs = useCallback(async () => {
+    try {
+      const res = await fetch("/api/student/professionals", { cache: "no-store" });
+      if (res.ok) setLinkedProfs(await res.json());
+    } catch {
+      // ignora erro offline
+    }
+  }, []);
+
+  async function acceptInviteCode(e: React.FormEvent) {
+    e.preventDefault();
+    setLinkMsg(null);
+    setLinkErr(null);
+    const res = await fetch("/api/student/professionals/accept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ inviteCode: inviteCode.trim() }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setLinkErr(json.error ?? "Código inválido ou expirado.");
+      return;
+    }
+    setInviteCode("");
+    setLinkMsg("Profissional vinculado à sua conta!");
+    await loadLinkedProfs();
+  }
+
+  async function unlinkProfessional(modality: "TRAINER" | "NUTRITIONIST", linkId: string) {
+    setLinkMsg(null);
+    const res = await fetch("/api/student/professionals", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ modality, linkId }),
+    });
+    if (res.ok) {
+      setLinkMsg("Vínculo encerrado. Seu histórico anterior foi preservado.");
+      await loadLinkedProfs();
+    }
+  }
 
   const loadProfile = useCallback(async () => {
     try {
@@ -62,11 +110,12 @@ export default function StudentProfilePage() {
       if (res.ok) {
         setProfile((await res.json()) as StudentProfileResponse);
         setNeedsAuth(false);
+        void loadLinkedProfs();
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadLinkedProfs]);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,6 +129,7 @@ export default function StudentProfilePage() {
         if (res.ok) {
           setProfile((await res.json()) as StudentProfileResponse);
           setNeedsAuth(false);
+          void loadLinkedProfs();
         }
       })
       .finally(() => {
@@ -88,7 +138,7 @@ export default function StudentProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadLinkedProfs]);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -173,6 +223,50 @@ export default function StudentProfilePage() {
               </p>
             </Card>
           )}
+
+          <Card padding="sm" className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+              <UserCheck className="h-4 w-4 text-[#CDFA48]" />
+              Profissionais Vinculados
+            </div>
+            {(linkedProfs?.trainers ?? []).map((t) => (
+              <div key={t.linkId} className="flex items-center justify-between gap-2 rounded-[10px] bg-[#242424] px-3 py-2 text-xs">
+                <div>
+                  <p className="font-semibold text-[#F5F5F5]">{t.name}</p>
+                  <p className="text-[#A1A1AA]">Personal Trainer</p>
+                </div>
+                <Button variant="secondary" onClick={() => unlinkProfessional("TRAINER", t.linkId)}>
+                  Encerrar
+                </Button>
+              </div>
+            ))}
+            {(linkedProfs?.nutritionists ?? []).map((n) => (
+              <div key={n.linkId} className="flex items-center justify-between gap-2 rounded-[10px] bg-[#242424] px-3 py-2 text-xs">
+                <div>
+                  <p className="font-semibold text-[#F5F5F5]">{n.name}</p>
+                  <p className="text-[#A1A1AA]">Nutricionista</p>
+                </div>
+                <Button variant="secondary" onClick={() => unlinkProfessional("NUTRITIONIST", n.linkId)}>
+                  Encerrar
+                </Button>
+              </div>
+            ))}
+            <form onSubmit={acceptInviteCode} className="flex gap-2">
+              <div className="flex-1">
+                <Input
+                  placeholder="Código de convite (ex.: NUTRI-...)"
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  required
+                />
+              </div>
+              <Button type="submit" variant="secondary">
+                Vincular
+              </Button>
+            </form>
+            {linkMsg && <p className="text-xs text-[#CDFA48]">{linkMsg}</p>}
+            {linkErr && <p className="text-xs text-red-300">{linkErr}</p>}
+          </Card>
 
           <Card padding="sm" className="space-y-2">
             <div className="flex items-center gap-2 text-xs font-medium text-[#F5F5F5]">

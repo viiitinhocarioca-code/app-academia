@@ -45,8 +45,19 @@ const CATEGORY_TABS = [
   { id: "ALL", label: "Todas" },
   { id: "WORKOUT", label: "Treinos" },
   { id: "HYDRATION", label: "Água" },
+  { id: "NUTRITION", label: "Dieta" },
+  { id: "COMMERCIAL", label: "Ofertas" },
   { id: "ACHIEVEMENTS", label: "Conquistas" },
   { id: "ROUTINE", label: "Rotina" },
+] as const;
+
+const COMMERCIAL_CATEGORIES = [
+  { key: "BOTTLES_SQUEEZES", label: "Garrafas" },
+  { key: "SPORTS_APPAREL", label: "Roupas" },
+  { key: "RUNNING_GEAR", label: "Corrida" },
+  { key: "GYM_ACCESSORIES", label: "Acessórios" },
+  { key: "SPORTS_NUTRITION", label: "Suplementos" },
+  { key: "EQUIPMENT", label: "Equipamentos" },
 ] as const;
 
 const EVENT_TYPE_LABELS: Array<{ type: NotificationEventType; label: string }> = [
@@ -77,6 +88,10 @@ export default function NotificationsPage() {
   const [quietStartTime, setQuietStartTime] = useState("22:00");
   const [quietEndTime, setQuietEndTime] = useState("07:00");
   const [mutedTypes, setMutedTypes] = useState<NotificationEventType[]>([]);
+  const [mealRemindersEnabled, setMealRemindersEnabled] = useState(true);
+  const [commercialOffersEnabled, setCommercialOffersEnabled] = useState(false);
+  const [commercialCategories, setCommercialCategories] = useState<string[]>([]);
+  const [commercialMaxPerWeek, setCommercialMaxPerWeek] = useState("3");
 
   const [browserPushPermission, setBrowserPushPermission] = useState<string>("unknown");
   const [swReady, setSwReady] = useState(false);
@@ -85,10 +100,14 @@ export default function NotificationsPage() {
     setInAppEnabled(pref.inAppEnabled);
     setHydrationReminderEnabled(pref.hydrationReminderEnabled);
     setHydrationFrequencyMin(String(pref.hydrationFrequencyMin));
+    setMealRemindersEnabled(pref.mealRemindersEnabled ?? true);
     setQuietHoursEnabled(pref.quietHoursEnabled);
     setQuietStartTime(pref.quietStartTime);
     setQuietEndTime(pref.quietEndTime);
     setMutedTypes(pref.mutedTypes);
+    setCommercialOffersEnabled(pref.commercialOffersEnabled ?? false);
+    setCommercialCategories(pref.commercialCategories ?? []);
+    setCommercialMaxPerWeek(String(pref.commercialMaxPerWeek ?? 3));
   }, []);
 
   const loadNotifications = useCallback(
@@ -174,7 +193,11 @@ export default function NotificationsPage() {
           quietHoursEnabled,
           quietStartTime,
           quietEndTime,
+          mealRemindersEnabled,
           mutedTypes,
+          commercialOffersEnabled,
+          commercialCategories,
+          commercialMaxPerWeek: Math.max(1, Math.min(14, Number(commercialMaxPerWeek) || 3)),
         }),
       });
       if (res.ok) {
@@ -329,6 +352,72 @@ export default function NotificationsPage() {
                       className="h-4 w-4 accent-[#CDFA48]"
                     />
                   </label>
+
+                  <label className="flex items-center justify-between rounded-xl border border-white/10 bg-[#202020] px-3 py-2.5 text-sm">
+                    <span>Lembretes de refeições</span>
+                    <input
+                      type="checkbox"
+                      checked={mealRemindersEnabled}
+                      onChange={(e) => setMealRemindersEnabled(e.target.checked)}
+                      className="h-4 w-4 accent-[#CDFA48]"
+                    />
+                  </label>
+
+                  <div className="space-y-2.5 rounded-xl border border-white/10 bg-[#141414] p-3">
+                    <label className="flex items-center justify-between gap-2 text-sm">
+                      <div>
+                        <p className="font-medium text-[#F5F5F5]">
+                          Ofertas Comerciais (Opcional)
+                        </p>
+                        <p className="text-[11px] text-[#A1A1AA]">
+                          Desligado por padrão. Nunca usamos dados de saúde para segmentação.
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={commercialOffersEnabled}
+                        onChange={(e) => setCommercialOffersEnabled(e.target.checked)}
+                        className="h-4 w-4 accent-[#CDFA48]"
+                      />
+                    </label>
+                    {commercialOffersEnabled && (
+                      <div className="space-y-2 pt-1">
+                        <div className="flex flex-wrap gap-1.5">
+                          {COMMERCIAL_CATEGORIES.map((c) => {
+                            const active = commercialCategories.includes(c.key);
+                            return (
+                              <button
+                                key={c.key}
+                                type="button"
+                                onClick={() =>
+                                  setCommercialCategories((prev) =>
+                                    prev.includes(c.key)
+                                      ? prev.filter((x) => x !== c.key)
+                                      : [...prev, c.key],
+                                  )
+                                }
+                                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                                  active
+                                    ? "border-[#CDFA48] bg-[#CDFA48]/15 text-[#CDFA48]"
+                                    : "border-white/10 bg-[#1c1c1c] text-[#A1A1AA]"
+                                }`}
+                              >
+                                {c.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <Input
+                          label="Limite máximo de ofertas por semana"
+                          type="number"
+                          min={1}
+                          max={14}
+                          value={commercialMaxPerWeek}
+                          onChange={(e) => setCommercialMaxPerWeek(e.target.value)}
+                        />
+                      </div>
+                    )}
+                  </div>
 
                   <Input
                     label="Frequência mínima dos lembretes (minutos)"

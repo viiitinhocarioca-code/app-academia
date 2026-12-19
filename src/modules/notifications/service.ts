@@ -1,4 +1,8 @@
-import type { NotificationEventType, Prisma } from "@/generated/prisma/client";
+import type {
+  NotificationEventType,
+  Prisma,
+  ProductCategory,
+} from "@/generated/prisma/client";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
@@ -14,6 +18,8 @@ export type NotificationCategoryFilter =
   | "ALL"
   | "WORKOUT"
   | "HYDRATION"
+  | "NUTRITION"
+  | "COMMERCIAL"
   | "ACHIEVEMENTS"
   | "ROUTINE";
 
@@ -32,6 +38,14 @@ const CATEGORY_EVENT_MAP: Record<
     "PLAN_EXPIRING",
   ],
   HYDRATION: ["HYDRATION_REMINDER"],
+  NUTRITION: [
+    "MEAL_PLAN_PUBLISHED",
+    "MEAL_PLAN_UPDATED",
+    "MEAL_REMINDER",
+    "NUTRITION_CONSULTATION_SCHEDULED",
+    "NUTRITION_PLAN_EXPIRING",
+  ],
+  COMMERCIAL: ["COMMERCIAL_OFFER"],
   ACHIEVEMENTS: ["ACHIEVEMENT_UNLOCKED", "DAILY_GOAL_COMPLETED"],
   ROUTINE: [
     "ASSESSMENT_AVAILABLE",
@@ -47,10 +61,14 @@ export interface NotificationPreferenceDTO {
   pushEnabled: boolean;
   hydrationReminderEnabled: boolean;
   hydrationFrequencyMin: number;
+  mealRemindersEnabled: boolean;
   quietHoursEnabled: boolean;
   quietStartTime: string;
   quietEndTime: string;
   mutedTypes: NotificationEventType[];
+  commercialOffersEnabled: boolean;
+  commercialCategories: ProductCategory[];
+  commercialMaxPerWeek: number;
   hasPushSubscription: boolean;
 }
 
@@ -153,10 +171,14 @@ function serializePreference(row: {
   pushEnabled: boolean;
   hydrationReminderEnabled: boolean;
   hydrationFrequencyMin: number;
+  mealRemindersEnabled: boolean;
   quietHoursEnabled: boolean;
   quietStartTime: string;
   quietEndTime: string;
   mutedTypes: NotificationEventType[];
+  commercialOffersEnabled: boolean;
+  commercialCategories: ProductCategory[];
+  commercialMaxPerWeek: number;
   pushSubscriptionJson: unknown;
 }): NotificationPreferenceDTO {
   return {
@@ -164,10 +186,14 @@ function serializePreference(row: {
     pushEnabled: row.pushEnabled,
     hydrationReminderEnabled: row.hydrationReminderEnabled,
     hydrationFrequencyMin: row.hydrationFrequencyMin,
+    mealRemindersEnabled: row.mealRemindersEnabled,
     quietHoursEnabled: row.quietHoursEnabled,
     quietStartTime: row.quietStartTime,
     quietEndTime: row.quietEndTime,
     mutedTypes: row.mutedTypes,
+    commercialOffersEnabled: row.commercialOffersEnabled,
+    commercialCategories: row.commercialCategories,
+    commercialMaxPerWeek: row.commercialMaxPerWeek,
     hasPushSubscription: Boolean(row.pushSubscriptionJson),
   };
 }
@@ -182,10 +208,14 @@ export async function ensureNotificationPreference(userId: string) {
       pushEnabled: false,
       hydrationReminderEnabled: true,
       hydrationFrequencyMin: 120,
+      mealRemindersEnabled: true,
       quietHoursEnabled: true,
       quietStartTime: "22:00",
       quietEndTime: "07:00",
       mutedTypes: [],
+      commercialOffersEnabled: false,
+      commercialCategories: [],
+      commercialMaxPerWeek: 3,
     },
   });
 }
@@ -197,10 +227,14 @@ export async function updateNotificationPreference(
     pushEnabled?: boolean;
     hydrationReminderEnabled?: boolean;
     hydrationFrequencyMin?: number;
+    mealRemindersEnabled?: boolean;
     quietHoursEnabled?: boolean;
     quietStartTime?: string;
     quietEndTime?: string;
     mutedTypes?: NotificationEventType[];
+    commercialOffersEnabled?: boolean;
+    commercialCategories?: ProductCategory[];
+    commercialMaxPerWeek?: number;
     pushSubscriptionJson?: Record<string, unknown> | null;
   },
 ): Promise<NotificationPreferenceDTO> {
@@ -216,10 +250,20 @@ export async function updateNotificationPreference(
         input.hydrationFrequencyMin !== undefined
           ? Math.max(15, Math.min(720, Math.round(input.hydrationFrequencyMin)))
           : current.hydrationFrequencyMin,
+      mealRemindersEnabled:
+        input.mealRemindersEnabled ?? current.mealRemindersEnabled,
       quietHoursEnabled: input.quietHoursEnabled ?? current.quietHoursEnabled,
       quietStartTime: input.quietStartTime ?? current.quietStartTime,
       quietEndTime: input.quietEndTime ?? current.quietEndTime,
       mutedTypes: input.mutedTypes ?? current.mutedTypes,
+      commercialOffersEnabled:
+        input.commercialOffersEnabled ?? current.commercialOffersEnabled,
+      commercialCategories:
+        input.commercialCategories ?? current.commercialCategories,
+      commercialMaxPerWeek:
+        input.commercialMaxPerWeek !== undefined
+          ? Math.max(1, Math.min(14, Math.round(input.commercialMaxPerWeek)))
+          : current.commercialMaxPerWeek,
       pushSubscriptionJson:
         input.pushSubscriptionJson !== undefined
           ? (input.pushSubscriptionJson as Prisma.InputJsonValue)
@@ -251,6 +295,29 @@ export async function createNotification(input: {
   if (input.respectPreferences !== false) {
     if (!pref.inAppEnabled || pref.mutedTypes.includes(input.type)) {
       return { created: false, skippedReason: "MUTED_BY_PREFERENCE" };
+    }
+    if (input.type === "COMMERCIAL_OFFER") {
+      if (!pref.commercialOffersEnabled) {
+        return { created: false, skippedReason: "COMMERCIAL_OPT_OUT" };
+      }
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const recentCount = await db.notification.count({
+        where: {
+          userId: input.userId,
+          type: "COMMERCIAL_OFFER",
+          createdAt: { gte: sevenDaysAgo },
+        },
+      });
+      if (recentCount >= Math.max(1, pref.commercialMaxPerWeek)) {
+        return { created: false, skippedReason: "COMMERCIAL_WEEKLY_CAP" };
+      }
+    }
+    if (
+      input.type === "MEAL_REMINDER" &&
+      (!pref.mealRemindersEnabled ||
+        isWithinQuietHours(pref, new Date(), input.timeZone))
+    ) {
+      return { created: false, skippedReason: "QUIET_HOURS_OR_DISABLED" };
     }
     if (
       input.type === "HYDRATION_REMINDER" &&

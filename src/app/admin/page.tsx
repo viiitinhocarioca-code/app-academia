@@ -15,6 +15,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { Badge, Button, Card, Input } from "@/components/ui/primitives";
+import {
+  AdminModerationTab,
+  AdminPipelineTab,
+  AdminProfessionalsTab,
+} from "@/components/admin/AdminFase3Tabs";
 
 interface AdminTrainerItem {
   id: string;
@@ -61,7 +66,13 @@ interface ExerciseSearchItem {
   equipment: { namePt: string };
 }
 
-type AdminTab = "trainers" | "media" | "translations";
+type AdminTab =
+  | "trainers"
+  | "media"
+  | "translations"
+  | "multiprof"
+  | "moderation"
+  | "pipeline";
 
 export default function AdminPortalPage() {
   const [tab, setTab] = useState<AdminTab>("trainers");
@@ -381,6 +392,27 @@ export default function AdminPortalPage() {
                 <Languages className="h-4 w-4" />
                 Traduções do Catálogo
               </Button>
+              <Button
+                variant={tab === "multiprof" ? "primary" : "secondary"}
+                onClick={() => setTab("multiprof")}
+              >
+                <Users className="h-4 w-4" />
+                Multiprofissional
+              </Button>
+              <Button
+                variant={tab === "moderation" ? "primary" : "secondary"}
+                onClick={() => setTab("moderation")}
+              >
+                <ShieldCheck className="h-4 w-4" />
+                Moderação
+              </Button>
+              <Button
+                variant={tab === "pipeline" ? "primary" : "secondary"}
+                onClick={() => setTab("pipeline")}
+              >
+                <ImageIcon className="h-4 w-4" />
+                Pipeline Visual
+              </Button>
             </div>
 
             {tab === "trainers" && (
@@ -655,6 +687,14 @@ export default function AdminPortalPage() {
                 )}
               </Card>
             )}
+
+            {tab === "multiprof" && (
+              <AdminProfessionalsTab onFeedback={(m) => setStatusMsg(m)} />
+            )}
+            {tab === "moderation" && (
+              <AdminModerationTab onFeedback={(m) => setStatusMsg(m)} />
+            )}
+            {tab === "pipeline" && <AdminPipelineTab />}
           </>
         )}
       </div>

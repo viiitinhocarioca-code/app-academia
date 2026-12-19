@@ -19,6 +19,7 @@ export type RoutineUnifiedCategory =
   | "WORKOUT"
   | "RUNNING"
   | "HYDRATION"
+  | "NUTRITION"
   | "CHECK_IN"
   | "PHYSICAL_ASSESSMENT"
   | "REASSESSMENT"
@@ -217,6 +218,8 @@ export async function getStudentRoutine(
     publishedAssessments,
     checkInRows,
     recentCheckInRows,
+    activeMealPlan,
+    mealLogs,
   ] = await Promise.all([
     ensureHydrationGoal(studentId),
     db.hydrationLog.findMany({
@@ -281,6 +284,19 @@ export async function getStudentRoutine(
       orderBy: { localDate: "desc" },
       take: 14,
     }),
+    db.mealPlan.findFirst({
+      where: { studentId, status: "PUBLISHED" },
+      orderBy: { publishedAt: "desc" },
+      include: {
+        meals: { orderBy: { orderIndex: "asc" } },
+      },
+    }),
+    db.mealLog.findMany({
+      where: {
+        studentId,
+        localDate: { gte: queryStart, lte: queryEnd },
+      },
+    }),
   ]);
 
   const hydrationByDate = new Map<string, number>();
@@ -320,6 +336,13 @@ export async function getStudentRoutine(
   const checkInByDate = new Map<string, (typeof checkInRows)[number]>();
   for (const ci of checkInRows) {
     checkInByDate.set(ci.localDate, ci);
+  }
+
+  const mealLogsByDate = new Map<string, typeof mealLogs>();
+  for (const ml of mealLogs) {
+    const list = mealLogsByDate.get(ml.localDate) ?? [];
+    list.push(ml);
+    mealLogsByDate.set(ml.localDate, list);
   }
 
   const buildDayActivities = (dateStr: string): RoutineUnifiedActivity[] => {
@@ -472,6 +495,37 @@ export async function getStudentRoutine(
       href: "/app/rotina#checkin",
     });
 
+    // 4.5 Refeições do plano alimentar ativo (sincronizadas sem duplicidade)
+    if (activeMealPlan && activeMealPlan.meals.length > 0) {
+      const dayMealLogs = mealLogsByDate.get(dateStr) ?? [];
+      const loggedMealIds = new Set(
+        dayMealLogs.map((l) => l.mealPlanMealId).filter(Boolean),
+      );
+      const totalMeals = activeMealPlan.meals.length;
+      const doneMeals = activeMealPlan.meals.filter((m) =>
+        loggedMealIds.has(m.id),
+      ).length;
+      const allMealsDone = doneMeals >= totalMeals;
+      items.push({
+        id: `nutrition-plan-${activeMealPlan.id}-${dateStr}`,
+        category: "NUTRITION",
+        title: `Alimentação: ${doneMeals}/${totalMeals} refeições registradas`,
+        subtitle: allMealsDone
+          ? `Plano ${activeMealPlan.name} concluído hoje`
+          : `Plano ${activeMealPlan.name} — toque para registrar ou montar`,
+        timeLabel: activeMealPlan.meals[0]?.scheduledTime ?? null,
+        status: allMealsDone
+          ? "COMPLETED"
+          : doneMeals > 0
+            ? "PARTIALLY_COMPLETED"
+            : dateStr < todayDate
+              ? "MISSED"
+              : "PENDING",
+        completed: allMealsDone,
+        href: "/app/alimentacao",
+      });
+    }
+
     // 5. Avaliações físicas publicadas naquela data (evita duplicidade se já houver scheduledItem)
     const dayScheduled = scheduledByDate.get(dateStr) ?? [];
     const hasScheduledAssessment = dayScheduled.some(
@@ -586,12 +640,6 @@ export async function getStudentRoutine(
     recentCheckIns: recentCheckInRows.map(serializeCheckIn),
     activities,
     futureHabitPlaceholders: [
-      {
-        key: "nutrition",
-        title: "Refeições e consultas nutricionais",
-        description:
-          "Estrutura reservada para plano alimentar e consultas de nutrição nas próximas fases.",
-      },
       {
         key: "sleep",
         title: "Monitoramento avançado de sono",

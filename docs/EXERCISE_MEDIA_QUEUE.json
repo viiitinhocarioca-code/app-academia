@@ -1,36 +1,187 @@
 {
-  "auditDate": "2026-12-18",
-  "sourceScript": "scripts/audit-visual-library.ts",
+  "auditDate": "2026-12-19",
+  "generatedAt": "2026-12-19T19:42:50.328Z",
+  "sourceScript": "scripts/visual-pipeline/daily-queue.ts",
+  "batchSize": 10,
   "totals": {
-    "totalExercises": 1339,
+    "totalExercises": 1340,
     "globalExercises": 1339,
-    "customExercises": 0,
-    "approvedDistributableExercises": 12,
+    "customExercises": 1,
+    "approvedDistributableExercises": 13,
     "approvedDistributableAssets": {
       "image": 12,
-      "animation": 12
+      "animation": 13
     },
-    "unauthorizedExternalBlockedMedia": 1324,
+    "unauthorizedExternalBlocked": 1324,
     "exercisesWithoutAnyMediaRecord": 5,
-    "exercisesNeedingComplement": 1327
+    "rejectedExercises": 1324,
+    "exercisesNeedingComplement": 1328,
+    "coveragePercent": 0.97
   },
   "lastProcessedBatch": "lote02 (5/5 concluídos e publicados) + lote02-restante em batches.ts",
   "nextQueuedBatch": "lote03",
+  "recommendedNextBatch": [
+    {
+      "rank": 1,
+      "exerciseId": "cmxo5u88d01ewigohtuo9soaq",
+      "namePt": "Windmill com Kettlebell",
+      "originalName": "kettlebell windmill",
+      "muscle": "Abdômen e Core",
+      "equipment": "Kettlebell",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ]
+    },
+    {
+      "rank": 2,
+      "exerciseId": "cmxo5u1cv0003igoh7fos22kv",
+      "namePt": "45° Lateral bend",
+      "originalName": "45° side bend",
+      "muscle": "Abdômen e Core",
+      "equipment": "Peso Corporal",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ]
+    },
+    {
+      "rank": 3,
+      "exerciseId": "cmxo57jbt000ojgohhrn0dnem",
+      "namePt": "Remada Curvada com Barra",
+      "originalName": "Bent-Over Barbell Row",
+      "muscle": "Costas",
+      "equipment": "Barra Livre",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ]
+    },
+    {
+      "rank": 4,
+      "exerciseId": "cmxo57jay000ijgohd9uxhb5i",
+      "namePt": "Supino Inclinado com Halteres",
+      "originalName": "Incline Dumbbell Bench Press",
+      "muscle": "Peito",
+      "equipment": "Halteres",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ]
+    },
+    {
+      "rank": 5,
+      "exerciseId": "cmxo57jd3000yjgohwc90l3kv",
+      "namePt": "Mesa Flexora",
+      "originalName": "Lying Leg Curl",
+      "muscle": "Posteriores de Coxa",
+      "equipment": "Máquina Articulada",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ]
+    },
+    {
+      "rank": 6,
+      "exerciseId": "cmxo57jb8000kjgoh2wmkx5r8",
+      "namePt": "Crucifixo na Polia Cruzada",
+      "originalName": "Cable Crossover Fly",
+      "muscle": "Peito",
+      "equipment": "Polia / Cabo",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ]
+    },
+    {
+      "rank": 7,
+      "exerciseId": "cmxo5u1mm001pigoh9bkcfrb6",
+      "namePt": "Abdominal Completo Assistido",
+      "originalName": "assisted sit-up",
+      "muscle": "Abdômen e Core",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ]
+    },
+    {
+      "rank": 8,
+      "exerciseId": "cmxo5u37s00djigoh9040tqzn",
+      "namePt": "Alongamento behind head Peitoral",
+      "originalName": "behind head chest stretch",
+      "muscle": "Peito",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ]
+    },
+    {
+      "rank": 9,
+      "exerciseId": "cmxo5u1iz0010igohipd9pwsz",
+      "namePt": "Alongamento Deitado glutes Assistido",
+      "originalName": "assisted lying glutes stretch",
+      "muscle": "Glúteos",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ]
+    },
+    {
+      "rank": 10,
+      "exerciseId": "cmxo5u1ja0012igohpub8089x",
+      "namePt": "Alongamento Deitado gluteus and piriformis Assistido",
+      "originalName": "assisted lying gluteus and piriformis stretch",
+      "muscle": "Glúteos",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ]
+    }
+  ],
   "queue": [
     {
-      "exerciseId": "cmxo57ja7000gjgohcv2sp2wc",
-      "originalName": "barbell bench press",
-      "namePt": "Supino Reto com Barra",
-      "existingMedia": ["frame-01-inicio.jpg", "demo.gif"],
+      "exerciseId": "cmxo57jc1000qjgohwck4zhep",
+      "originalName": "Seated Cable Row",
+      "namePt": "Remada Baixa com Triângulo",
+      "muscle": "Costas",
+      "equipment": "Polia / Cabo",
+      "existingMedia": [
+        "/media/exercises/cmxo57jc1000qjgohwck4zhep/demo.gif",
+        "/media/exercises/cmxo57jc1000qjgohwck4zhep/frame-01-inicio.jpg"
+      ],
       "neededMedia": [],
       "references": [
-        "https://www.youtube.com/watch?v=4Y2ZdHCOXok",
-        "https://www.youtube.com/watch?v=fG_03xSzT2s"
+        "https://www.youtube.com/watch?v=xQNrFHEMhI4",
+        "https://www.youtube.com/watch?v=EHHKXwVcAoM"
       ],
-      "promptUsed": "Piloto v2 — Supino reto com barra, pegada 1.35x ombros, antebraços verticais em F1->F2->F3",
+      "promptUsed": "Lote 02 v2 — Remada baixa V-bar, ponto médio 50% corrigido",
       "producedFiles": [
-        "public/media/exercises/cmxo57ja7000gjgohcv2sp2wc/frame-01-inicio.jpg",
-        "public/media/exercises/cmxo57ja7000gjgohcv2sp2wc/demo.gif"
+        "/media/exercises/cmxo57jc1000qjgohwck4zhep/demo.gif",
+        "/media/exercises/cmxo57jc1000qjgohwck4zhep/frame-01-inicio.jpg"
       ],
       "generationStatus": "COMPLETED",
       "reviewStatus": "APPROVED",
@@ -39,31 +190,217 @@
       "attempts": 2
     },
     {
-      "exerciseId": "cmxo5u2ct006uigoh3tlrmsuv",
-      "originalName": "barbell full squat",
+      "exerciseId": "cmxo57jca000sjgoh36cs1vq0",
+      "originalName": "Barbell Back Squat",
       "namePt": "Agachamento Livre com Barra",
-      "existingMedia": ["frame-01-inicio.jpg", "demo.gif"],
-      "neededMedia": [],
-      "references": [
-        "https://www.youtube.com/watch?v=bEv6CCg2BC8",
-        "https://www.youtube.com/watch?v=4L5nBs8Eq7g"
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "existingMedia": [
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/demo.gif",
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/frame-01-inicio.jpg"
       ],
-      "promptUsed": "Piloto v4 — Agachamento livre 3/4, short opaco, calcanhares planos",
+      "neededMedia": [],
+      "references": [],
+      "promptUsed": null,
       "producedFiles": [
-        "public/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/frame-01-inicio.jpg",
-        "public/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/demo.gif"
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/demo.gif",
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/frame-01-inicio.jpg"
       ],
       "generationStatus": "COMPLETED",
       "reviewStatus": "APPROVED",
       "licenseStatus": "ORIGINAL_AI",
       "pendingIssues": [],
-      "attempts": 4
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo57jck000ujgohvyv53rei",
+      "originalName": "45-Degree Leg Press",
+      "namePt": "Leg Press 45°",
+      "muscle": "Quadríceps",
+      "equipment": "Máquina Articulada",
+      "existingMedia": [
+        "/media/exercises/cmxo57jck000ujgohvyv53rei/demo.gif",
+        "/media/exercises/cmxo57jck000ujgohvyv53rei/frame-01-inicio.jpg"
+      ],
+      "neededMedia": [],
+      "references": [
+        "https://www.youtube.com/watch?v=B6rGDcfyPto",
+        "https://www.youtube.com/watch?v=adPY6cd4h58"
+      ],
+      "promptUsed": "Lote 02 — Leg press 45 plate-loaded sem retroversão lombar",
+      "producedFiles": [
+        "/media/exercises/cmxo57jck000ujgohvyv53rei/demo.gif",
+        "/media/exercises/cmxo57jck000ujgohvyv53rei/frame-01-inicio.jpg"
+      ],
+      "generationStatus": "COMPLETED",
+      "reviewStatus": "APPROVED",
+      "licenseStatus": "ORIGINAL_AI",
+      "pendingIssues": [],
+      "attempts": 1
+    },
+    {
+      "exerciseId": "cmxo57jcu000wjgohuukdlkyn",
+      "originalName": "Leg Extension Machine",
+      "namePt": "Cadeira Extensora",
+      "muscle": "Quadríceps",
+      "equipment": "Máquina Articulada",
+      "existingMedia": [
+        "/media/exercises/cmxo57jcu000wjgohuukdlkyn/demo.gif",
+        "/media/exercises/cmxo57jcu000wjgohuukdlkyn/frame-01-inicio.jpg"
+      ],
+      "neededMedia": [],
+      "references": [
+        "https://www.youtube.com/watch?v=ljO4jkwv8wQ",
+        "https://www.youtube.com/watch?v=el3oHblB5DM"
+      ],
+      "promptUsed": "Lote 02 v3 — Cadeira extensora com came rotativo limpo e torre lateral",
+      "producedFiles": [
+        "/media/exercises/cmxo57jcu000wjgohuukdlkyn/demo.gif",
+        "/media/exercises/cmxo57jcu000wjgohuukdlkyn/frame-01-inicio.jpg"
+      ],
+      "generationStatus": "COMPLETED",
+      "reviewStatus": "APPROVED",
+      "licenseStatus": "ORIGINAL_AI",
+      "pendingIssues": [],
+      "attempts": 3
+    },
+    {
+      "exerciseId": "cmxo57jdb0010jgoh2oed8qsm",
+      "originalName": "Seated Dumbbell Shoulder Press",
+      "namePt": "Desenvolvimento com Halteres",
+      "muscle": "Ombros",
+      "equipment": "Halteres",
+      "existingMedia": [
+        "/media/exercises/cmxo57jdb0010jgoh2oed8qsm/demo.gif",
+        "/media/exercises/cmxo57jdb0010jgoh2oed8qsm/frame-01-inicio.jpg"
+      ],
+      "neededMedia": [],
+      "references": [
+        "https://www.youtube.com/watch?v=guW_ENwLOMI",
+        "https://www.youtube.com/watch?v=rH-ns_GJM3U"
+      ],
+      "promptUsed": "Lote 02 — Desenvolvimento no banco ~80°, plano escapular sem cortes no topo",
+      "producedFiles": [
+        "/media/exercises/cmxo57jdb0010jgoh2oed8qsm/demo.gif",
+        "/media/exercises/cmxo57jdb0010jgoh2oed8qsm/frame-01-inicio.jpg"
+      ],
+      "generationStatus": "COMPLETED",
+      "reviewStatus": "APPROVED",
+      "licenseStatus": "ORIGINAL_AI",
+      "pendingIssues": [],
+      "attempts": 1
+    },
+    {
+      "exerciseId": "cmxo57jdi0012jgohknvwm80r",
+      "originalName": "Dumbbell Lateral Raise",
+      "namePt": "Elevação Lateral com Halteres",
+      "muscle": "Ombros",
+      "equipment": "Halteres",
+      "existingMedia": [
+        "/media/exercises/cmxo57jdi0012jgohknvwm80r/demo.gif",
+        "/media/exercises/cmxo57jdi0012jgohknvwm80r/frame-01-inicio.jpg"
+      ],
+      "neededMedia": [],
+      "references": [
+        "https://www.youtube.com/watch?v=3VcKaXpzqRo",
+        "https://www.youtube.com/watch?v=ORparUDksUk"
+      ],
+      "promptUsed": "Piloto — Abdução bilateral no plano escapular até 90°",
+      "producedFiles": [
+        "/media/exercises/cmxo57jdi0012jgohknvwm80r/demo.gif",
+        "/media/exercises/cmxo57jdi0012jgohknvwm80r/frame-01-inicio.jpg"
+      ],
+      "generationStatus": "COMPLETED",
+      "reviewStatus": "APPROVED",
+      "licenseStatus": "ORIGINAL_AI",
+      "pendingIssues": [],
+      "attempts": 1
+    },
+    {
+      "exerciseId": "cmxo57jdp0014jgohud2bonxh",
+      "originalName": "Barbell Bicep Curl",
+      "namePt": "Rosca Direta com Barra",
+      "muscle": "Bíceps",
+      "equipment": "Barra Livre",
+      "existingMedia": [
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/demo.gif",
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/frame-01-inicio.jpg"
+      ],
+      "neededMedia": [],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/demo.gif",
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/frame-01-inicio.jpg"
+      ],
+      "generationStatus": "COMPLETED",
+      "reviewStatus": "APPROVED",
+      "licenseStatus": "ORIGINAL_AI",
+      "pendingIssues": [],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo57jdw0016jgohcxm43on6",
+      "originalName": "Cable Triceps Rope Pushdown",
+      "namePt": "Tríceps Corda na Polia",
+      "muscle": "Tríceps",
+      "equipment": "Polia / Cabo",
+      "existingMedia": [
+        "/media/exercises/cmxo57jdw0016jgohcxm43on6/demo.gif",
+        "/media/exercises/cmxo57jdw0016jgohcxm43on6/frame-01-inicio.jpg"
+      ],
+      "neededMedia": [],
+      "references": [
+        "https://www.youtube.com/watch?v=_w-HpW70nSQ",
+        "https://www.youtube.com/watch?v=btj6dDfAQ2w"
+      ],
+      "promptUsed": "Lote 02 — Polia alta, úmeros travados, abertura da corda no fundo",
+      "producedFiles": [
+        "/media/exercises/cmxo57jdw0016jgohcxm43on6/demo.gif",
+        "/media/exercises/cmxo57jdw0016jgohcxm43on6/frame-01-inicio.jpg"
+      ],
+      "generationStatus": "COMPLETED",
+      "reviewStatus": "APPROVED",
+      "licenseStatus": "ORIGINAL_AI",
+      "pendingIssues": [],
+      "attempts": 1
+    },
+    {
+      "exerciseId": "cmxo57ja7000gjgohcv2sp2wc",
+      "originalName": "Barbell Bench Press",
+      "namePt": "Supino Reto com Barra",
+      "muscle": "Peito",
+      "equipment": "Barra Livre",
+      "existingMedia": [
+        "/media/exercises/cmxo57ja7000gjgohcv2sp2wc/frame-01-inicio.jpg",
+        "/media/exercises/cmxo57ja7000gjgohcv2sp2wc/demo.gif"
+      ],
+      "neededMedia": [],
+      "references": [
+        "https://www.youtube.com/watch?v=4Y2ZdHCOXok",
+        "https://www.youtube.com/watch?v=fG_03xSzT2s"
+      ],
+      "promptUsed": "Piloto v2 — Supino reto com barra, pegada 1.35x ombros, antebraços verticais em F1->F2->F3",
+      "producedFiles": [
+        "/media/exercises/cmxo57ja7000gjgohcv2sp2wc/frame-01-inicio.jpg",
+        "/media/exercises/cmxo57ja7000gjgohcv2sp2wc/demo.gif"
+      ],
+      "generationStatus": "COMPLETED",
+      "reviewStatus": "APPROVED",
+      "licenseStatus": "ORIGINAL_AI",
+      "pendingIssues": [],
+      "attempts": 2
     },
     {
       "exerciseId": "cmxo57jbi000mjgoh2rytxiwu",
-      "originalName": "cable lat pulldown",
+      "originalName": "Wide-Grip Lat Pulldown",
       "namePt": "Puxada Frontal Aberta na Polia",
-      "existingMedia": ["frame-01-inicio.jpg", "demo.gif"],
+      "muscle": "Costas",
+      "equipment": "Polia / Cabo",
+      "existingMedia": [
+        "/media/exercises/cmxo57jbi000mjgoh2rytxiwu/frame-01-inicio.jpg",
+        "/media/exercises/cmxo57jbi000mjgoh2rytxiwu/demo.gif"
+      ],
       "neededMedia": [],
       "references": [
         "https://www.youtube.com/watch?v=CAwf7n6Luuc",
@@ -71,8 +408,8 @@
       ],
       "promptUsed": "Piloto — Puxada frontal posterolateral com deslocamento real de placas",
       "producedFiles": [
-        "public/media/exercises/cmxo57jbi000mjgoh2rytxiwu/frame-01-inicio.jpg",
-        "public/media/exercises/cmxo57jbi000mjgoh2rytxiwu/demo.gif"
+        "/media/exercises/cmxo57jbi000mjgoh2rytxiwu/frame-01-inicio.jpg",
+        "/media/exercises/cmxo57jbi000mjgoh2rytxiwu/demo.gif"
       ],
       "generationStatus": "COMPLETED",
       "reviewStatus": "APPROVED",
@@ -84,7 +421,12 @@
       "exerciseId": "cmxo5u29a0062igohvwjsgzr6",
       "originalName": "barbell curl",
       "namePt": "Rosca Direta com Barra",
-      "existingMedia": ["frame-01-inicio.jpg", "demo.gif"],
+      "muscle": "Bíceps",
+      "equipment": "Barra Livre",
+      "existingMedia": [
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/demo.gif",
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/frame-01-inicio.jpg"
+      ],
       "neededMedia": [],
       "references": [
         "https://www.youtube.com/watch?v=LY1V6UbRHFM",
@@ -92,8 +434,8 @@
       ],
       "promptUsed": "Piloto v2 — Rosca direta supinada com polegares fechados e punhos alinhados",
       "producedFiles": [
-        "public/media/exercises/cmxo5u29a0062igohvwjsgzr6/frame-01-inicio.jpg",
-        "public/media/exercises/cmxo5u29a0062igohvwjsgzr6/demo.gif"
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/demo.gif",
+        "/media/exercises/cmxo5u29a0062igohvwjsgzr6/frame-01-inicio.jpg"
       ],
       "generationStatus": "COMPLETED",
       "reviewStatus": "APPROVED",
@@ -102,221 +444,1288 @@
       "attempts": 2
     },
     {
-      "exerciseId": "cmxo57jdi0012jgohknvwm80r",
-      "originalName": "dumbbell lateral raise",
-      "namePt": "Elevação Lateral com Halteres",
-      "existingMedia": ["frame-01-inicio.jpg", "demo.gif"],
+      "exerciseId": "cmxo5u2ct006uigoh3tlrmsuv",
+      "originalName": "barbell full squat",
+      "namePt": "Agachamento Livre com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "existingMedia": [
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/frame-01-inicio.jpg",
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/demo.gif"
+      ],
       "neededMedia": [],
       "references": [
-        "https://www.youtube.com/watch?v=3VcKaXpzqRo",
-        "https://www.youtube.com/watch?v=ORparUDksUk"
+        "https://www.youtube.com/watch?v=bEv6CCg2BC8",
+        "https://www.youtube.com/watch?v=4L5nBs8Eq7g"
       ],
-      "promptUsed": "Piloto — Abdução bilateral no plano escapular até 90°",
+      "promptUsed": "Piloto v4 — Agachamento livre 3/4, short opaco, calcanhares planos",
       "producedFiles": [
-        "public/media/exercises/cmxo57jdi0012jgohknvwm80r/frame-01-inicio.jpg",
-        "public/media/exercises/cmxo57jdi0012jgohknvwm80r/demo.gif"
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/frame-01-inicio.jpg",
+        "/media/exercises/cmxo5u2ct006uigoh3tlrmsuv/demo.gif"
       ],
       "generationStatus": "COMPLETED",
       "reviewStatus": "APPROVED",
       "licenseStatus": "ORIGINAL_AI",
       "pendingIssues": [],
-      "attempts": 1
+      "attempts": 4
     },
     {
-      "exerciseId": "cmxo57jck000ujgohvyv53rei",
-      "originalName": "sled 45 deg leg press",
-      "namePt": "Leg Press 45°",
-      "existingMedia": ["frame-01-inicio.jpg", "demo.gif"],
-      "neededMedia": [],
-      "references": [
-        "https://www.youtube.com/watch?v=B6rGDcfyPto",
-        "https://www.youtube.com/watch?v=adPY6cd4h58"
-      ],
-      "promptUsed": "Lote 02 — Leg press 45 plate-loaded sem retroversão lombar",
-      "producedFiles": [
-        "public/media/exercises/cmxo57jck000ujgohvyv53rei/frame-01-inicio.jpg",
-        "public/media/exercises/cmxo57jck000ujgohvyv53rei/demo.gif"
-      ],
-      "generationStatus": "COMPLETED",
-      "reviewStatus": "APPROVED",
-      "licenseStatus": "ORIGINAL_AI",
-      "pendingIssues": [],
-      "attempts": 1
-    },
-    {
-      "exerciseId": "cmxo57jcu000wjgohuukdlkyn",
-      "originalName": "leg extension machine",
-      "namePt": "Cadeira Extensora",
-      "existingMedia": ["frame-01-inicio.jpg", "demo.gif"],
-      "neededMedia": [],
-      "references": [
-        "https://www.youtube.com/watch?v=ljO4jkwv8wQ",
-        "https://www.youtube.com/watch?v=el3oHblB5DM"
-      ],
-      "promptUsed": "Lote 02 v3 — Cadeira extensora com came rotativo limpo e torre lateral",
-      "producedFiles": [
-        "public/media/exercises/cmxo57jcu000wjgohuukdlkyn/frame-01-inicio.jpg",
-        "public/media/exercises/cmxo57jcu000wjgohuukdlkyn/demo.gif"
-      ],
-      "generationStatus": "COMPLETED",
-      "reviewStatus": "APPROVED",
-      "licenseStatus": "ORIGINAL_AI",
-      "pendingIssues": [],
-      "attempts": 3
-    },
-    {
-      "exerciseId": "cmxo57jdw0016jgohcxm43on6",
-      "originalName": "cable triceps rope pushdown",
-      "namePt": "Tríceps Corda na Polia",
-      "existingMedia": ["frame-01-inicio.jpg", "demo.gif"],
-      "neededMedia": [],
-      "references": [
-        "https://www.youtube.com/watch?v=_w-HpW70nSQ",
-        "https://www.youtube.com/watch?v=btj6dDfAQ2w"
-      ],
-      "promptUsed": "Lote 02 — Polia alta, úmeros travados, abertura da corda no fundo",
-      "producedFiles": [
-        "public/media/exercises/cmxo57jdw0016jgohcxm43on6/frame-01-inicio.jpg",
-        "public/media/exercises/cmxo57jdw0016jgohcxm43on6/demo.gif"
-      ],
-      "generationStatus": "COMPLETED",
-      "reviewStatus": "APPROVED",
-      "licenseStatus": "ORIGINAL_AI",
-      "pendingIssues": [],
-      "attempts": 1
-    },
-    {
-      "exerciseId": "cmxo57jc1000qjgohwck4zhep",
-      "originalName": "seated cable row",
-      "namePt": "Remada Baixa com Triângulo",
-      "existingMedia": ["frame-01-inicio.jpg", "demo.gif"],
-      "neededMedia": [],
-      "references": [
-        "https://www.youtube.com/watch?v=xQNrFHEMhI4",
-        "https://www.youtube.com/watch?v=EHHKXwVcAoM"
-      ],
-      "promptUsed": "Lote 02 v2 — Remada baixa V-bar, ponto médio 50% corrigido",
-      "producedFiles": [
-        "public/media/exercises/cmxo57jc1000qjgohwck4zhep/frame-01-inicio.jpg",
-        "public/media/exercises/cmxo57jc1000qjgohwck4zhep/demo.gif"
-      ],
-      "generationStatus": "COMPLETED",
-      "reviewStatus": "APPROVED",
-      "licenseStatus": "ORIGINAL_AI",
-      "pendingIssues": [],
-      "attempts": 2
-    },
-    {
-      "exerciseId": "cmxo57jdb0010jgoh2oed8qsm",
-      "originalName": "seated dumbbell shoulder press",
-      "namePt": "Desenvolvimento com Halteres",
-      "existingMedia": ["frame-01-inicio.jpg", "demo.gif"],
-      "neededMedia": [],
-      "references": [
-        "https://www.youtube.com/watch?v=guW_ENwLOMI",
-        "https://www.youtube.com/watch?v=rH-ns_GJM3U"
-      ],
-      "promptUsed": "Lote 02 — Desenvolvimento no banco ~80°, plano escapular sem cortes no topo",
-      "producedFiles": [
-        "public/media/exercises/cmxo57jdb0010jgoh2oed8qsm/frame-01-inicio.jpg",
-        "public/media/exercises/cmxo57jdb0010jgoh2oed8qsm/demo.gif"
-      ],
-      "generationStatus": "COMPLETED",
-      "reviewStatus": "APPROVED",
-      "licenseStatus": "ORIGINAL_AI",
-      "pendingIssues": [],
-      "attempts": 1
-    },
-    {
-      "exerciseId": "cmxo57jay000ijgohd9uxhb5i",
-      "originalName": "Incline Dumbbell Bench Press",
-      "namePt": "Supino Inclinado com Halteres",
+      "exerciseId": "cmxo5u88d01ewigohtuo9soaq",
+      "originalName": "kettlebell windmill",
+      "namePt": "Windmill com Kettlebell",
+      "muscle": "Abdômen e Core",
+      "equipment": "Kettlebell",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
       "existingMedia": [],
-      "neededMedia": ["frame-01-inicio.jpg", "demo.gif"],
-      "references": [
-        "https://www.youtube.com/watch?v=IP4oeKh1Sd4",
-        "https://www.youtube.com/watch?v=Ky_JXqloq0w"
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
       ],
-      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.supino-inclinado-halteres",
+      "references": [],
+      "promptUsed": null,
       "producedFiles": [],
-      "generationStatus": "BLOCKED_BY_QUOTA",
-      "reviewStatus": "PENDING",
-      "licenseStatus": "PENDING",
-      "pendingIssues": ["Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
       "attempts": 0
     },
     {
-      "exerciseId": "cmxo57jb8000kjgoh2wmkx5r8",
-      "originalName": "Cable Crossover Fly",
-      "namePt": "Crucifixo na Polia Cruzada",
+      "exerciseId": "cmxo5u1cv0003igoh7fos22kv",
+      "originalName": "45° side bend",
+      "namePt": "45° Lateral bend",
+      "muscle": "Abdômen e Core",
+      "equipment": "Peso Corporal",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
       "existingMedia": [],
-      "neededMedia": ["frame-01-inicio.jpg", "demo.gif"],
-      "references": [
-        "https://www.youtube.com/watch?v=8Um35Es-ROE",
-        "https://www.youtube.com/watch?v=pdMWt71MPlw"
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
       ],
-      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.crucifixo-polia-cruzada",
+      "references": [],
+      "promptUsed": null,
       "producedFiles": [],
-      "generationStatus": "BLOCKED_BY_QUOTA",
-      "reviewStatus": "PENDING",
-      "licenseStatus": "PENDING",
-      "pendingIssues": ["Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
       "attempts": 0
     },
     {
       "exerciseId": "cmxo57jbt000ojgohhrn0dnem",
       "originalName": "Bent-Over Barbell Row",
       "namePt": "Remada Curvada com Barra",
+      "muscle": "Costas",
+      "equipment": "Barra Livre",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
       "existingMedia": [],
-      "neededMedia": ["frame-01-inicio.jpg", "demo.gif"],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
       "references": [
         "https://www.youtube.com/watch?v=FWJR5Ve8bnQ",
         "https://www.youtube.com/watch?v=VJHBEy2duVc"
       ],
       "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.remada-curvada-barra",
       "producedFiles": [],
-      "generationStatus": "BLOCKED_BY_QUOTA",
+      "generationStatus": "PENDING",
       "reviewStatus": "PENDING",
       "licenseStatus": "PENDING",
-      "pendingIssues": ["Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"],
+      "pendingIssues": [
+        "Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo57jay000ijgohd9uxhb5i",
+      "originalName": "Incline Dumbbell Bench Press",
+      "namePt": "Supino Inclinado com Halteres",
+      "muscle": "Peito",
+      "equipment": "Halteres",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [
+        "https://www.youtube.com/watch?v=IP4oeKh1Sd4",
+        "https://www.youtube.com/watch?v=Ky_JXqloq0w"
+      ],
+      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.supino-inclinado-halteres",
+      "producedFiles": [],
+      "generationStatus": "PENDING",
+      "reviewStatus": "PENDING",
+      "licenseStatus": "PENDING",
+      "pendingIssues": [
+        "Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"
+      ],
       "attempts": 0
     },
     {
       "exerciseId": "cmxo57jd3000yjgohwc90l3kv",
       "originalName": "Lying Leg Curl",
       "namePt": "Mesa Flexora",
+      "muscle": "Posteriores de Coxa",
+      "equipment": "Máquina Articulada",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
       "existingMedia": [],
-      "neededMedia": ["frame-01-inicio.jpg", "demo.gif"],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
       "references": [
         "https://www.youtube.com/watch?v=vl5nUdE9mWM",
         "https://www.youtube.com/watch?v=KIoiwCfcTXM"
       ],
       "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.mesa-flexora",
       "producedFiles": [],
-      "generationStatus": "BLOCKED_BY_QUOTA",
+      "generationStatus": "PENDING",
       "reviewStatus": "PENDING",
       "licenseStatus": "PENDING",
-      "pendingIssues": ["Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"],
+      "pendingIssues": [
+        "Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"
+      ],
       "attempts": 0
     },
     {
-      "exerciseId": "cmxo57je50018jgohzrecw8me",
-      "originalName": "Forearm Plank",
-      "namePt": "Prancha Abdominal Isométrica",
+      "exerciseId": "cmxo57jb8000kjgoh2wmkx5r8",
+      "originalName": "Cable Crossover Fly",
+      "namePt": "Crucifixo na Polia Cruzada",
+      "muscle": "Peito",
+      "equipment": "Polia / Cabo",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
       "existingMedia": [],
-      "neededMedia": ["frame-01-inicio.jpg", "demo.gif"],
-      "references": [
-        "https://www.youtube.com/watch?v=A2b2EmIg0dA",
-        "https://www.youtube.com/watch?v=Wk5paY5G_Qg"
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
       ],
-      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.prancha-abdominal-isometrica",
+      "references": [
+        "https://www.youtube.com/watch?v=8Um35Es-ROE",
+        "https://www.youtube.com/watch?v=pdMWt71MPlw"
+      ],
+      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.crucifixo-polia-cruzada",
       "producedFiles": [],
-      "generationStatus": "BLOCKED_BY_QUOTA",
+      "generationStatus": "PENDING",
       "reviewStatus": "PENDING",
       "licenseStatus": "PENDING",
-      "pendingIssues": ["Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"],
+      "pendingIssues": [
+        "Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1mm001pigoh9bkcfrb6",
+      "originalName": "assisted sit-up",
+      "namePt": "Abdominal Completo Assistido",
+      "muscle": "Abdômen e Core",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u37s00djigoh9040tqzn",
+      "originalName": "behind head chest stretch",
+      "namePt": "Alongamento behind head Peitoral",
+      "muscle": "Peito",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1iz0010igohipd9pwsz",
+      "originalName": "assisted lying glutes stretch",
+      "namePt": "Alongamento Deitado glutes Assistido",
+      "muscle": "Glúteos",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1ja0012igohpub8089x",
+      "originalName": "assisted lying gluteus and piriformis stretch",
+      "namePt": "Alongamento Deitado gluteus and piriformis Assistido",
+      "muscle": "Glúteos",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1in000yigohb32tdjyr",
+      "originalName": "assisted lying calves stretch",
+      "namePt": "Alongamento Deitado Panturrilha Assistido",
+      "muscle": "Panturrilha",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1mc001nigohfzwpchjw",
+      "originalName": "assisted side lying adductor stretch",
+      "namePt": "Alongamento Lateral Deitado adductor Assistido",
+      "muscle": "Quadríceps",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1l7001figohhzad019a",
+      "originalName": "assisted prone lying quads stretch",
+      "namePt": "Alongamento prone Deitado quads Assistido",
+      "muscle": "Quadríceps",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1lg001higoh5s9as2w2",
+      "originalName": "assisted prone rectus femoris stretch",
+      "namePt": "Alongamento prone rectus femoris Assistido",
+      "muscle": "Abdômen e Core",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1m2001ligohxk51rvh2",
+      "originalName": "assisted seated pectoralis major stretch with stability ball",
+      "namePt": "Alongamento Sentado pectoralis major com stability ball Assistido",
+      "muscle": "Peito",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1jl0014igohpo1n2pmm",
+      "originalName": "assisted lying leg raise with lateral throw down",
+      "namePt": "Elevação de Pernas Deitado com lateral throw down Assistido",
+      "muscle": "Abdômen e Core",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1jw0016igohzukjdvcq",
+      "originalName": "assisted lying leg raise with throw down",
+      "namePt": "Elevação de Pernas Deitado com throw down Assistido",
+      "muscle": "Abdômen e Core",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1i0000uigoh16r7lwkp",
+      "originalName": "assisted hanging knee raise",
+      "namePt": "Elevação Suspenso na Barra Joelho Assistido",
+      "muscle": "Abdômen e Core",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1ib000wigoh5pn2kstq",
+      "originalName": "assisted hanging knee raise with throw down",
+      "namePt": "Elevação Suspenso na Barra Joelho com throw down Assistido",
+      "muscle": "Abdômen e Core",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1nh001vigohb3iobb9n",
+      "originalName": "assisted standing triceps extension (with towel)",
+      "namePt": "Extensão de Tríceps Em Pé (com towel) Assistido",
+      "muscle": "Tríceps",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u1kx001digoh1pwpd49n",
+      "originalName": "assisted prone hamstring",
+      "namePt": "Prone hamstring Assistido",
+      "muscle": "Posteriores de Coxa",
+      "equipment": "Aparelho Assistido",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5uasz01ydigoh3k3yccjr",
+      "originalName": "trap bar deadlift",
+      "namePt": "Levantamento Terra com Barra Hexagonal",
+      "muscle": "Glúteos",
+      "equipment": "Barra Hexagonal",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2na0094igohsih5qmt2",
+      "originalName": "barbell press sit-up",
+      "namePt": "Abdominal Completo press com Barra",
+      "muscle": "Abdômen e Core",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2hv007yigoh4rvca3x4",
+      "originalName": "barbell lunge",
+      "namePt": "Afundo com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2hc007uigohfvqtgrf9",
+      "originalName": "barbell lateral lunge",
+      "namePt": "Afundo lateral com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2p5009iigohf97g7xc1",
+      "originalName": "barbell rear lunge",
+      "namePt": "Afundo Posterior com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2pe009kigohz3d342xl",
+      "originalName": "barbell rear lunge v. 2",
+      "namePt": "Afundo Posterior Variação 2 com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2yi00biigohx1p12u12",
+      "originalName": "barbell squat (on knees)",
+      "namePt": "Agachamento (em knees) com Barra",
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2lo008sigohvy2yn7pm",
+      "originalName": "barbell overhead squat",
+      "namePt": "Agachamento Acima da Cabeça com Barra",
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2w300b0igohrrld7sgr",
+      "originalName": "barbell side split squat",
+      "namePt": "Agachamento Afundo Fixo Lateral com Barra",
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2we00b2igohf4bcxk59",
+      "originalName": "barbell side split squat v. 2",
+      "namePt": "Agachamento Afundo Fixo Lateral Variação 2 com Barra",
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2wx00b6igoh5v8pk9jn",
+      "originalName": "barbell single leg split squat",
+      "namePt": "Agachamento Afundo Fixo Unilateral com Barra",
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2y800bgigohb0zrcc5j",
+      "originalName": "barbell split squat v. 2",
+      "namePt": "Agachamento Afundo Fixo Variação 2 com Barra",
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u89e01f4igohx4g754p1",
+      "originalName": "kneeling jump squat",
+      "namePt": "Agachamento Ajoelhado com Salto",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2f3007cigohbi0pbekw",
+      "originalName": "barbell high bar squat",
+      "namePt": "Agachamento Alto Barra com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2hm007wigohk644dw1g",
+      "originalName": "barbell low bar squat",
+      "namePt": "Agachamento Baixo Barra com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u27d005oigoh2xplwgxm",
+      "originalName": "barbell bench squat",
+      "namePt": "Agachamento Banco com Barra",
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2h2007sigoh0tids1qx",
+      "originalName": "barbell jump squat",
+      "namePt": "Agachamento com Salto com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2yr00bkigoh0tv588ot",
+      "originalName": "barbell squat jump step rear lunge",
+      "namePt": "Agachamento com Salto step Posterior lunge com Barra",
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2dk0070igoh471d3n55",
+      "originalName": "barbell full zercher squat",
+      "namePt": "Agachamento Completo zercher com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u7fk018wigohaj19gpno",
+      "originalName": "frankenstein squat",
+      "namePt": "Agachamento frankenstein",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u26t005kigohtu4nz2ly",
+      "originalName": "barbell bench front squat",
+      "namePt": "Agachamento Frontal Banco com Barra",
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u28r005yigohsipwslj4",
+      "originalName": "barbell clean-grip front squat",
+      "namePt": "Agachamento Frontal clean-grip com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2cl006sigohjtjfzfsj",
+      "originalName": "barbell front squat",
+      "namePt": "Agachamento Frontal com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2bw006migohyaff6t27",
+      "originalName": "barbell front chest squat",
+      "namePt": "Agachamento Frontal Peitoral com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2ev007aigohetv3jzj4",
+      "originalName": "barbell hack squat",
+      "namePt": "Agachamento Hack com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2gk007oigohf3tc12q5",
+      "originalName": "barbell jefferson squat",
+      "namePt": "Agachamento jefferson com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5uajn01wiigohtezuxoz2",
+      "originalName": "squat jerk",
+      "namePt": "Agachamento jerk",
+      "muscle": "Quadríceps",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2d2006wigohf6qklfib",
+      "originalName": "barbell full squat (back pov)",
+      "namePt": "Agachamento Livre (Costas pov) com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo5u2db006yigohnqu4zgj0",
+      "originalName": "barbell full squat (side pov)",
+      "namePt": "Agachamento Livre (Lateral pov) com Barra",
+      "muscle": "Glúteos",
+      "equipment": "Barra Livre",
+      "inActivePlans": 0,
+      "mediaPriority": 50,
+      "existingMedia": [],
+      "neededMedia": [
+        "IMAGE",
+        "ANIMATION"
+      ],
+      "references": [],
+      "promptUsed": null,
+      "producedFiles": [],
+      "generationStatus": "NEEDS_REGENERATION",
+      "reviewStatus": "REJECTED",
+      "licenseStatus": "UNAUTHORIZED",
+      "pendingIssues": [
+        "Mídia externa bloqueada por licença — gerar original.",
+        "Revisão rejeitada — ajustar prompt."
+      ],
       "attempts": 0
     }
-  ],
-  "notes": "Além dos 10 exercícios listados de Piloto + Lote 02, há 2 exercícios equivalentes aprovados vinculados no seed totalizando 12 ativos distribuíveis no app. Demais 1.322 exercícios do catálogo MIT possuem GIFs externos marcados como UNAUTHORIZED/isDistributable:false aguardando substituição gradual."
+  ]
 }

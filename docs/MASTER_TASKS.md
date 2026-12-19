@@ -25,3 +25,20 @@
 | `F2-M6` | Home & Perfil Mobile | Integração compacta na Home (`/app`) com badge de notificações, rotina, água `+250 ml`, corrida e nível/sequência + atalho Conquistas no `/app/perfil` | P1 | Carbon | `Concluída` | `/app`, `/app/perfil`, `/personal/alunos/[studentId]` |
 | `F2-QA` | Testes & Auditoria | Auditoria independente (`2 HIGH`, `6 MEDIUM`, `9 LOW` corrigidos), regressão Fase 1 + Fase 2 (`44/44` em 9 suítes) e `next build` (`64/64`) | P0 | Auditor / Neon | `Concluída` | `docs/TEST_REPORT.md` (`task-2668`) |
 | `F2-BLK` | Externos / Dispositivos | Mídias 3D `Lote 03+`, arte 3D mascote corrida, VAPID Web Push em segundo plano e Capacitor GPS | P2 | Externo | `Bloqueada` | Ver `docs/BLOCKED_TASKS.md` |
+
+
+---
+
+## Fase 3 — Ecossistema Multiprofissional, Nutrição, Lojistas & Pipeline Visual (CONCLUÍDO)
+
+| ID | Módulo | Descrição | Status | Evidência |
+| --- | --- | --- | --- | --- |
+| F3-01 | DB / Migration | Migration aditiva `20261219220000_fase3_ecosystem_schema` (zero `DROP`) com 21 novos modelos, enums e extensões | CONCLUÍDO | `prisma migrate deploy` exit 0 |
+| F3-02 | Multiprofissional & RBAC | Cadastro em 7 combinações (`PENDING`), aprovação admin, seletor de ambiente, convites seguros (48-bit, atômicos, check de e-mail e status `APPROVED`), vínculo duplo Personal + Nutri e desvinculação preservando histórico | CONCLUÍDO | `tests/fase3_ecosystem_integration.test.mts` |
+| F3-03 | Motor de Nutrição & TACO | `calculator.ts` determinístico (equivalência `equivalentPortionGrams * proportionPct / 100`, sem divisão igual de peso, medidas caseiras validadas, alertas de segurança, lista de compras), seed TACO 4ª ed. e alimentos personalizados isolados | CONCLUÍDO | `tests/fase3_nutrition_engine.test.mts` (10/10) |
+| F3-04 | Portal Nutricionista (`/nutri/*`) | Dashboard, Pacientes, Ficha/Anamnese/Meta hídrica, Alimentos, Construtor de Planos (3 modalidades), Agenda sincronizada com Rotina e Retenção | CONCLUÍDO | `next build` 107/107 |
+| F3-05 | App Aluno — Alimentação & Compras | `/app/alimentacao` (calculadora flexível + log), `/app/alimentacao/compras` (lista 7 dias), integração com `getStudentRoutine()` | CONCLUÍDO | `tests/fase3_ecosystem_integration.test.mts` |
+| F3-06 | Portal Lojista & Vitrine (`/lojista/*`, `/app/produtos/*`) | CRUD com upload real (magic bytes + EXIF strip), compliance, moderação, cupons com validade BRT, campanhas exclusivamente opt-in (zero segmentação de saúde), métricas deduplicadas | CONCLUÍDO | `tests/fase3_ecosystem_integration.test.mts` |
+| F3-07 | Admin Fase 3 (`/admin`) | Abas Multiprofissional, Moderação e Pipeline Visual | CONCLUÍDO | `next build` 107/107 |
+| F3-08 | Pipeline Visual Contínuo | `scripts/visual-pipeline/daily-queue.ts` + docs `EXERCISE_VISUAL_GUIDELINES.md`, `NUTRITION_RULES.md`, `NUTRITION_MEDIA_QUEUE.md` + 5 arquivos de fila | CONCLUÍDO (geração de GIFs pausada por cota Nano Banana) | `1340` exercícios, `12` imgs, `13` anims, `1328` pendentes |
+| F3-09 | Auditoria de Segurança & LGPD | Auditoria independente concluída; 18 achados reais remediados no código (path traversal, magic bytes, escopo anamnese/mealLog, convite atômico + entropia, campanhas opt-in, crash `/nutri/agenda`, exportação LGPD Fase 3) | CONCLUÍDO | `typecheck` 0, `lint` 0, `57/57` testes, `build` 107/107 |

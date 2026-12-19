@@ -35,3 +35,20 @@ npm.cmd run build
 ## 5. Bloqueios e Próxima Ação
 - Ver `docs/BLOCKED_TASKS.md` (cota Gemini Nano Banana para `Lote 03+`, Web Push VAPID e GPS/áudio Bluetooth nativo em aparelhos físicos).
 - **Próxima ação recomendada:** revisão do proprietário e autorização para commit/push da Fase 2 no GitHub.
+
+
+---
+
+## Checkpoint Fase 3 — 2026-12-19
+
+- **Estado atual:** Fase 3 integralmente implementada, auditada, testada e compilada (`107/107` rotas).
+- **Última tarefa concluída:** Remediação da auditoria independente de segurança/RBAC/nutrição + verificação completa (`typecheck` 0, `lint` 0, `57/57` testes, `next build` 107/107).
+- **Arquivos/rotas principais:**
+  - Migration: `prisma/migrations/20261219220000_fase3_ecosystem_schema/migration.sql`
+  - Serviços: `src/modules/multiprofessional/service.ts`, `src/modules/nutrition/{calculator,taco-seed,food-service,service}.ts`, `src/modules/merchant/{service,image-storage}.ts`, `src/modules/admin/fase3-service.ts`
+  - UIs: `/cadastro-profissional`, `/nutri/*`, `/lojista/*`, `/app/alimentacao/*`, `/app/produtos/*`, `/admin` (novas abas), `WorkspaceSwitcher`
+  - Pipeline visual: `scripts/visual-pipeline/daily-queue.ts`
+  - Testes: `tests/fase3_nutrition_engine.test.mts`, `tests/fase3_ecosystem_integration.test.mts`
+- **Melhoria futura recomendada (não bloqueante):** Migrar `NutritionAnamnesis` de `@unique studentId` para `@@unique([nutritionistId, studentId])` para permitir dois nutricionistas ativos com anamneses paralelas no mesmo paciente (hoje o app bloqueia overwrite/leitura cruzada com `403`).
+- **Pendência operacional:** Geração em lote de GIFs 3D de exercícios continua pausada por cota do Nano Banana (`1328` pendentes; próximo lote de 10 em `docs/EXERCISE_MEDIA_PROGRESS.md`).
+- **Git:** Alterações locais **não** commitadas/enviadas (`git push` requer autorização explícita do usuário).

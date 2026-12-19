@@ -13,6 +13,7 @@ import {
   Smartphone,
   Users,
 } from "lucide-react";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 const TRAINER_NAV = [
   { href: "/personal", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -50,6 +51,8 @@ export function TrainerShell({
               <p className="text-xs text-[#A1A1AA]">Portal do Personal</p>
             </div>
           </Link>
+
+          <WorkspaceSwitcher />
 
           <nav aria-label="Menu do Personal Trainer" className="space-y-1.5">
             {TRAINER_NAV.map((item) => {

@@ -29,3 +29,19 @@
 
 ## 3. Pendências / Bloqueios Externos
 Ver [BLOCKED_TASKS.md](file:///C:/Users/vitor/app-academia/docs/BLOCKED_TASKS.md) para itens dependentes de cota de IA (`Lote 03+` 3D) ou aparelhos físicos reais (VAPID Web Push e GPS nativo via Capacitor).
+
+
+## Fase 3 — Ecossistema Multiprofissional (2026-12-19)
+
+- **Status:** CONCLUÍDA E VALIDADA (`next build` 107/107, `typecheck` 0, `lint` 0, `11/11` suítes / `57/57` testes verdes).
+- **Schema:** Migration aditiva `20261219220000_fase3_ecosystem_schema` aplicada (zero `DROP`).
+- **Módulos entregues:**
+  - Cadastro multiprofissional unificado (`/cadastro-profissional`, 7 combinações iniciando `PENDING`).
+  - Seletor de ambiente (`WorkspaceSwitcher`) sem logout entre Personal, Nutricionista, Lojista, Admin e Aluno.
+  - Portal do Nutricionista (`/nutri`, `/pacientes`, `/pacientes/[studentId]`, `/alimentos`, `/planos/novo`, `/agenda`, `/retencao`).
+  - Área do Aluno expandida (`/app/alimentacao`, `/app/alimentacao/compras`, `/app/produtos`, `/app/produtos/[id]`, Profissionais Vinculados em `/app/perfil`, opt-in comercial em `/app/notificacoes`, `NUTRITION` ativo em Minha Rotina).
+  - Portal do Lojista (`/lojista`, `/produtos`, `/cupons`, `/campanhas`, `/perfil`) + upload seguro de fotos reais.
+  - Painel Admin expandido (abas Multiprofissional, Moderação e Pipeline Visual).
+  - Pipeline visual contínuo (`scripts/visual-pipeline/daily-queue.ts`): **1340** exercícios ativos, **12** imagens aprovadas, **13** animações aprovadas, **1328** pendentes (lote recomendado: 10).
+- **Auditoria independente:** Todos os achados High/Medium/Low aplicáveis remediados antes do build final.
+- **Pendência para git:** Aguardando autorização explícita do usuário para `git commit` / `git push`.

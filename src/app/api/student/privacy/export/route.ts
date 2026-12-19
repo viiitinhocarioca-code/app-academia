@@ -26,6 +26,14 @@ export async function GET() {
       anamnesis,
       assessments,
       photos,
+      nutritionAnamnesis,
+      mealPlans,
+      mealLogs,
+      shoppingLists,
+      nutritionAppointments,
+      nutritionistPatients,
+      productFavorites,
+      notificationPreference,
     ] = await Promise.all([
       db.user.findUnique({
         where: { id: user.id },
@@ -99,6 +107,69 @@ export async function GET() {
           createdAt: true,
         },
       }),
+      db.nutritionAnamnesis.findUnique({ where: { studentId } }),
+      db.mealPlan.findMany({
+        where: { studentId, status: { in: ["PUBLISHED", "ARCHIVED"] } },
+        select: {
+          id: true,
+          name: true,
+          goal: true,
+          version: true,
+          status: true,
+          publishedAt: true,
+          validFrom: true,
+          validUntil: true,
+        },
+      }),
+      db.mealLog.findMany({
+        where: { studentId },
+        orderBy: { loggedAt: "desc" },
+      }),
+      db.shoppingList.findMany({
+        where: { studentId },
+        orderBy: { updatedAt: "desc" },
+      }),
+      db.nutritionAppointment.findMany({
+        where: { studentId },
+        orderBy: { scheduledDate: "desc" },
+        select: {
+          id: true,
+          title: true,
+          scheduledDate: true,
+          scheduledTime: true,
+          status: true,
+          studentNotes: true,
+        },
+      }),
+      db.nutritionistPatient.findMany({
+        where: { studentId },
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          endedAt: true,
+          nutritionist: { select: { clinicName: true, user: { select: { name: true } } } },
+        },
+      }),
+      db.productFavorite.findMany({
+        where: { userId: user.id },
+        select: { productId: true, createdAt: true },
+      }),
+      db.notificationPreference.findUnique({
+        where: { userId: user.id },
+        select: {
+          inAppEnabled: true,
+          pushEnabled: true,
+          hydrationReminderEnabled: true,
+          mealRemindersEnabled: true,
+          commercialOffersEnabled: true,
+          commercialCategories: true,
+          commercialMaxPerWeek: true,
+          quietHoursEnabled: true,
+          quietStartTime: true,
+          quietEndTime: true,
+        },
+      }),
     ]);
 
     await recordAuditLog({
@@ -127,6 +198,14 @@ export async function GET() {
       workoutSessions,
       runningSessions,
       hydrationLogs,
+      nutritionAnamnesis,
+      mealPlans,
+      mealLogs,
+      shoppingLists,
+      nutritionAppointments,
+      nutritionistLinks: nutritionistPatients,
+      productFavorites,
+      notificationPreference,
     };
 
     return new NextResponse(JSON.stringify(payload, null, 2), {

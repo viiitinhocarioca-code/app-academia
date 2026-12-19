@@ -346,7 +346,8 @@ describe("Continuidade Carbon — Hidratação, Corrida, Minha Rotina, Retençã
     assert.ok(categories.has("RUNNING"));
     assert.ok(categories.has("HYDRATION"));
     assert.ok(categories.has("PHYSICAL_ASSESSMENT"));
-    assert.equal(routineBefore.futureHabitPlaceholders.length, 2);
+    // Nutrição foi ativada na Fase 3; resta apenas o placeholder de sono avançado
+    assert.equal(routineBefore.futureHabitPlaceholders.length, 1);
 
     // Aluno B não pode alterar item agendado do Aluno A
     await assert.rejects(

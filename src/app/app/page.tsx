@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Apple,
   ArrowRight,
   Bell,
   CalendarCheck,
@@ -14,6 +15,7 @@ import {
   History,
   Play,
   RotateCcw,
+  Store,
   Trophy,
   UserCheck,
   WifiOff,
@@ -613,6 +615,35 @@ export default function StudentHomePage() {
                 ))}
               </div>
             )}
+          </section>
+
+          <section className="mt-5 grid grid-cols-2 gap-3">
+            <Link href="/app/alimentacao">
+              <Card interactive className="flex h-full flex-col gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#CDFA48]/15 text-[#CDFA48]">
+                  <Apple className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-[#F5F5F5]">Alimentação</p>
+                  <p className="text-[11px] text-[#A1A1AA]">
+                    Plano alimentar e lista de compras
+                  </p>
+                </div>
+              </Card>
+            </Link>
+            <Link href="/app/produtos">
+              <Card interactive className="flex h-full flex-col gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#CDFA48]/15 text-[#CDFA48]">
+                  <Store className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-[#F5F5F5]">Produtos</p>
+                  <p className="text-[11px] text-[#A1A1AA]">
+                    Ofertas e cupons de parceiros
+                  </p>
+                </div>
+              </Card>
+            </Link>
           </section>
 
           <section className="mt-5">

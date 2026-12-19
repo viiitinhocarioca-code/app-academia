@@ -66,3 +66,22 @@ Este roadmap consolida o histórico entregue nas Fases 01–08 + Biblioteca Visu
 - Módulo de Lojistas / Marketplace e Gestão Financeira
 - Inteligência artificial integrada em runtime no produto
 - Splash Screen cinematográfica e fundos especiais em todas as telas
+
+
+---
+
+## Fase 3 — Ecossistema Multiprofissional (CONCLUÍDO em 2026-12-19)
+
+- [x] Plataforma multiprofissional (Personal, Nutricionista, Lojista — 7 combinações com aprovação admin e `WorkspaceSwitcher`).
+- [x] Painel do Nutricionista (Dashboard, Pacientes, Anamnese, Biblioteca TACO + customizados, Construtor de Planos 3 modalidades, Agenda, Retenção).
+- [x] Área de Alimentação e Lista de Compras do Aluno (integrada a Minha Rotina).
+- [x] Painel do Lojista e Vitrine de Produtos Parceiros (fotos reais, cupons, campanhas opt-in, moderação, métricas honestas).
+- [x] Painel Admin expandido (Multiprofissional, Moderação, Pipeline Visual).
+- [x] Pipeline visual contínuo documentado e automatizado (`scripts/visual-pipeline/daily-queue.ts`).
+- [x] Auditoria independente de segurança/RBAC/nutrição remediada e validada (`57/57` testes, `107/107` rotas).
+
+### Próximos Passos / Pós-Fase 3
+- [ ] Gerar lotes de exercícios 3D conforme renovação de cota do Nano Banana.
+- [ ] Evoluir `NutritionAnamnesis` para `@@unique([nutritionistId, studentId])` quando suportar múltiplos nutricionistas simultâneos.
+- [ ] Conectar provedor real de e-mail/Web Push VAPID e HTTPS em produção.
+- [ ] Fora de escopo atual (próximas fases): checkout/gateway de pagamento próprio, logística, marketplace completo, Apple HealthKit / Google Health Connect / Strava / smartwatches.

@@ -24,6 +24,22 @@ const EVENT_TYPES = [
   "STUDENT_INACTIVE",
   "STUDENT_RETURNED",
   "PLAN_EXPIRING",
+  "MEAL_PLAN_PUBLISHED",
+  "MEAL_PLAN_UPDATED",
+  "MEAL_REMINDER",
+  "NUTRITION_CONSULTATION_SCHEDULED",
+  "NUTRITION_PLAN_EXPIRING",
+  "COMMERCIAL_OFFER",
+] as const;
+
+const PRODUCT_CATEGORIES = [
+  "SPORTS_APPAREL",
+  "GYM_ACCESSORIES",
+  "EQUIPMENT",
+  "RUNNING_GEAR",
+  "BOTTLES_SQUEEZES",
+  "SPORTS_NUTRITION",
+  "OTHER",
 ] as const;
 
 const preferenceSchema = z.object({
@@ -31,10 +47,14 @@ const preferenceSchema = z.object({
   pushEnabled: z.boolean().optional(),
   hydrationReminderEnabled: z.boolean().optional(),
   hydrationFrequencyMin: z.number().int().min(15).max(720).optional(),
+  mealRemindersEnabled: z.boolean().optional(),
   quietHoursEnabled: z.boolean().optional(),
   quietStartTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   quietEndTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   mutedTypes: z.array(z.enum(EVENT_TYPES)).optional(),
+  commercialOffersEnabled: z.boolean().optional(),
+  commercialCategories: z.array(z.enum(PRODUCT_CATEGORIES)).max(7).optional(),
+  commercialMaxPerWeek: z.number().int().min(1).max(14).optional(),
   pushSubscriptionJson: z
     .object({
       endpoint: z.string().url().startsWith("https://").max(1000),

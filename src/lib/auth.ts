@@ -1,10 +1,20 @@
 import { cookies, headers } from "next/headers";
-import type { UserRole } from "@/generated/prisma/client";
+import type {
+  ProfessionalApprovalStatus,
+  UserRole,
+} from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { generateOpaqueToken, sha256 } from "@/lib/crypto";
 
 export const SESSION_COOKIE_NAME = "academia_session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias
+
+export type WorkspaceKey =
+  | "ADMIN"
+  | "TRAINER"
+  | "NUTRITIONIST"
+  | "MERCHANT"
+  | "STUDENT";
 
 export interface SessionUser {
   id: string;
@@ -13,7 +23,15 @@ export interface SessionUser {
   role: UserRole;
   isActive: boolean;
   trainerId: string | null;
+  trainerApproved?: boolean;
+  nutritionistId?: string | null;
+  merchantId?: string | null;
   studentId: string | null;
+  availableWorkspaces?: WorkspaceKey[];
+  pendingProfiles?: Array<{
+    modality: "TRAINER" | "NUTRITIONIST" | "MERCHANT";
+    status: ProfessionalApprovalStatus;
+  }>;
 }
 
 export interface RequestMeta {
@@ -99,7 +117,9 @@ export async function validateSessionToken(
     include: {
       user: {
         include: {
-          trainerProfile: { select: { id: true } },
+          trainerProfile: { select: { id: true, approvalStatus: true } },
+          nutritionistProfile: { select: { id: true, approvalStatus: true } },
+          merchantProfile: { select: { id: true, approvalStatus: true } },
           studentProfile: { select: { id: true } },
         },
       },
@@ -125,14 +145,66 @@ export async function validateSessionToken(
       .catch(() => {});
   }
 
+  const trainerApproved =
+    session.user.trainerProfile?.approvalStatus === "APPROVED";
+  const nutritionistApproved =
+    session.user.nutritionistProfile?.approvalStatus === "APPROVED";
+  const merchantApproved =
+    session.user.merchantProfile?.approvalStatus === "APPROVED";
+
+  const availableWorkspaces: WorkspaceKey[] = [];
+  if (session.user.role === "ADMIN") availableWorkspaces.push("ADMIN");
+  if (trainerApproved) availableWorkspaces.push("TRAINER");
+  if (nutritionistApproved) availableWorkspaces.push("NUTRITIONIST");
+  if (merchantApproved) availableWorkspaces.push("MERCHANT");
+  if (session.user.studentProfile) availableWorkspaces.push("STUDENT");
+
+  const pendingProfiles: SessionUser["pendingProfiles"] = [];
+  if (
+    session.user.trainerProfile &&
+    session.user.trainerProfile.approvalStatus !== "APPROVED"
+  ) {
+    pendingProfiles.push({
+      modality: "TRAINER",
+      status: session.user.trainerProfile.approvalStatus,
+    });
+  }
+  if (
+    session.user.nutritionistProfile &&
+    session.user.nutritionistProfile.approvalStatus !== "APPROVED"
+  ) {
+    pendingProfiles.push({
+      modality: "NUTRITIONIST",
+      status: session.user.nutritionistProfile.approvalStatus,
+    });
+  }
+  if (
+    session.user.merchantProfile &&
+    session.user.merchantProfile.approvalStatus !== "APPROVED"
+  ) {
+    pendingProfiles.push({
+      modality: "MERCHANT",
+      status: session.user.merchantProfile.approvalStatus,
+    });
+  }
+
   return {
     id: session.user.id,
     email: session.user.email,
     name: session.user.name,
     role: session.user.role,
     isActive: session.user.isActive,
-    trainerId: session.user.trainerProfile?.id ?? null,
+    trainerId: trainerApproved ? session.user.trainerProfile?.id ?? null : null,
+    trainerApproved,
+    nutritionistId: nutritionistApproved
+      ? session.user.nutritionistProfile?.id ?? null
+      : null,
+    merchantId: merchantApproved
+      ? session.user.merchantProfile?.id ?? null
+      : null,
     studentId: session.user.studentProfile?.id ?? null,
+    availableWorkspaces,
+    pendingProfiles,
   };
 }
 

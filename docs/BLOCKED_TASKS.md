@@ -11,3 +11,14 @@ Nenhuma funcionalidade obrigatória de código da Fase 2 está bloqueada. Os ite
 | `BLK-03` | Web Push real com aplicativo fechado (Android/iOS) | Requer configuração de `NEXT_PUBLIC_VAPID_PUBLIC_KEY` no ambiente de servidor e, no iOS (>= 16.4), PWA instalada na Tela de Início | Infra / Dispositivo físico | Configurar par de chaves VAPID no `.env` de produção e validar inscrição/entrega em Android Chrome e iOS Safari. |
 | `BLK-04` | GPS contínuo e Audio Cues Bluetooth com tela bloqueada | Limitação nativa de browsers/PWA no iOS e Doze Mode no Android (documentada em `docs/GPS_POC_REPORT.md`) | Capacitor / Dispositivo físico | Encapsular frontend com `@capacitor-community/background-geolocation` alimentando `ingestGpsSample()` e validar em campo. |
 | `BLK-05` | Validação final de produção e push/deploy remoto | Requer autorização explícita do proprietário (`SESSION_SECRET`, `AUTH_SECRET`, `RESEND_API_KEY`, domínio HTTPS) | Proprietário / DevOps | Autorizar commit/push e configurar `.env` de produção seguindo `docs/DEPLOY_PRODUCAO.md`. |
+
+
+---
+
+## Itens Bloqueados / Diferidos — Atualização Fase 3 (2026-12-19)
+
+| Item | Motivo | Impacto | Desbloqueio |
+| --- | --- | --- | --- |
+| Geração em lote de imagens/GIFs 3D de exercícios (`1328` pendentes) | Cota do Gemini Nano Banana | Nenhum bloqueio no app (estados alternativos e pipeline contínuo operacionais) | Executar `scripts/visual-pipeline/daily-queue.ts --batch-size=10` quando a cota renovar |
+| Ilustrações opcionais de alimentos (`docs/NUTRITION_MEDIA_QUEUE.md`) | Prioridade atrás da biblioteca de exercícios + cota | Nenhum (biblioteca TACO usa ícones/badges limpos) | Após avanço da biblioteca de exercícios |
+| Múltiplas anamneses nutricionais simultâneas (`@@unique([nutritionistId, studentId])`) | Melhoria estrutural futura (hoje app-layer isola por `nutritionistId` com `403`) | Apenas se um paciente tiver 2+ nutricionistas simultâneos | Migration aditiva em próxima fase |

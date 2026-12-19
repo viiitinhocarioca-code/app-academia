@@ -15,6 +15,8 @@ datasource db {
 enum UserRole {
   ADMIN
   TRAINER
+  NUTRITIONIST
+  MERCHANT
   STUDENT
 }
 
@@ -118,6 +120,111 @@ enum NotificationEventType {
   STUDENT_INACTIVE
   STUDENT_RETURNED
   PLAN_EXPIRING
+  MEAL_PLAN_PUBLISHED
+  MEAL_PLAN_UPDATED
+  MEAL_REMINDER
+  NUTRITION_CONSULTATION_SCHEDULED
+  NUTRITION_PLAN_EXPIRING
+  COMMERCIAL_OFFER
+}
+
+enum ProfessionalApprovalStatus {
+  PENDING
+  APPROVED
+  SUSPENDED
+  INACTIVE
+}
+
+enum FoodCategory {
+  CEREAL
+  CARB
+  PROTEIN
+  FRUIT
+  VEGETABLE
+  LEGUME
+  DAIRY
+  FAT
+  BEVERAGE
+  INDUSTRIALIZED
+  PREPARATION
+  OTHER
+}
+
+enum FoodPreparationState {
+  RAW
+  COOKED
+  GRILLED
+  BAKED
+  BOILED
+  ROASTED
+  FRESH
+  PREPARED
+}
+
+enum MealPrescriptionModality {
+  FIXED
+  MULTIPLE_OPTIONS
+  FLEXIBLE_GROUPS
+}
+
+enum MealPlanStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum MealSlotType {
+  BREAKFAST
+  MORNING_SNACK
+  LUNCH
+  AFTERNOON_SNACK
+  PRE_WORKOUT
+  POST_WORKOUT
+  DINNER
+  SUPPER
+  CUSTOM
+}
+
+enum NutritionAppointmentStatus {
+  SCHEDULED
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+  RESCHEDULED
+}
+
+enum ProductCategory {
+  SPORTS_APPAREL
+  GYM_ACCESSORIES
+  EQUIPMENT
+  RUNNING_GEAR
+  BOTTLES_SQUEEZES
+  SPORTS_NUTRITION
+  OTHER
+}
+
+enum ProductModerationStatus {
+  ACTIVE
+  INACTIVE
+  PENDING_REVIEW
+  FLAGGED
+  REMOVED
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  PAUSED
+}
+
+enum ShoppingCategory {
+  PRODUCE
+  PROTEINS
+  CEREALS
+  DAIRY
+  GROCERY
+  OTHER
 }
 
 enum ScheduledNotificationStatus {
@@ -207,6 +314,8 @@ model User {
   updatedAt     DateTime  @updatedAt
 
   trainerProfile         TrainerProfile?
+  nutritionistProfile    NutritionistProfile?
+  merchantProfile        MerchantProfile?
   studentProfile         StudentProfile?
   sessions               Session[]
   passwordResetTokens    PasswordResetToken[]
@@ -214,6 +323,8 @@ model User {
   notifications          Notification[]
   scheduledNotifications ScheduledNotification[]
   notificationPreference NotificationPreference?
+  productFavorites       ProductFavorite[]
+  productReports         ProductReport[]
 }
 
 model Session {
@@ -245,13 +356,17 @@ model PasswordResetToken {
 }
 
 model TrainerProfile {
-  id        String   @id @default(cuid())
-  userId    String   @unique
-  cref      String?
-  bio       String?
-  brandName String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id             String                     @id @default(cuid())
+  userId         String                     @unique
+  cref           String?
+  bio            String?
+  brandName      String?
+  approvalStatus ProfessionalApprovalStatus @default(APPROVED)
+  planTier       String                     @default("FREE")
+  maxClients     Int                        @default(30)
+  enabledModules String[]                   @default(["TRAINING"])
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   studentLinks     TrainerStudent[]
@@ -308,6 +423,13 @@ model StudentProfile {
   achievements              StudentAchievement[]
   xpTransactions            XpTransaction[]
   challenges                StudentChallenge[]
+  nutritionistLinks         NutritionistPatient[]
+  nutritionAnamnesis        NutritionAnamnesis?
+  mealPlans                 MealPlan[]
+  mealLogs                  MealLog[]
+  shoppingLists             ShoppingList[]
+  nutritionAppointments     NutritionAppointment[]
+  nutritionistFollowUps     NutritionistFollowUp[]
 }
 
 model TrainerStudent {
@@ -390,6 +512,7 @@ model Exercise {
   translationReviewedAt DateTime?
   translationReviewedBy String?
   isActive              Boolean    @default(true)
+  mediaPriority         Int        @default(50)
   createdAt             DateTime   @default(now())
   updatedAt             DateTime   @updatedAt
 
@@ -866,6 +989,10 @@ model NotificationPreference {
   quietStartTime           String                  @default("22:00")
   quietEndTime             String                  @default("07:00")
   mutedTypes               NotificationEventType[] @default([])
+  commercialOffersEnabled  Boolean                 @default(false)
+  commercialCategories     ProductCategory[]       @default([])
+  commercialMaxPerWeek     Int                     @default(3)
+  mealRemindersEnabled     Boolean                 @default(true)
   pushSubscriptionJson     Json?
   updatedAt                DateTime                @updatedAt
 
@@ -1102,4 +1229,455 @@ model StudentChallenge {
 
   @@unique([studentId, code, startDate])
   @@index([studentId, status, endDate])
+}
+
+// ─── Fase 3: Ecossistema Multiprofissional, Nutrição & Lojistas ───
+
+model NutritionistProfile {
+  id             String                     @id @default(cuid())
+  userId         String                     @unique
+  crn            String?
+  bio            String?
+  clinicName     String?
+  approvalStatus ProfessionalApprovalStatus @default(PENDING)
+  planTier       String                     @default("FREE")
+  maxPatients    Int                        @default(30)
+  enabledModules String[]                   @default(["NUTRITION"])
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  user              User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  patientLinks      NutritionistPatient[]
+  invites           ProfessionalInvite[]
+  customFoods       FoodItem[]
+  foodFavorites     FoodFavorite[]
+  mealPlanTemplates MealPlanTemplate[]
+  mealPlans         MealPlan[]
+  appointments      NutritionAppointment[]
+  anamneses         NutritionAnamnesis[]
+  retentionConfig   NutritionistRetentionConfig?
+  followUps         NutritionistFollowUp[]
+}
+
+model MerchantProfile {
+  id             String                     @id @default(cuid())
+  userId         String                     @unique
+  businessName   String
+  legalName      String?
+  documentNumber String?
+  logoUrl        String?
+  description    String?
+  category       String?
+  address        String?
+  city           String?
+  state          String?
+  openingHours   String?
+  whatsapp       String?
+  websiteUrl     String?
+  instagramUrl   String?
+  approvalStatus ProfessionalApprovalStatus @default(PENDING)
+  planTier       String                     @default("FREE")
+  maxProducts    Int                        @default(50)
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products  Product[]
+  coupons   MerchantCoupon[]
+  campaigns CommercialCampaign[]
+
+  @@index([approvalStatus])
+  @@index([city, state])
+}
+
+model NutritionistPatient {
+  id             String     @id @default(cuid())
+  nutritionistId String
+  studentId      String
+  status         LinkStatus @default(ACTIVE)
+  startedAt      DateTime   @default(now())
+  endedAt        DateTime?
+  createdAt      DateTime   @default(now())
+
+  nutritionist NutritionistProfile @relation(fields: [nutritionistId], references: [id], onDelete: Cascade)
+  student      StudentProfile      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([nutritionistId, studentId])
+  @@index([nutritionistId, status])
+  @@index([studentId, status])
+}
+
+model ProfessionalInvite {
+  id             String    @id @default(cuid())
+  modality       UserRole
+  trainerId      String?
+  nutritionistId String?
+  email          String?
+  inviteCode     String    @unique
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  acceptedById   String?
+  createdAt      DateTime  @default(now())
+
+  nutritionist NutritionistProfile? @relation(fields: [nutritionistId], references: [id], onDelete: Cascade)
+
+  @@index([modality, inviteCode])
+  @@index([nutritionistId])
+}
+
+model NutritionistRetentionConfig {
+  id                            String   @id @default(cuid())
+  nutritionistId                String   @unique
+  daysWithoutAccessAlert        Int      @default(5)
+  daysWithoutMealLogAlert       Int      @default(4)
+  planExpiringDaysAhead         Int      @default(7)
+  assessmentOverdueDays         Int      @default(30)
+  ruleNoAccessEnabled           Boolean  @default(true)
+  ruleNoMealLogEnabled          Boolean  @default(true)
+  ruleMissedAppointmentEnabled  Boolean  @default(true)
+  rulePlanExpiringEnabled       Boolean  @default(true)
+  ruleAssessmentOverdueEnabled  Boolean  @default(true)
+  updatedAt                     DateTime @updatedAt
+
+  nutritionist NutritionistProfile @relation(fields: [nutritionistId], references: [id], onDelete: Cascade)
+}
+
+model NutritionistFollowUp {
+  id             String    @id @default(cuid())
+  nutritionistId String
+  studentId      String
+  category       String
+  channel        String
+  summary        String
+  outcome        String?
+  nextActionDate DateTime?
+  createdAt      DateTime  @default(now())
+
+  nutritionist NutritionistProfile @relation(fields: [nutritionistId], references: [id], onDelete: Cascade)
+  student      StudentProfile      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([nutritionistId, studentId, createdAt])
+}
+
+model NutritionAnamnesis {
+  id                      String   @id @default(cuid())
+  studentId               String   @unique
+  nutritionistId          String
+  goals                   String?
+  eatingHabits            String?
+  dailyRoutine            String?
+  mealTimesJson           Json     @default("[]")
+  foodPreferences         String?
+  foodAversions           String?
+  dietaryRestrictions     String[] @default([])
+  allergies               String[] @default([])
+  intolerances            String[] @default([])
+  clinicalNotes           String?
+  medicationsSupplements  String?
+  professionalNotes       String?
+  customQuestionsJson     Json     @default("[]")
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  student      StudentProfile      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  nutritionist NutritionistProfile @relation(fields: [nutritionistId], references: [id], onDelete: Cascade)
+
+  @@index([nutritionistId, studentId])
+}
+
+model FoodItem {
+  id                       String               @id @default(cuid())
+  nutritionistId           String?
+  slug                     String               @unique
+  name                     String
+  synonyms                 String[]             @default([])
+  category                 FoodCategory
+  shoppingCategory         ShoppingCategory     @default(OTHER)
+  preparationState         FoodPreparationState @default(COOKED)
+  sourceName               String
+  sourceAttribution        String?
+  referenceGrams           Float                @default(100)
+  energyKcal               Float
+  carbsGrams               Float
+  proteinGrams             Float
+  fatGrams                 Float
+  fiberGrams               Float?
+  sodiumMg                 Float?
+  householdMeasuresJson    Json                 @default("[]")
+  allergenTags             String[]             @default([])
+  intoleranceTags          String[]             @default([])
+  ingredientsList          String[]             @default([])
+  purchaseConversionFactor Float?
+  imageUrl                 String?
+  notes                    String?
+  isActive                 Boolean              @default(true)
+  createdAt                DateTime             @default(now())
+  updatedAt                DateTime             @updatedAt
+
+  nutritionist NutritionistProfile? @relation(fields: [nutritionistId], references: [id], onDelete: SetNull)
+  favorites    FoodFavorite[]
+
+  @@index([name])
+  @@index([category])
+  @@index([nutritionistId])
+}
+
+model FoodFavorite {
+  id             String   @id @default(cuid())
+  nutritionistId String
+  foodItemId     String
+  createdAt      DateTime @default(now())
+
+  nutritionist NutritionistProfile @relation(fields: [nutritionistId], references: [id], onDelete: Cascade)
+  foodItem     FoodItem            @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+
+  @@unique([nutritionistId, foodItemId])
+}
+
+model MealPlanTemplate {
+  id             String   @id @default(cuid())
+  nutritionistId String
+  name           String
+  goal           String?
+  notes          String?
+  mealsJson      Json     @default("[]")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  nutritionist NutritionistProfile @relation(fields: [nutritionistId], references: [id], onDelete: Cascade)
+
+  @@index([nutritionistId])
+}
+
+model MealPlan {
+  id                    String         @id @default(cuid())
+  nutritionistId        String
+  studentId             String
+  name                  String
+  goal                  String?
+  status                MealPlanStatus @default(DRAFT)
+  version               Int            @default(1)
+  validFrom             String?
+  validUntil            String?
+  generalGuidelines     String?
+  restrictionsJson      Json           @default("[]")
+  targetsJson           Json           @default("{}")
+  showCaloriesToStudent Boolean        @default(false)
+  showMacrosToStudent   Boolean        @default(false)
+  safetyWarningsJson    Json           @default("[]")
+  publishedAt           DateTime?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  nutritionist NutritionistProfile @relation(fields: [nutritionistId], references: [id], onDelete: Cascade)
+  student      StudentProfile      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  meals        MealPlanMeal[]
+  logs         MealLog[]
+
+  @@index([nutritionistId, studentId, status])
+  @@index([studentId, status])
+}
+
+model MealPlanMeal {
+  id             String                  @id @default(cuid())
+  mealPlanId     String
+  slotType       MealSlotType
+  title          String
+  scheduledTime  String?
+  orderIndex     Int                     @default(0)
+  modality       MealPrescriptionModality @default(FIXED)
+  notes          String?
+  configJson     Json                    @default("{}")
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  mealPlan MealPlan  @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
+  logs     MealLog[]
+
+  @@index([mealPlanId, orderIndex])
+}
+
+model MealLog {
+  id                String    @id @default(cuid())
+  studentId         String
+  mealPlanId        String?
+  mealPlanMealId    String?
+  planVersion       Int?
+  mealTitleSnapshot String
+  localDate         String
+  loggedTime        String?
+  selectedOption    String?
+  itemsJson         Json      @default("[]")
+  offPlanItemsJson  Json      @default("[]")
+  isPartial         Boolean   @default(false)
+  photoUrl          String?
+  notes             String?
+  clientMutationId  String?   @unique
+  loggedAt          DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  mealPlan     MealPlan?      @relation(fields: [mealPlanId], references: [id], onDelete: SetNull)
+  mealPlanMeal MealPlanMeal?  @relation(fields: [mealPlanMealId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, localDate])
+  @@index([mealPlanId])
+}
+
+model ShoppingList {
+  id        String   @id @default(cuid())
+  studentId String
+  title     String
+  startDate String
+  endDate   String
+  itemsJson Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+}
+
+model NutritionAppointment {
+  id            String                     @id @default(cuid())
+  nutritionistId String
+  studentId     String
+  scheduledDate String
+  scheduledTime String
+  durationMin   Int                        @default(45)
+  status        NutritionAppointmentStatus @default(SCHEDULED)
+  title         String                     @default("Consulta Nutricional")
+  privateNotes  String?
+  studentNotes  String?
+  returnDate    String?
+  routineItemId String?
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+
+  nutritionist NutritionistProfile @relation(fields: [nutritionistId], references: [id], onDelete: Cascade)
+  student      StudentProfile      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([nutritionistId, scheduledDate])
+  @@index([studentId, scheduledDate])
+}
+
+model Product {
+  id                String                  @id @default(cuid())
+  merchantId        String
+  name              String
+  description       String
+  category          ProductCategory
+  brand             String?
+  imageUrls         String[]                @default([])
+  originalPriceCents Int
+  promoPriceCents   Int?
+  isAvailable       Boolean                 @default(true)
+  offerValidUntil   DateTime?
+  purchaseUrl       String
+  supportUrl        String?
+  additionalInfo    String?
+  moderationStatus  ProductModerationStatus @default(ACTIVE)
+  moderationReason  String?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  merchant  MerchantProfile        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  favorites ProductFavorite[]
+  reports   ProductReport[]
+  metrics   CommercialMetricEvent[]
+
+  @@index([merchantId, moderationStatus])
+  @@index([category, moderationStatus])
+}
+
+model ProductFavorite {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+}
+
+model ProductReport {
+  id          String   @id @default(cuid())
+  productId   String
+  reporterId  String
+  reason      String
+  details     String?
+  status      String   @default("OPEN")
+  resolution  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  product  Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  reporter User    @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+}
+
+model MerchantCoupon {
+  id                 String   @id @default(cuid())
+  merchantId         String
+  campaignName       String
+  code               String
+  description        String?
+  discountLabel      String
+  rules              String?
+  productIds         String[] @default([])
+  targetUrl          String?
+  startsAt           DateTime
+  endsAt             DateTime
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  merchant MerchantProfile @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, code])
+  @@index([merchantId, isActive, endsAt])
+}
+
+model CommercialCampaign {
+  id              String            @id @default(cuid())
+  merchantId      String
+  title           String
+  description     String
+  productId       String?
+  couponId        String?
+  imageUrl        String?
+  targetCategories ProductCategory[] @default([])
+  startsAt        DateTime
+  endsAt          DateTime
+  sendAt          DateTime?
+  status          CampaignStatus    @default(DRAFT)
+  sentCount       Int               @default(0)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  merchant MerchantProfile @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, status, endsAt])
+}
+
+model CommercialMetricEvent {
+  id          String   @id @default(cuid())
+  productId   String?
+  merchantId  String
+  couponId    String?
+  campaignId  String?
+  eventType   String
+  actorHash   String
+  dedupeKey   String   @unique
+  createdAt   DateTime @default(now())
+
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([merchantId, eventType, createdAt])
+  @@index([productId, eventType])
 }

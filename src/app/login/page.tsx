@@ -31,8 +31,14 @@ export default function LoginPage() {
         return;
       }
 
-      if (data.user?.role === "TRAINER" || data.user?.role === "ADMIN") {
+      if (data.user?.role === "ADMIN") {
+        router.push("/admin");
+      } else if (data.user?.trainerId && data.user?.trainerApproved !== false) {
         router.push("/personal");
+      } else if (data.user?.nutritionistId) {
+        router.push("/nutri");
+      } else if (data.user?.merchantId) {
+        router.push("/lojista");
       } else {
         router.push("/app");
       }
@@ -134,6 +140,15 @@ const ALLOW_DEMO_SEED = process.env.NODE_ENV !== "production";
               <Lock className="h-4 w-4" />
               Entrar na conta
             </Button>
+
+            <div className="pt-2 text-center">
+              <Link
+                href="/cadastro-profissional"
+                className="inline-flex min-h-[40px] items-center text-xs font-medium text-[#CDFA48] hover:underline"
+              >
+                Sou profissional (Personal, Nutricionista ou Lojista)
+              </Link>
+            </div>
           </form>
 
           {ALLOW_DEMO_SEED && (
