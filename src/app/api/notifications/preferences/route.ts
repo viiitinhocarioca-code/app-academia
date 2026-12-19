@@ -10,12 +10,19 @@ import { requireAuth } from "@/modules/tenant/guard";
 const EVENT_TYPES = [
   "WORKOUT_PUBLISHED",
   "WORKOUT_UPDATED",
+  "WORKOUT_SCHEDULED",
+  "WORKOUT_COMPLETED",
+  "FEEDBACK_RECEIVED",
   "RUNNING_SCHEDULED",
   "RUNNING_GOAL_COMPLETED",
   "HYDRATION_REMINDER",
   "ASSESSMENT_AVAILABLE",
   "REASSESSMENT_UPCOMING",
+  "CONSULTATION_SCHEDULED",
+  "DAILY_GOAL_COMPLETED",
+  "ACHIEVEMENT_UNLOCKED",
   "STUDENT_INACTIVE",
+  "STUDENT_RETURNED",
   "PLAN_EXPIRING",
 ] as const;
 
@@ -28,7 +35,18 @@ const preferenceSchema = z.object({
   quietStartTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   quietEndTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   mutedTypes: z.array(z.enum(EVENT_TYPES)).optional(),
-  pushSubscriptionJson: z.record(z.string(), z.unknown()).nullable().optional(),
+  pushSubscriptionJson: z
+    .object({
+      endpoint: z.string().url().startsWith("https://").max(1000),
+      keys: z
+        .object({
+          p256dh: z.string().max(300),
+          auth: z.string().max(300),
+        })
+        .optional(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export async function GET() {

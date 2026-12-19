@@ -55,3 +55,38 @@
 .safe-top {
   padding-top: max(12px, env(safe-area-inset-top));
 }
+
+@keyframes apexWaveDriftFront {
+  0% {
+    transform: translateX(0px);
+  }
+  100% {
+    transform: translateX(-200px);
+  }
+}
+
+@keyframes apexWaveDriftBack {
+  0% {
+    transform: translateX(-200px);
+  }
+  100% {
+    transform: translateX(0px);
+  }
+}
+
+@keyframes apexBubbleRise {
+  0% {
+    transform: translateY(0px) scale(0.8);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  85% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(-130px) scale(1.15);
+    opacity: 0;
+  }
+}

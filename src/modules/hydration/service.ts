@@ -1,12 +1,14 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { recordAuditLog } from "@/lib/audit";
 import { db } from "@/lib/db";
 import {
+  addDaysToLocalDate,
   formatLocalDate,
   getMonthDateRange,
   getWeekDateRange,
   normalizeTimezone,
 } from "@/lib/timezone";
-import { HttpError } from "@/modules/tenant/guard";
+import { assertTrainerOwnsStudent, HttpError } from "@/modules/tenant/guard";
 import {
   computeHydrationProgress,
   DEFAULT_HYDRATION_CONTAINERS,
@@ -19,6 +21,7 @@ import {
 } from "./contracts";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 function parseContainers(raw: unknown): HydrationContainerPreset[] {
   if (!Array.isArray(raw) || raw.length === 0) {
@@ -54,6 +57,10 @@ function serializeGoal(goal: {
   dailyTargetMl: number;
   reminderEnabled: boolean;
   reminderIntervalMin: number;
+  reminderStartTime: string;
+  reminderEndTime: string;
+  reminderDaysOfWeek: number[];
+  suspendWhenGoalMet: boolean;
   quietStartHour: number;
   quietEndHour: number;
   containersJson: unknown;
@@ -62,6 +69,13 @@ function serializeGoal(goal: {
     dailyTargetMl: goal.dailyTargetMl,
     reminderEnabled: goal.reminderEnabled,
     reminderIntervalMin: goal.reminderIntervalMin,
+    reminderStartTime: goal.reminderStartTime || "08:00",
+    reminderEndTime: goal.reminderEndTime || "21:00",
+    reminderDaysOfWeek:
+      goal.reminderDaysOfWeek && goal.reminderDaysOfWeek.length > 0
+        ? goal.reminderDaysOfWeek
+        : [0, 1, 2, 3, 4, 5, 6],
+    suspendWhenGoalMet: goal.suspendWhenGoalMet ?? true,
     quietStartHour: goal.quietStartHour,
     quietEndHour: goal.quietEndHour,
     containers: parseContainers(goal.containersJson),
@@ -88,19 +102,24 @@ function serializeLog(log: {
   };
 }
 
+function computeDeltaPercent(currentAvg: number, previousAvg: number): number | null {
+  if (previousAvg <= 0) return null;
+  return Math.round(((currentAvg - previousAvg) / previousAvg) * 100);
+}
+
 export async function ensureHydrationGoal(studentId: string) {
-  const existing = await db.hydrationGoal.findUnique({
+  return db.hydrationGoal.upsert({
     where: { studentId },
-  });
-  if (existing) {
-    return existing;
-  }
-  return db.hydrationGoal.create({
-    data: {
+    update: {},
+    create: {
       studentId,
       dailyTargetMl: 2500,
       reminderEnabled: true,
       reminderIntervalMin: 120,
+      reminderStartTime: "08:00",
+      reminderEndTime: "21:00",
+      reminderDaysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+      suspendWhenGoalMet: true,
       quietStartHour: 22,
       quietEndHour: 7,
       containersJson: DEFAULT_HYDRATION_CONTAINERS as unknown as Prisma.InputJsonValue,
@@ -119,6 +138,63 @@ async function getStudentTimezone(studentId: string): Promise<string> {
   return normalizeTimezone(profile.timezone);
 }
 
+async function handleHydrationSideEffects(studentId: string, localDate: string) {
+  try {
+    const [goal, agg, profile] = await Promise.all([
+      ensureHydrationGoal(studentId),
+      db.hydrationLog.aggregate({
+        where: { studentId, localDate, deletedAt: null },
+        _sum: { volumeMl: true },
+      }),
+      db.studentProfile.findUnique({
+        where: { id: studentId },
+        select: { userId: true },
+      }),
+    ]);
+
+    const total = agg._sum.volumeMl ?? 0;
+    if (total >= goal.dailyTargetMl && profile && goal.suspendWhenGoalMet) {
+      // Suspende apenas lembretes de hidratação pendentes do próprio dia local (preserva dias futuros)
+      const dayStartUtc = new Date(`${localDate}T00:00:00.000Z`);
+      const dayEndUtc = new Date(`${localDate}T23:59:59.999Z`);
+      dayStartUtc.setUTCHours(dayStartUtc.getUTCHours() - 14);
+      dayEndUtc.setUTCHours(dayEndUtc.getUTCHours() + 14);
+      const pendingToday = await db.scheduledNotification.findMany({
+        where: {
+          userId: profile.userId,
+          type: "HYDRATION_REMINDER",
+          status: "PENDING",
+          scheduledFor: { gte: dayStartUtc, lte: dayEndUtc },
+        },
+        select: { id: true, scheduledFor: true },
+      });
+      const tzProfile = await db.studentProfile.findUnique({
+        where: { id: studentId },
+        select: { timezone: true },
+      });
+      const tz = normalizeTimezone(tzProfile?.timezone);
+      const idsForLocalDate = pendingToday
+        .filter((row) => formatLocalDate(row.scheduledFor, tz) === localDate)
+        .map((row) => row.id);
+      if (idsForLocalDate.length > 0) {
+        await db.scheduledNotification.updateMany({
+          where: { id: { in: idsForLocalDate } },
+          data: { status: "SKIPPED" },
+        });
+      }
+    }
+
+    if (total >= goal.dailyTargetMl) {
+      const { evaluateStudentGamification } = await import(
+        "@/modules/gamification/service"
+      );
+      await evaluateStudentGamification(studentId, { notify: true });
+    }
+  } catch (err) {
+    console.warn("[HYDRATION_SIDE_EFFECT_WARNING]", err);
+  }
+}
+
 export async function getStudentHydrationDashboard(
   studentId: string,
   anchorDate?: string,
@@ -133,8 +209,13 @@ export async function getStudentHydrationDashboard(
   const goal = serializeGoal(goalRecord);
 
   const week = getWeekDateRange(todayDate);
+  const prevWeek = getWeekDateRange(addDaysToLocalDate(week.startDate, -7));
   const month = getMonthDateRange(todayDate);
-  const queryStart = week.startDate < month.startDate ? week.startDate : month.startDate;
+  const prevMonthAnchor = addDaysToLocalDate(month.startDate, -1);
+  const prevMonth = getMonthDateRange(prevMonthAnchor);
+
+  const candidates = [week.startDate, prevWeek.startDate, month.startDate, prevMonth.startDate];
+  const queryStart = candidates.sort()[0];
   const queryEnd = week.endDate > month.endDate ? week.endDate : month.endDate;
 
   const logs = await db.hydrationLog.findMany({
@@ -178,6 +259,27 @@ export async function getStudentHydrationDashboard(
     };
   });
 
+  const weekLoggedDays = weeklySummary.filter((d) => d.entriesCount > 0);
+  const weekAverageDailyMl =
+    weekLoggedDays.length > 0
+      ? Math.round(
+          weekLoggedDays.reduce((s, d) => s + d.totalMl, 0) / weekLoggedDays.length,
+        )
+      : 0;
+  const weekDaysGoalMet = weeklySummary.filter(
+    (d) => d.totalMl >= goal.dailyTargetMl,
+  ).length;
+
+  const prevWeekLogged = prevWeek.dates
+    .map((d) => totalsByDate.get(d))
+    .filter((x): x is { totalMl: number; count: number } => Boolean(x && x.count > 0));
+  const previousWeekAverageMl =
+    prevWeekLogged.length > 0
+      ? Math.round(
+          prevWeekLogged.reduce((s, d) => s + d.totalMl, 0) / prevWeekLogged.length,
+        )
+      : 0;
+
   const monthPrefix = todayDate.slice(0, 7);
   const monthDaysCount = Number(month.endDate.slice(8, 10)) || 30;
   const monthDays: HydrationDaySummaryDTO[] = [];
@@ -201,6 +303,25 @@ export async function getStudentHydrationDashboard(
     });
   }
 
+  const prevMonthPrefix = prevMonth.startDate.slice(0, 7);
+  const prevMonthDaysCount = Number(prevMonth.endDate.slice(8, 10)) || 30;
+  let prevMonthTotalMl = 0;
+  let prevMonthLoggedDays = 0;
+  for (let day = 1; day <= prevMonthDaysCount; day++) {
+    const dStr = `${prevMonthPrefix}-${String(day).padStart(2, "0")}`;
+    const st = totalsByDate.get(dStr);
+    if (st && st.count > 0) {
+      prevMonthTotalMl += st.totalMl;
+      prevMonthLoggedDays += 1;
+    }
+  }
+  const previousMonthAverageMl =
+    prevMonthLoggedDays > 0 ? Math.round(prevMonthTotalMl / prevMonthLoggedDays) : 0;
+  const monthAverageDailyMl =
+    daysWithLogs > 0 ? Math.round(monthTotalMl / daysWithLogs) : 0;
+
+  const lastLoggedAt = todayLogs[0]?.loggedAt ?? null;
+
   return {
     todayDate,
     timezone,
@@ -208,15 +329,26 @@ export async function getStudentHydrationDashboard(
     todayTotalMl: todayStats.totalMl,
     todayPercent: progress.percent,
     remainingMl: progress.remainingMl,
+    lastLoggedAt,
     todayLogs,
     weeklySummary,
+    weeklyStats: {
+      averageDailyMl: weekAverageDailyMl,
+      previousWeekAverageMl,
+      deltaPercent: computeDeltaPercent(weekAverageDailyMl, previousWeekAverageMl),
+      daysGoalMet: weekDaysGoalMet,
+      goalMetPercent: Math.round((weekDaysGoalMet / 7) * 100),
+    },
     monthlySummary: {
       monthPrefix,
       totalMl: monthTotalMl,
       daysWithLogs,
       daysGoalMet,
-      averageDailyMl:
-        daysWithLogs > 0 ? Math.round(monthTotalMl / daysWithLogs) : 0,
+      goalMetPercent:
+        daysWithLogs > 0 ? Math.round((daysGoalMet / daysWithLogs) * 100) : 0,
+      averageDailyMl: monthAverageDailyMl,
+      previousMonthAverageMl,
+      deltaPercent: computeDeltaPercent(monthAverageDailyMl, previousMonthAverageMl),
       days: monthDays,
     },
   };
@@ -228,6 +360,10 @@ export async function updateHydrationGoal(
     dailyTargetMl?: number;
     reminderEnabled?: boolean;
     reminderIntervalMin?: number;
+    reminderStartTime?: string;
+    reminderEndTime?: string;
+    reminderDaysOfWeek?: number[];
+    suspendWhenGoalMet?: boolean;
     quietStartHour?: number;
     quietEndHour?: number;
     containers?: HydrationContainerPreset[];
@@ -248,6 +384,24 @@ export async function updateHydrationGoal(
     ? parseContainers(input.containers)
     : parseContainers(current.containersJson);
 
+  const safeStart =
+    input.reminderStartTime && TIME_PATTERN.test(input.reminderStartTime)
+      ? input.reminderStartTime
+      : current.reminderStartTime;
+  const safeEnd =
+    input.reminderEndTime && TIME_PATTERN.test(input.reminderEndTime)
+      ? input.reminderEndTime
+      : current.reminderEndTime;
+  const safeDays = input.reminderDaysOfWeek
+    ? Array.from(
+        new Set(
+          input.reminderDaysOfWeek
+            .map((d) => Math.round(d))
+            .filter((d) => d >= 0 && d <= 6),
+        ),
+      ).sort()
+    : current.reminderDaysOfWeek;
+
   const updated = await db.hydrationGoal.update({
     where: { studentId },
     data: {
@@ -260,6 +414,10 @@ export async function updateHydrationGoal(
         input.reminderIntervalMin !== undefined
           ? Math.max(15, Math.min(480, Math.round(input.reminderIntervalMin)))
           : current.reminderIntervalMin,
+      reminderStartTime: safeStart,
+      reminderEndTime: safeEnd,
+      reminderDaysOfWeek: safeDays.length > 0 ? safeDays : [0, 1, 2, 3, 4, 5, 6],
+      suspendWhenGoalMet: input.suspendWhenGoalMet ?? current.suspendWhenGoalMet,
       quietStartHour:
         input.quietStartHour !== undefined
           ? Math.max(0, Math.min(23, Math.round(input.quietStartHour)))
@@ -273,6 +431,31 @@ export async function updateHydrationGoal(
   });
 
   return serializeGoal(updated);
+}
+
+/**
+ * Permite ao personal trainer autorizado ajustar a meta diária de hidratação do aluno
+ * (sem recomendações clínicas automáticas).
+ */
+export async function updateStudentHydrationGoalByTrainer(
+  trainerId: string,
+  studentId: string,
+  actorUserId: string,
+  dailyTargetMl: number,
+): Promise<HydrationGoalDTO> {
+  await assertTrainerOwnsStudent(trainerId, studentId, actorUserId);
+  const updated = await updateHydrationGoal(studentId, { dailyTargetMl });
+
+  await recordAuditLog({
+    actorUserId,
+    trainerId,
+    action: "HYDRATION_GOAL_UPDATED_BY_TRAINER",
+    entityType: "HydrationGoal",
+    entityId: studentId,
+    metadata: { studentId, dailyTargetMl: updated.dailyTargetMl },
+  });
+
+  return updated;
 }
 
 export async function logHydrationIntake(
@@ -310,17 +493,38 @@ export async function logHydrationIntake(
       ? input.localDate
       : formatLocalDate(safeLoggedAt, timezone);
 
-  const created = await db.hydrationLog.create({
-    data: {
-      studentId,
-      volumeMl: Math.max(10, Math.min(5000, Math.round(input.volumeMl))),
-      containerLabel: input.containerLabel.trim().slice(0, 60) || "Água",
-      localDate: safeLocalDate,
-      loggedAt: safeLoggedAt,
-      clientMutationId: input.clientMutationId ?? null,
-      notes: input.notes?.trim().slice(0, 200) || null,
-    },
-  });
+  let created;
+  try {
+    created = await db.hydrationLog.create({
+      data: {
+        studentId,
+        volumeMl: Math.max(10, Math.min(5000, Math.round(input.volumeMl))),
+        containerLabel: input.containerLabel.trim().slice(0, 60) || "Água",
+        localDate: safeLocalDate,
+        loggedAt: safeLoggedAt,
+        clientMutationId: input.clientMutationId ?? null,
+        notes: input.notes?.trim().slice(0, 200) || null,
+      },
+    });
+  } catch (err) {
+    if (
+      input.clientMutationId &&
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code?: string }).code === "P2002"
+    ) {
+      const raced = await db.hydrationLog.findUnique({
+        where: { clientMutationId: input.clientMutationId },
+      });
+      if (raced && raced.studentId === studentId) {
+        return serializeLog(raced);
+      }
+    }
+    throw err;
+  }
+
+  await handleHydrationSideEffects(studentId, safeLocalDate);
 
   return serializeLog(created);
 }
@@ -356,9 +560,13 @@ export async function updateHydrationLog(
           ? input.containerLabel.trim().slice(0, 60) || existing.containerLabel
           : existing.containerLabel,
       notes:
-        input.notes !== undefined ? input.notes?.trim().slice(0, 200) || null : existing.notes,
+        input.notes !== undefined
+          ? input.notes?.trim().slice(0, 200) || null
+          : existing.notes,
     },
   });
+
+  await handleHydrationSideEffects(studentId, updated.localDate);
 
   return serializeLog(updated);
 }

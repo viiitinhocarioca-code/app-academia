@@ -2,8 +2,10 @@ import type { Prisma } from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { db } from "@/lib/db";
 import {
+  addDaysToLocalDate,
   formatLocalDate,
   getLocalDayOfWeek,
+  getMonthDateRange,
   getWeekDateRange,
   normalizeTimezone,
 } from "@/lib/timezone";
@@ -17,11 +19,20 @@ export type RoutineUnifiedCategory =
   | "WORKOUT"
   | "RUNNING"
   | "HYDRATION"
+  | "CHECK_IN"
   | "PHYSICAL_ASSESSMENT"
   | "REASSESSMENT"
   | "CONSULTATION"
   | "HABIT"
   | "FUTURE_PLACEHOLDER";
+
+export type RoutineActivityStatus =
+  | "PENDING"
+  | "IN_PROGRESS"
+  | "COMPLETED"
+  | "PARTIALLY_COMPLETED"
+  | "MISSED"
+  | "RESCHEDULED";
 
 export interface RoutineUnifiedActivity {
   id: string;
@@ -29,7 +40,7 @@ export interface RoutineUnifiedActivity {
   title: string;
   subtitle: string;
   timeLabel: string | null;
-  status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "MISSED";
+  status: RoutineActivityStatus;
   completed: boolean;
   href: string;
   scheduledItemId?: string;
@@ -41,10 +52,27 @@ export interface RoutineWeekDaySummary {
   dayOfWeek: number;
   completedCount: number;
   totalCount: number;
+  percent: number;
   workoutDone: boolean;
   runDone: boolean;
   hydrationMet: boolean;
+  checkInDone: boolean;
   scheduledItemsCount: number;
+}
+
+export interface DailyCheckInDTO {
+  id: string;
+  localDate: string;
+  mood: number;
+  energyLevel: number;
+  sleepQuality: number;
+  sleepHours: number | null;
+  fatigueLevel: number;
+  muscleRecovery: number;
+  motivationLevel: number;
+  notes: string | null;
+  shareWithTrainer: boolean;
+  updatedAt: string;
 }
 
 export interface StudentRoutineDashboardData {
@@ -58,12 +86,50 @@ export interface StudentRoutineDashboardData {
     percent: number;
   };
   weeklyCalendar: RoutineWeekDaySummary[];
+  monthlyCalendar: {
+    monthPrefix: string;
+    days: RoutineWeekDaySummary[];
+    averageCompletionPercent: number;
+    activeDays: number;
+  };
+  todayCheckIn: DailyCheckInDTO | null;
+  recentCheckIns: DailyCheckInDTO[];
   activities: RoutineUnifiedActivity[];
   futureHabitPlaceholders: Array<{
     key: "nutrition" | "sleep";
     title: string;
     description: string;
   }>;
+}
+
+function serializeCheckIn(row: {
+  id: string;
+  localDate: string;
+  mood: number;
+  energyLevel: number;
+  sleepQuality: number;
+  sleepHours: number | null;
+  fatigueLevel: number;
+  muscleRecovery: number;
+  motivationLevel: number;
+  notes: string | null;
+  shareWithTrainer: boolean;
+  updatedAt: Date;
+}): DailyCheckInDTO {
+  return {
+    id: row.id,
+    localDate: row.localDate,
+    mood: row.mood,
+    energyLevel: row.energyLevel,
+    sleepQuality: row.sleepQuality,
+    sleepHours: row.sleepHours,
+    fatigueLevel: row.fatigueLevel,
+    muscleRecovery: row.muscleRecovery,
+    motivationLevel: row.motivationLevel,
+    notes: row.notes,
+    shareWithTrainer: row.shareWithTrainer,
+    updatedAt: row.updatedAt.toISOString(),
+  };
 }
 
 function mapWorkoutDayOfWeek(raw?: string | null): number | null {
@@ -79,6 +145,25 @@ function mapWorkoutDayOfWeek(raw?: string | null): number | null {
     return 6;
   }
   return null;
+}
+
+function mapScheduledItemStatus(
+  status: string,
+): RoutineActivityStatus {
+  switch (status) {
+    case "COMPLETED":
+      return "COMPLETED";
+    case "IN_PROGRESS":
+      return "IN_PROGRESS";
+    case "PARTIALLY_COMPLETED":
+      return "PARTIALLY_COMPLETED";
+    case "MISSED":
+      return "MISSED";
+    case "RESCHEDULED":
+      return "RESCHEDULED";
+    default:
+      return "PENDING";
+  }
 }
 
 export async function getStudentRoutine(
@@ -111,11 +196,15 @@ export async function getStudentRoutine(
       : todayDate;
 
   const week = getWeekDateRange(selectedDate);
+  const month = getMonthDateRange(selectedDate);
+  const queryStart = week.startDate < month.startDate ? week.startDate : month.startDate;
+  const queryEnd = week.endDate > month.endDate ? week.endDate : month.endDate;
+
   // Janela com folga de +-1 dia UTC para converter corretamente pelo fuso do aluno
-  const weekStartDateObj = new Date(`${week.startDate}T00:00:00.000Z`);
-  weekStartDateObj.setUTCDate(weekStartDateObj.getUTCDate() - 1);
-  const weekEndDateObj = new Date(`${week.endDate}T23:59:59.999Z`);
-  weekEndDateObj.setUTCDate(weekEndDateObj.getUTCDate() + 1);
+  const queryStartObj = new Date(`${queryStart}T00:00:00.000Z`);
+  queryStartObj.setUTCDate(queryStartObj.getUTCDate() - 1);
+  const queryEndObj = new Date(`${queryEnd}T23:59:59.999Z`);
+  queryEndObj.setUTCDate(queryEndObj.getUTCDate() + 1);
 
   const [
     hydrationGoal,
@@ -125,13 +214,16 @@ export async function getStudentRoutine(
     runningPrescription,
     runningSessions,
     scheduledItems,
+    publishedAssessments,
+    checkInRows,
+    recentCheckInRows,
   ] = await Promise.all([
     ensureHydrationGoal(studentId),
     db.hydrationLog.findMany({
       where: {
         studentId,
         deletedAt: null,
-        localDate: { gte: week.startDate, lte: week.endDate },
+        localDate: { gte: queryStart, lte: queryEnd },
       },
     }),
     db.workoutPlan.findFirst({
@@ -144,7 +236,7 @@ export async function getStudentRoutine(
     db.workoutSession.findMany({
       where: {
         studentId,
-        startedAt: { gte: weekStartDateObj, lte: weekEndDateObj },
+        startedAt: { gte: queryStartObj, lte: queryEndObj },
       },
       orderBy: { startedAt: "desc" },
     }),
@@ -157,7 +249,7 @@ export async function getStudentRoutine(
     db.runningSession.findMany({
       where: {
         studentId,
-        localDate: { gte: week.startDate, lte: week.endDate },
+        localDate: { gte: queryStart, lte: queryEnd },
         status: { not: "CANCELLED" },
       },
       orderBy: { startedAt: "desc" },
@@ -165,14 +257,32 @@ export async function getStudentRoutine(
     db.routineScheduledItem.findMany({
       where: {
         studentId,
-        scheduledDate: { gte: week.startDate, lte: week.endDate },
+        scheduledDate: { gte: queryStart, lte: queryEnd },
         status: { not: "CANCELLED" },
       },
       orderBy: [{ scheduledDate: "asc" }, { scheduledTime: "asc" }],
     }),
+    db.physicalAssessment.findMany({
+      where: {
+        studentId,
+        status: { in: ["PUBLISHED", "SUPERSEDED"] },
+        assessmentDate: { gte: queryStart, lte: queryEnd },
+      },
+      select: { id: true, assessmentDate: true, goal: true },
+    }),
+    db.dailyCheckIn.findMany({
+      where: {
+        studentId,
+        localDate: { gte: queryStart, lte: queryEnd },
+      },
+    }),
+    db.dailyCheckIn.findMany({
+      where: { studentId },
+      orderBy: { localDate: "desc" },
+      take: 14,
+    }),
   ]);
 
-  // Mapas por data local
   const hydrationByDate = new Map<string, number>();
   for (const h of hydrationLogs) {
     hydrationByDate.set(h.localDate, (hydrationByDate.get(h.localDate) ?? 0) + h.volumeMl);
@@ -200,30 +310,49 @@ export async function getStudentRoutine(
     scheduledByDate.set(item.scheduledDate, list);
   }
 
+  const assessmentByDate = new Map<string, typeof publishedAssessments>();
+  for (const a of publishedAssessments) {
+    const list = assessmentByDate.get(a.assessmentDate) ?? [];
+    list.push(a);
+    assessmentByDate.set(a.assessmentDate, list);
+  }
+
+  const checkInByDate = new Map<string, (typeof checkInRows)[number]>();
+  for (const ci of checkInRows) {
+    checkInByDate.set(ci.localDate, ci);
+  }
+
   const buildDayActivities = (dateStr: string): RoutineUnifiedActivity[] => {
     const dow = getLocalDayOfWeek(dateStr);
     const items: RoutineUnifiedActivity[] = [];
 
     // 1. Musculação integrada às sessões reais (sem duplicidade)
     const daySessions = workoutsByDate.get(dateStr) ?? [];
-    const finishedWorkout = daySessions.find(
-      (s) => s.status === "COMPLETED" || s.status === "PARTIALLY_COMPLETED",
-    );
+    const completedWorkout = daySessions.find((s) => s.status === "COMPLETED");
+    const partialWorkout = daySessions.find((s) => s.status === "PARTIALLY_COMPLETED");
     const activeWorkout = daySessions.find(
       (s) => s.status === "IN_PROGRESS" || s.status === "PAUSED",
     );
 
-    if (finishedWorkout) {
+    if (completedWorkout) {
       items.push({
-        id: `workout-session-${finishedWorkout.id}`,
+        id: `workout-session-${completedWorkout.id}`,
         category: "WORKOUT",
-        title: `Musculação: ${finishedWorkout.dayLabelSnapshot ?? "Treino"}`,
-        subtitle:
-          finishedWorkout.status === "COMPLETED"
-            ? `Concluído (${Math.round(finishedWorkout.totalVolumeKg ?? 0)} kg de volume)`
-            : "Encerrado parcialmente — histórico salvo",
+        title: `Musculação: ${completedWorkout.dayLabelSnapshot ?? "Treino"}`,
+        subtitle: `Concluído (${Math.round(completedWorkout.totalVolumeKg ?? 0)} kg de volume)`,
         timeLabel: null,
         status: "COMPLETED",
+        completed: true,
+        href: "/app/historico",
+      });
+    } else if (partialWorkout) {
+      items.push({
+        id: `workout-session-${partialWorkout.id}`,
+        category: "WORKOUT",
+        title: `Musculação: ${partialWorkout.dayLabelSnapshot ?? "Treino"}`,
+        subtitle: "Encerrado parcialmente — histórico salvo",
+        timeLabel: null,
+        status: "PARTIALLY_COMPLETED",
         completed: true,
         href: "/app/historico",
       });
@@ -249,7 +378,7 @@ export async function getStudentRoutine(
           title: `Musculação: ${matchedDay.label} • ${matchedDay.name}`,
           subtitle: `Ficha ${activePlan.name} (v${activePlan.version})`,
           timeLabel: null,
-          status: "PENDING",
+          status: dateStr < todayDate ? "MISSED" : "PENDING",
           completed: false,
           href: "/app/treinos",
         });
@@ -279,8 +408,8 @@ export async function getStudentRoutine(
       });
     } else if (isRunDay || completedRunKm > 0) {
       const targetKm = runningPrescription?.dailyGoalKm ?? 0;
-      const goalMet =
-        targetKm > 0 ? completedRunKm >= targetKm : completedRunKm > 0;
+      const goalMet = targetKm > 0 ? completedRunKm >= targetKm : completedRunKm > 0;
+      const partialRun = !goalMet && completedRunKm > 0;
       items.push({
         id: `run-day-${dateStr}`,
         category: "RUNNING",
@@ -290,10 +419,16 @@ export async function getStudentRoutine(
             : "Corrida registrada",
         subtitle:
           completedRunKm > 0
-            ? `${completedRunKm.toFixed(2)} km concluídos`
+            ? `${completedRunKm.toFixed(2)} km concluídos${targetKm > 0 && !goalMet ? ` (faltam ${(targetKm - completedRunKm).toFixed(2)} km)` : ""}`
             : "Pendente — registrar via cronômetro ou manual",
         timeLabel: null,
-        status: goalMet ? "COMPLETED" : "PENDING",
+        status: goalMet
+          ? "COMPLETED"
+          : partialRun
+            ? "PARTIALLY_COMPLETED"
+            : dateStr < todayDate
+              ? "MISSED"
+              : "PENDING",
         completed: goalMet,
         href: "/app/corrida",
       });
@@ -309,20 +444,61 @@ export async function getStudentRoutine(
       title: `Hidratação: ${dayHydroMl} / ${hydroTarget} ml`,
       subtitle: hydroMet
         ? "Meta diária de água atingida"
-        : `Faltam ${Math.max(0, hydroTarget - dayHydroMl)} ml hoje`,
+        : `Faltam ${Math.max(0, hydroTarget - dayHydroMl)} ml`,
       timeLabel: null,
-      status: hydroMet ? "COMPLETED" : "PENDING",
+      status: hydroMet
+        ? "COMPLETED"
+        : dayHydroMl > 0
+          ? "IN_PROGRESS"
+          : dateStr < todayDate
+            ? "MISSED"
+            : "PENDING",
       completed: hydroMet,
       href: "/app/hidratacao",
     });
 
-    // 4. Avaliações físicas, reavaliações, consultas e hábitos agendados
+    // 4. Check-in diário e sono
+    const dayCheckIn = checkInByDate.get(dateStr);
+    items.push({
+      id: `checkin-${dateStr}`,
+      category: "CHECK_IN",
+      title: dayCheckIn ? "Check-in diário concluído" : "Check-in diário e sono",
+      subtitle: dayCheckIn
+        ? `Disposição ${dayCheckIn.energyLevel}/5 • Sono ${dayCheckIn.sleepHours ?? "—"}h (${dayCheckIn.sleepQuality}/5)`
+        : "Informe humor, sono, disposição e recuperação muscular",
+      timeLabel: null,
+      status: dayCheckIn ? "COMPLETED" : "PENDING",
+      completed: Boolean(dayCheckIn),
+      href: "/app/rotina#checkin",
+    });
+
+    // 5. Avaliações físicas publicadas naquela data (evita duplicidade se já houver scheduledItem)
     const dayScheduled = scheduledByDate.get(dateStr) ?? [];
+    const hasScheduledAssessment = dayScheduled.some(
+      (s) => s.type === "PHYSICAL_ASSESSMENT" || s.type === "REASSESSMENT",
+    );
+    if (!hasScheduledAssessment) {
+      for (const pub of assessmentByDate.get(dateStr) ?? []) {
+        items.push({
+          id: `assessment-pub-${pub.id}`,
+          category: "PHYSICAL_ASSESSMENT",
+          title: "Avaliação física publicada",
+          subtitle: pub.goal ? `Objetivo: ${pub.goal}` : "Resultado disponível em Avaliações",
+          timeLabel: null,
+          status: "COMPLETED",
+          completed: true,
+          href: "/app/avaliacoes",
+        });
+      }
+    }
+
+    // 6. Avaliações físicas, reavaliações, consultas e hábitos agendados
     for (const row of dayScheduled) {
       if (row.type === "NUTRITION_PLACEHOLDER" || row.type === "SLEEP_PLACEHOLDER") {
         continue;
       }
-      const isCompleted = row.status === "COMPLETED";
+      const mappedStatus = mapScheduledItemStatus(row.status);
+      const isCompleted = mappedStatus === "COMPLETED";
       items.push({
         id: `scheduled-${row.id}`,
         scheduledItemId: row.id,
@@ -337,50 +513,57 @@ export async function getStudentRoutine(
         title: row.title,
         subtitle: row.description ?? "Compromisso agendado na rotina",
         timeLabel: row.scheduledTime,
-        status:
-          row.status === "MISSED"
-            ? "MISSED"
-            : isCompleted
-              ? "COMPLETED"
-              : "PENDING",
+        status: mappedStatus,
         completed: isCompleted,
         href: "/app/rotina",
-        canToggle: true,
+        canToggle: row.trainerId === null || row.type === "HABIT",
       });
     }
 
     return items;
   };
 
-  const weeklyCalendar: RoutineWeekDaySummary[] = week.dates.map((dateStr) => {
+  const summarizeDay = (dateStr: string): RoutineWeekDaySummary => {
     const dayItems = buildDayActivities(dateStr);
     const completedCount = dayItems.filter((i) => i.completed).length;
-    const workoutDone = dayItems.some(
-      (i) => i.category === "WORKOUT" && i.completed,
-    );
-    const runDone = dayItems.some((i) => i.category === "RUNNING" && i.completed);
-    const hydrationMet = dayItems.some(
-      (i) => i.category === "HYDRATION" && i.completed,
-    );
-    const scheduledItemsCount = (scheduledByDate.get(dateStr) ?? []).length;
-
+    const totalCount = dayItems.length;
     return {
       localDate: dateStr,
       dayOfWeek: getLocalDayOfWeek(dateStr),
       completedCount,
-      totalCount: dayItems.length,
-      workoutDone,
-      runDone,
-      hydrationMet,
-      scheduledItemsCount,
+      totalCount,
+      percent: totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0,
+      workoutDone: dayItems.some((i) => i.category === "WORKOUT" && i.completed),
+      runDone: dayItems.some((i) => i.category === "RUNNING" && i.completed),
+      hydrationMet: dayItems.some((i) => i.category === "HYDRATION" && i.completed),
+      checkInDone: dayItems.some((i) => i.category === "CHECK_IN" && i.completed),
+      scheduledItemsCount: (scheduledByDate.get(dateStr) ?? []).length,
     };
-  });
+  };
+
+  const weeklyCalendar: RoutineWeekDaySummary[] = week.dates.map(summarizeDay);
+
+  const monthPrefix = selectedDate.slice(0, 7);
+  const monthDaysCount = Number(month.endDate.slice(8, 10)) || 30;
+  const monthlyDays: RoutineWeekDaySummary[] = [];
+  for (let d = 1; d <= monthDaysCount; d++) {
+    monthlyDays.push(summarizeDay(`${monthPrefix}-${String(d).padStart(2, "0")}`));
+  }
+  const activeMonthDays = monthlyDays.filter((d) => d.completedCount > 0);
+  const averageCompletionPercent =
+    activeMonthDays.length > 0
+      ? Math.round(
+          activeMonthDays.reduce((s, d) => s + d.percent, 0) / activeMonthDays.length,
+        )
+      : 0;
 
   const activities = buildDayActivities(selectedDate);
   const completedCount = activities.filter((a) => a.completed).length;
   const totalCount = activities.length;
   const percent =
     totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+  const selectedCheckIn = checkInByDate.get(selectedDate) ?? null;
 
   return {
     todayDate,
@@ -393,19 +576,27 @@ export async function getStudentRoutine(
       percent,
     },
     weeklyCalendar,
+    monthlyCalendar: {
+      monthPrefix,
+      days: monthlyDays,
+      averageCompletionPercent,
+      activeDays: activeMonthDays.length,
+    },
+    todayCheckIn: selectedCheckIn ? serializeCheckIn(selectedCheckIn) : null,
+    recentCheckIns: recentCheckInRows.map(serializeCheckIn),
     activities,
     futureHabitPlaceholders: [
       {
         key: "nutrition",
-        title: "Refeições prescritas (Nutricionista)",
+        title: "Refeições e consultas nutricionais",
         description:
-          "Estrutura reservada para plano alimentar e refeições em etapa posterior.",
+          "Estrutura reservada para plano alimentar e consultas de nutrição nas próximas fases.",
       },
       {
         key: "sleep",
-        title: "Controle de sono & recuperação",
+        title: "Monitoramento avançado de sono",
         description:
-          "Estrutura reservada para registro de horas de sono e hábitos noturnos.",
+          "O registro manual de horas e qualidade já está ativo no Check-in diário; integrações nativas entram futuramente.",
       },
     ],
   };
@@ -477,21 +668,31 @@ export async function createRoutineScheduledItem(
   try {
     if (
       created.type === "PHYSICAL_ASSESSMENT" ||
-      created.type === "REASSESSMENT"
+      created.type === "REASSESSMENT" ||
+      created.type === "CONSULTATION"
     ) {
       const student = await db.studentProfile.findUnique({
         where: { id: studentId },
         select: { userId: true, timezone: true },
       });
       if (student) {
-        const isReassessment = created.type === "REASSESSMENT";
+        const notifType =
+          created.type === "REASSESSMENT"
+            ? "REASSESSMENT_UPCOMING"
+            : created.type === "CONSULTATION"
+              ? "CONSULTATION_SCHEDULED"
+              : "ASSESSMENT_AVAILABLE";
+        const title =
+          created.type === "REASSESSMENT"
+            ? "Reavaliação física agendada"
+            : created.type === "CONSULTATION"
+              ? "Consulta agendada"
+              : "Avaliação física agendada";
         await createNotification({
           userId: student.userId,
           trainerId: created.trainerId,
-          type: isReassessment ? "REASSESSMENT_UPCOMING" : "ASSESSMENT_AVAILABLE",
-          title: isReassessment
-            ? "Reavaliação física agendada"
-            : "Avaliação física agendada",
+          type: notifType,
+          title,
           body: `${created.title} em ${created.scheduledDate}${created.scheduledTime ? ` às ${created.scheduledTime}` : ""}.`,
           linkUrl: "/app/rotina",
           dedupeKey: `routine-item:${created.id}`,
@@ -509,7 +710,15 @@ export async function createRoutineScheduledItem(
 export async function updateRoutineItemStatus(
   studentId: string,
   itemId: string,
-  status: "PENDING" | "COMPLETED" | "MISSED" | "CANCELLED",
+  status:
+    | "PENDING"
+    | "IN_PROGRESS"
+    | "COMPLETED"
+    | "PARTIALLY_COMPLETED"
+    | "MISSED"
+    | "CANCELLED"
+    | "RESCHEDULED",
+  scheduledDate?: string,
 ) {
   const existing = await db.routineScheduledItem.findUnique({
     where: { id: itemId },
@@ -520,12 +729,186 @@ export async function updateRoutineItemStatus(
   if (existing.studentId !== studentId) {
     throw new HttpError(403, "TENANT_FORBIDDEN", "Acesso negado ao item de rotina.");
   }
+  // Alunos não podem cancelar, concluir ou reagendar compromissos gerenciados pelo personal
+  if (existing.trainerId !== null && existing.type !== "HABIT") {
+    throw new HttpError(
+      403,
+      "TRAINER_MANAGED_ITEM",
+      "Apenas o profissional responsável pode alterar avaliações ou consultas agendadas.",
+    );
+  }
 
-  return db.routineScheduledItem.update({
+  const nextDate =
+    status === "RESCHEDULED" && scheduledDate && DATE_PATTERN.test(scheduledDate)
+      ? scheduledDate
+      : scheduledDate && DATE_PATTERN.test(scheduledDate)
+        ? scheduledDate
+        : existing.scheduledDate;
+
+  const updated = await db.routineScheduledItem.update({
     where: { id: itemId },
     data: {
       status,
+      scheduledDate: nextDate,
       completedAt: status === "COMPLETED" ? new Date() : null,
     },
   });
+
+  if (status === "COMPLETED") {
+    try {
+      const { evaluateStudentGamification } = await import(
+        "@/modules/gamification/service"
+      );
+      await evaluateStudentGamification(studentId, { notify: true });
+    } catch {
+      // Não bloqueia o fluxo do aluno
+    }
+  }
+
+  return updated;
+}
+
+function clampScale(value: number): number {
+  return Math.max(1, Math.min(5, Math.round(value)));
+}
+
+export async function upsertDailyCheckIn(
+  studentId: string,
+  input: {
+    localDate?: string;
+    mood: number;
+    energyLevel: number;
+    sleepQuality: number;
+    sleepHours?: number | null;
+    fatigueLevel: number;
+    muscleRecovery: number;
+    motivationLevel: number;
+    notes?: string | null;
+    shareWithTrainer?: boolean;
+    clientMutationId?: string | null;
+  },
+): Promise<DailyCheckInDTO> {
+  if (input.clientMutationId) {
+    const byMutation = await db.dailyCheckIn.findUnique({
+      where: { clientMutationId: input.clientMutationId },
+    });
+    if (byMutation) {
+      if (byMutation.studentId !== studentId) {
+        throw new HttpError(
+          403,
+          "TENANT_FORBIDDEN",
+          "Identificador de check-in pertence a outro aluno.",
+        );
+      }
+      return serializeCheckIn(byMutation);
+    }
+  }
+
+  const profile = await db.studentProfile.findUnique({
+    where: { id: studentId },
+    select: { timezone: true },
+  });
+  if (!profile) {
+    throw new HttpError(404, "STUDENT_NOT_FOUND", "Perfil do aluno não encontrado.");
+  }
+  const tz = normalizeTimezone(profile.timezone);
+  const todayLocal = formatLocalDate(new Date(), tz);
+  const minAllowedDate = addDaysToLocalDate(todayLocal, -3);
+  const safeDate =
+    input.localDate &&
+    DATE_PATTERN.test(input.localDate) &&
+    input.localDate >= minAllowedDate &&
+    input.localDate <= todayLocal
+      ? input.localDate
+      : todayLocal;
+  const safeHours =
+    input.sleepHours !== undefined && input.sleepHours !== null
+      ? Math.max(0, Math.min(24, Number(input.sleepHours.toFixed(1))))
+      : null;
+
+  let saved;
+  try {
+    saved = await db.dailyCheckIn.upsert({
+      where: {
+        studentId_localDate: { studentId, localDate: safeDate },
+      },
+      update: {
+        mood: clampScale(input.mood),
+        energyLevel: clampScale(input.energyLevel),
+        sleepQuality: clampScale(input.sleepQuality),
+        sleepHours: safeHours,
+        fatigueLevel: clampScale(input.fatigueLevel),
+        muscleRecovery: clampScale(input.muscleRecovery),
+        motivationLevel: clampScale(input.motivationLevel),
+        notes: input.notes?.trim().slice(0, 500) || null,
+        // Preserva preferência anterior de privacidade caso shareWithTrainer não seja enviado
+        ...(input.shareWithTrainer !== undefined
+          ? { shareWithTrainer: input.shareWithTrainer }
+          : {}),
+      },
+      create: {
+        studentId,
+        localDate: safeDate,
+        mood: clampScale(input.mood),
+        energyLevel: clampScale(input.energyLevel),
+        sleepQuality: clampScale(input.sleepQuality),
+        sleepHours: safeHours,
+        fatigueLevel: clampScale(input.fatigueLevel),
+        muscleRecovery: clampScale(input.muscleRecovery),
+        motivationLevel: clampScale(input.motivationLevel),
+        notes: input.notes?.trim().slice(0, 500) || null,
+        shareWithTrainer: input.shareWithTrainer ?? true,
+        clientMutationId: input.clientMutationId ?? null,
+      },
+    });
+  } catch (err) {
+    if (
+      input.clientMutationId &&
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code?: string }).code === "P2002"
+    ) {
+      const raced = await db.dailyCheckIn.findUnique({
+        where: { clientMutationId: input.clientMutationId },
+      });
+      if (raced && raced.studentId === studentId) {
+        return serializeCheckIn(raced);
+      }
+    }
+    throw err;
+  }
+
+  try {
+    const { evaluateStudentGamification } = await import(
+      "@/modules/gamification/service"
+    );
+    await evaluateStudentGamification(studentId, { notify: true });
+  } catch {
+    // Não bloqueia check-in
+  }
+
+  return serializeCheckIn(saved);
+}
+
+/**
+ * Consulta check-ins compartilhados de um aluno autorizado no portal do personal.
+ * Nunca altera treinos prescritos automaticamente.
+ */
+export async function getStudentCheckInsForTrainer(
+  trainerId: string,
+  studentId: string,
+  actorUserId: string,
+): Promise<DailyCheckInDTO[]> {
+  await assertTrainerOwnsStudent(trainerId, studentId, actorUserId);
+  const rows = await db.dailyCheckIn.findMany({
+    where: { studentId, shareWithTrainer: true },
+    orderBy: { localDate: "desc" },
+    take: 30,
+  });
+  return rows.map(serializeCheckIn);
+}
+
+export async function shiftRoutineDateHelper(dateStr: string, delta: number) {
+  return addDaysToLocalDate(dateStr, delta);
 }

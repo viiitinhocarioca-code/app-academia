@@ -782,6 +782,15 @@ async function maybeNotifyDailyRunningGoalCompleted(
   } catch (notifyErr) {
     console.warn("[NOTIFY_RUNNING_GOAL_WARNING]", notifyErr);
   }
+
+  try {
+    const { evaluateStudentGamification } = await import(
+      "@/modules/gamification/service"
+    );
+    await evaluateStudentGamification(studentId, { notify: true });
+  } catch (gamErr) {
+    console.warn("[GAMIFICATION_RUN_WARNING]", gamErr);
+  }
 }
 
 export async function recordManualRunningSession(

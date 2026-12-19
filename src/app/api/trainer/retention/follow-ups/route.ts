@@ -14,10 +14,13 @@ import {
 const followUpSchema = z.object({
   studentId: z.string().min(1),
   category: z.string().min(2).max(60),
+  alertCategory: z.string().max(60).nullable().optional(),
   channel: z.string().min(2).max(40),
   summary: z.string().min(3).max(500),
   outcome: z.string().max(300).nullable().optional(),
+  internalNotes: z.string().max(600).nullable().optional(),
   nextActionDate: z.string().nullable().optional(),
+  status: z.enum(["OPEN", "RESOLVED"]).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -34,7 +37,7 @@ export async function POST(request: NextRequest) {
       user.id,
       parsed,
     );
-    const dashboard = await getTrainerRetentionDashboard(trainerId);
+    const dashboard = await getTrainerRetentionDashboard(trainerId, user.id);
     return NextResponse.json({ followUp, dashboard }, { status: 201 });
   } catch (error) {
     return handleApiError(error);

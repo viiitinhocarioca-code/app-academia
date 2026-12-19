@@ -93,14 +93,18 @@ enum RoutineItemType {
 
 enum RoutineItemStatus {
   PENDING
+  IN_PROGRESS
   COMPLETED
+  PARTIALLY_COMPLETED
   MISSED
   CANCELLED
+  RESCHEDULED
 }
 
 enum NotificationEventType {
   WORKOUT_PUBLISHED
   WORKOUT_UPDATED
+  WORKOUT_SCHEDULED
   WORKOUT_COMPLETED
   FEEDBACK_RECEIVED
   RUNNING_SCHEDULED
@@ -108,8 +112,48 @@ enum NotificationEventType {
   HYDRATION_REMINDER
   ASSESSMENT_AVAILABLE
   REASSESSMENT_UPCOMING
+  CONSULTATION_SCHEDULED
+  DAILY_GOAL_COMPLETED
+  ACHIEVEMENT_UNLOCKED
   STUDENT_INACTIVE
+  STUDENT_RETURNED
   PLAN_EXPIRING
+}
+
+enum ScheduledNotificationStatus {
+  PENDING
+  SENT
+  CANCELLED
+  SKIPPED
+}
+
+enum ChallengeScope {
+  INDIVIDUAL
+  COLLECTIVE_FUTURE
+}
+
+enum ChallengePeriod {
+  WEEKLY
+  MONTHLY
+}
+
+enum ChallengeMetricType {
+  WORKOUTS
+  RUNNING_KM
+  HYDRATION_DAYS
+  ROUTINE_DAYS
+}
+
+enum ChallengeStatus {
+  ACTIVE
+  COMPLETED
+  EXPIRED
+}
+
+enum RetentionClassification {
+  GREEN
+  YELLOW
+  RED
 }
 
 enum AssessmentStatus {
@@ -168,6 +212,7 @@ model User {
   passwordResetTokens    PasswordResetToken[]
   auditLogs              AuditLog[]              @relation("AuditActor")
   notifications          Notification[]
+  scheduledNotifications ScheduledNotification[]
   notificationPreference NotificationPreference?
 }
 
@@ -222,11 +267,14 @@ model TrainerProfile {
   routineItems          RoutineScheduledItem[]
   retentionConfig       TrainerRetentionConfig?
   retentionFollowUps    RetentionFollowUp[]
-  notifications         Notification[]
-  studentAnamneses      StudentAnamnesis[]
-  physicalAssessments   PhysicalAssessment[]
-  progressPhotos        ProgressPhoto[]
-  runningTemplates      RunningWorkoutTemplate[]
+  notifications            Notification[]
+  scheduledNotifications   ScheduledNotification[]
+  retentionAlertResolutions RetentionAlertResolution[]
+  studentAnamneses         StudentAnamnesis[]
+  physicalAssessments      PhysicalAssessment[]
+  progressPhotos           ProgressPhoto[]
+  runningTemplates         RunningWorkoutTemplate[]
+  challenges               StudentChallenge[]
 }
 
 model StudentProfile {
@@ -251,10 +299,15 @@ model StudentProfile {
   runningPrescriptions RunningPrescription[]
   runningSessions      RunningSession[]
   routineItems         RoutineScheduledItem[]
-  retentionFollowUps   RetentionFollowUp[]
-  anamnesis            StudentAnamnesis?
-  physicalAssessments  PhysicalAssessment[]
-  progressPhotos       ProgressPhoto[]
+  retentionFollowUps        RetentionFollowUp[]
+  retentionAlertResolutions RetentionAlertResolution[]
+  anamnesis                 StudentAnamnesis?
+  physicalAssessments       PhysicalAssessment[]
+  progressPhotos            ProgressPhoto[]
+  dailyCheckIns             DailyCheckIn[]
+  achievements              StudentAchievement[]
+  xpTransactions            XpTransaction[]
+  challenges                StudentChallenge[]
 }
 
 model TrainerStudent {
@@ -613,6 +666,10 @@ model HydrationGoal {
   dailyTargetMl       Int      @default(2500)
   reminderEnabled     Boolean  @default(true)
   reminderIntervalMin Int      @default(120)
+  reminderStartTime   String   @default("08:00")
+  reminderEndTime     String   @default("21:00")
+  reminderDaysOfWeek  Int[]    @default([0, 1, 2, 3, 4, 5, 6])
+  suspendWhenGoalMet  Boolean  @default(true)
   quietStartHour      Int      @default(22)
   quietEndHour        Int      @default(7)
   containersJson      Json     @default("[]")
@@ -737,13 +794,23 @@ model RoutineScheduledItem {
 }
 
 model TrainerRetentionConfig {
-  id                      String   @id @default(cuid())
-  trainerId               String   @unique
-  daysWithoutAccessAlert  Int      @default(5)
-  daysWithoutWorkoutAlert Int      @default(4)
-  lowFrequencyMinPerWeek  Int      @default(2)
-  planExpiringDaysAhead   Int      @default(7)
-  updatedAt               DateTime @updatedAt
+  id                          String   @id @default(cuid())
+  trainerId                   String   @unique
+  daysWithoutAccessAlert      Int      @default(5)
+  daysWithoutWorkoutAlert     Int      @default(4)
+  lowFrequencyMinPerWeek      Int      @default(2)
+  planExpiringDaysAhead       Int      @default(7)
+  assessmentOverdueDays       Int      @default(30)
+  inactivityReturnDays        Int      @default(7)
+  ruleNoAccessEnabled         Boolean  @default(true)
+  ruleNoWorkoutEnabled        Boolean  @default(true)
+  ruleLowFrequencyEnabled     Boolean  @default(true)
+  rulePlanExpiringEnabled     Boolean  @default(true)
+  ruleAssessmentOverdueEnabled Boolean @default(true)
+  ruleConsultationMissedEnabled Boolean @default(true)
+  ruleGoalMissedEnabled       Boolean  @default(true)
+  ruleReturnedEnabled         Boolean  @default(true)
+  updatedAt                   DateTime @updatedAt
 
   trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
 }
@@ -753,9 +820,13 @@ model RetentionFollowUp {
   trainerId      String
   studentId      String
   category       String
+  alertCategory  String?
   channel        String
   summary        String
   outcome        String?
+  internalNotes  String?
+  status         String    @default("OPEN")
+  resolvedAt     DateTime?
   nextActionDate DateTime?
   createdAt      DateTime  @default(now())
 
@@ -895,4 +966,140 @@ model RunningWorkoutTemplate {
   trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
 
   @@index([trainerId])
+}
+
+// ─── Fase 2: Check-in Diário, Notificações Agendadas, Retenção & Gamificação ───
+
+model DailyCheckIn {
+  id               String   @id @default(cuid())
+  studentId        String
+  localDate        String
+  mood             Int
+  energyLevel      Int
+  sleepQuality     Int
+  sleepHours       Float?
+  fatigueLevel     Int
+  muscleRecovery   Int
+  motivationLevel  Int
+  notes            String?
+  shareWithTrainer Boolean  @default(true)
+  clientMutationId String?  @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, localDate])
+  @@index([studentId, localDate])
+}
+
+model ScheduledNotification {
+  id           String                      @id @default(cuid())
+  userId       String
+  trainerId    String?
+  type         NotificationEventType
+  title        String
+  body         String
+  linkUrl      String?
+  scheduledFor DateTime
+  status       ScheduledNotificationStatus @default(PENDING)
+  dedupeKey    String?                     @unique
+  metadataJson Json                        @default("{}")
+  sentAt       DateTime?
+  createdAt    DateTime                    @default(now())
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trainer TrainerProfile? @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, scheduledFor])
+}
+
+model RetentionAlertResolution {
+  id               String   @id @default(cuid())
+  trainerId        String
+  studentId        String
+  category         String
+  eventKey         String
+  note             String?
+  resolvedByUserId String?
+  resolvedAt       DateTime @default(now())
+
+  trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([trainerId, studentId, eventKey])
+  @@index([trainerId, studentId])
+}
+
+model GamificationConfig {
+  id                      String   @id @default(cuid())
+  key                     String   @unique
+  xpPerWorkout            Int      @default(100)
+  xpPerRun                Int      @default(90)
+  xpPerHydrationGoal      Int      @default(40)
+  xpPerRoutineComplete    Int      @default(50)
+  xpPerCheckIn            Int      @default(25)
+  xpPerAssessment         Int      @default(80)
+  xpPerLevelBase          Int      @default(250)
+  maxDailyWorkoutXpEvents Int      @default(2)
+  updatedAt               DateTime @updatedAt
+}
+
+model StudentAchievement {
+  id           String   @id @default(cuid())
+  studentId    String
+  code         String
+  title        String
+  category     String
+  tier         String
+  xpAwarded    Int
+  unlockedAt   DateTime @default(now())
+  metadataJson Json     @default("{}")
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, code])
+  @@index([studentId, unlockedAt])
+}
+
+model XpTransaction {
+  id          String   @id @default(cuid())
+  studentId   String
+  sourceType  String
+  sourceId    String?
+  xpAmount    Int
+  dedupeKey   String   @unique
+  description String
+  createdAt   DateTime @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+}
+
+model StudentChallenge {
+  id           String              @id @default(cuid())
+  studentId    String
+  trainerId    String?
+  scope        ChallengeScope      @default(INDIVIDUAL)
+  period       ChallengePeriod
+  code         String
+  title        String
+  description  String
+  metricType   ChallengeMetricType
+  targetValue  Float
+  currentValue Float               @default(0)
+  startDate    String
+  endDate      String
+  status       ChallengeStatus     @default(ACTIVE)
+  xpReward     Int                 @default(120)
+  completedAt  DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  student StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  trainer TrainerProfile? @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, code, startDate])
+  @@index([studentId, status, endDate])
 }

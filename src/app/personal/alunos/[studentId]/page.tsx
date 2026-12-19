@@ -14,6 +14,7 @@ import {
 import { TrainerShell } from "@/components/layout/TrainerShell";
 import { TrainerAuthPrompt } from "@/components/trainer/TrainerAuthGate";
 import { StudentAssessmentManager } from "@/components/trainer/StudentAssessmentManager";
+import { StudentCheckInsAndHydrationCard } from "@/components/trainer/StudentCheckInsAndHydrationCard";
 import { StudentRunningScheduleCard } from "@/components/trainer/StudentRunningScheduleCard";
 import { Badge, Button, Card, Input } from "@/components/ui/primitives";
 
@@ -488,6 +489,7 @@ export default function PersonalStudentDetailPage({
               </div>
             </Card>
 
+            <StudentCheckInsAndHydrationCard studentId={studentId} />
             <StudentRunningScheduleCard studentId={studentId} />
             <StudentAssessmentManager studentId={studentId} />
           </div>

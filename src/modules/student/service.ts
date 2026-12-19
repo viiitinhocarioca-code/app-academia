@@ -242,6 +242,94 @@ async function fetchFullSession(sessionId: string): Promise<SessionWithExercises
   });
 }
 
+// ─── Resumos Fase 2 para Tela Inicial ────────────────────────────
+
+async function loadHomeFase2Summaries(studentId: string, userId: string) {
+  try {
+    const [
+      { getStudentRoutine },
+      { getStudentHydrationDashboard },
+      { getStudentGamificationSummary },
+      unreadCount,
+      runningAgg,
+    ] = await Promise.all([
+      import("@/modules/routine/service"),
+      import("@/modules/hydration/service"),
+      import("@/modules/gamification/service"),
+      db.notification.count({ where: { userId, readAt: null } }),
+      db.runningPrescription.findFirst({
+        where: { studentId, isActive: true },
+        orderBy: { updatedAt: "desc" },
+        select: { dailyGoalKm: true, weeklyGoalKm: true },
+      }),
+    ]);
+
+    const [routine, hydration, gamification] = await Promise.all([
+      getStudentRoutine(studentId).catch(() => null),
+      getStudentHydrationDashboard(studentId).catch(() => null),
+      getStudentGamificationSummary(studentId).catch(() => null),
+    ]);
+
+    let runningSummary: {
+      dailyGoalKm: number;
+      completedKm: number;
+      percent: number;
+    } | null = null;
+    if (runningAgg && runningAgg.dailyGoalKm > 0 && hydration) {
+      const runsToday = await db.runningSession.findMany({
+        where: { studentId, localDate: hydration.todayDate, status: "COMPLETED" },
+        select: { distanceKm: true },
+      });
+      const completedKm = runsToday.reduce((s, r) => s + r.distanceKm, 0);
+      runningSummary = {
+        dailyGoalKm: runningAgg.dailyGoalKm,
+        completedKm: Number(completedKm.toFixed(2)),
+        percent: Math.min(100, Math.round((completedKm / runningAgg.dailyGoalKm) * 100)),
+      };
+    }
+
+    const nextPendingActivity =
+      routine?.activities.find((a) => !a.completed && a.category !== "WORKOUT") ?? null;
+
+    return {
+      unreadNotificationsCount: unreadCount,
+      routineSummary: routine
+        ? {
+            percent: routine.dailyProgress.percent,
+            completedCount: routine.dailyProgress.completedCount,
+            totalCount: routine.dailyProgress.totalCount,
+            checkInDoneToday: Boolean(routine.todayCheckIn),
+            nextActivity: nextPendingActivity
+              ? {
+                  title: nextPendingActivity.title,
+                  href: nextPendingActivity.href,
+                }
+              : null,
+          }
+        : null,
+      hydrationSummary: hydration
+        ? {
+            todayTotalMl: hydration.todayTotalMl,
+            dailyTargetMl: hydration.goal.dailyTargetMl,
+            percent: hydration.todayPercent,
+            remainingMl: hydration.remainingMl,
+          }
+        : null,
+      runningSummary,
+      gamificationSummary: gamification,
+    };
+  } catch (err) {
+    console.warn("[HOME_FASE2_SUMMARY_WARNING]", err);
+    return {
+      unreadNotificationsCount: 0,
+      routineSummary: null,
+      hydrationSummary: null,
+      runningSummary: null,
+      gamificationSummary: null,
+    };
+  }
+}
+
 // ─── Home do Aluno ───────────────────────────────────────────────
 
 export async function getStudentHomeData(studentId: string) {
@@ -325,6 +413,7 @@ export async function getStudentHomeData(studentId: string) {
       email: student.user.email,
       goal: student.goal,
     },
+    ...(await loadHomeFase2Summaries(student.id, student.userId)),
     trainerName:
       activeLink?.trainer.user.name ??
       primaryPlan?.trainer.user.name ??
@@ -904,6 +993,14 @@ export async function applyServerExecutionBatch(params: {
       }
     } catch (notifyErr) {
       console.warn("[NOTIFY_WORKOUT_COMPLETED_WARNING]", notifyErr);
+    }
+    try {
+      const { evaluateStudentGamification } = await import(
+        "@/modules/gamification/service"
+      );
+      await evaluateStudentGamification(params.studentId, { notify: true });
+    } catch (gamErr) {
+      console.warn("[GAMIFICATION_WORKOUT_WARNING]", gamErr);
     }
   }
 

@@ -13,6 +13,7 @@ import {
   Shield,
   ShieldCheck,
   TrendingUp,
+  Trophy,
   User,
   UserCheck,
 } from "lucide-react";
@@ -20,6 +21,7 @@ import { StudentShell } from "@/components/layout/StudentShell";
 import { StudentAuthPrompt } from "@/components/student/StudentAuthGate";
 import { Badge, Button, Card } from "@/components/ui/primitives";
 import { clearAllOfflineExecutionData } from "@/modules/execution/offline-store";
+import { clearAllRoutineOfflineData } from "@/modules/routine/offline-store";
 
 interface StudentProfileResponse {
   student: {
@@ -92,6 +94,7 @@ export default function StudentProfilePage() {
     setLoggingOut(true);
     try {
       clearAllOfflineExecutionData();
+      clearAllRoutineOfflineData();
       if (typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
         navigator.serviceWorker.controller.postMessage({ type: "CLEAR_CACHES" });
       }
@@ -220,6 +223,13 @@ export default function StudentProfilePage() {
               >
                 <Ruler className="h-4 w-4 text-[#CDFA48]" />
                 Avaliações
+              </Link>
+              <Link
+                href="/app/conquistas"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[#CDFA48]/25 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+              >
+                <Trophy className="h-4 w-4 text-[#CDFA48]" />
+                Conquistas
               </Link>
               <Link
                 href="/app/permissoes"

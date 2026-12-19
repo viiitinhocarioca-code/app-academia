@@ -23,6 +23,15 @@ import type {
 
 interface NotificationsPayload {
   notifications: NotificationItemDTO[];
+  scheduledReminders?: Array<{
+    id: string;
+    type: NotificationEventType;
+    title: string;
+    body: string;
+    linkUrl: string | null;
+    scheduledFor: string;
+    status: string;
+  }>;
   unreadCount: number;
   preference: NotificationPreferenceDTO;
   webPushStatus: {
@@ -31,6 +40,14 @@ interface NotificationsPayload {
     note: string;
   };
 }
+
+const CATEGORY_TABS = [
+  { id: "ALL", label: "Todas" },
+  { id: "WORKOUT", label: "Treinos" },
+  { id: "HYDRATION", label: "Água" },
+  { id: "ACHIEVEMENTS", label: "Conquistas" },
+  { id: "ROUTINE", label: "Rotina" },
+] as const;
 
 const EVENT_TYPE_LABELS: Array<{ type: NotificationEventType; label: string }> = [
   { type: "WORKOUT_PUBLISHED", label: "Novo treino publicado" },
@@ -49,6 +66,7 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [filterUnread, setFilterUnread] = useState(false);
+  const [filterCategory, setFilterCategory] = useState<string>("ALL");
   const [showPrefs, setShowPrefs] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -73,23 +91,29 @@ export default function NotificationsPage() {
     setMutedTypes(pref.mutedTypes);
   }, []);
 
-  const loadNotifications = useCallback(async (onlyUnread: boolean) => {
-    try {
-      const qs = onlyUnread ? "?unread=1" : "";
-      const res = await fetch(`/api/notifications${qs}`, { cache: "no-store" });
-      if (res.status === 401 || res.status === 403) {
-        setNeedsAuth(true);
-        return;
+  const loadNotifications = useCallback(
+    async (onlyUnread: boolean, category: string = "ALL") => {
+      try {
+        const params = new URLSearchParams();
+        if (onlyUnread) params.set("unread", "1");
+        if (category && category !== "ALL") params.set("category", category);
+        const qs = params.toString() ? `?${params.toString()}` : "";
+        const res = await fetch(`/api/notifications${qs}`, { cache: "no-store" });
+        if (res.status === 401 || res.status === 403) {
+          setNeedsAuth(true);
+          return;
+        }
+        if (!res.ok) return;
+        const json = (await res.json()) as NotificationsPayload;
+        setNeedsAuth(false);
+        setData(json);
+        syncPrefs(json.preference);
+      } finally {
+        setLoading(false);
       }
-      if (!res.ok) return;
-      const json = (await res.json()) as NotificationsPayload;
-      setNeedsAuth(false);
-      setData(json);
-      syncPrefs(json.preference);
-    } finally {
-      setLoading(false);
-    }
-  }, [syncPrefs]);
+    },
+    [syncPrefs],
+  );
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -101,10 +125,10 @@ export default function NotificationsPage() {
       setSwReady(
         typeof navigator !== "undefined" && "serviceWorker" in navigator,
       );
-      void loadNotifications(filterUnread);
+      void loadNotifications(filterUnread, filterCategory);
     }, 0);
     return () => window.clearTimeout(id);
-  }, [filterUnread, loadNotifications]);
+  }, [filterCategory, filterUnread, loadNotifications]);
 
   async function handleMarkRead(notificationId?: string) {
     if (busy) return;
@@ -374,6 +398,44 @@ export default function NotificationsPage() {
                     Salvar preferências
                   </Button>
                 </form>
+              </Card>
+            )}
+
+            {/* Filtros por categoria */}
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {CATEGORY_TABS.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setFilterCategory(cat.id)}
+                  className={`min-h-[34px] shrink-0 rounded-full border px-3 text-xs font-medium transition-colors ${
+                    filterCategory === cat.id
+                      ? "border-[#CDFA48] bg-[#CDFA48]/15 text-[#CDFA48]"
+                      : "border-white/10 bg-[#171717] text-[#A1A1AA]"
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Próximos lembretes agendados */}
+            {data.scheduledReminders && data.scheduledReminders.length > 0 && (
+              <Card className="space-y-2 border-sky-400/20 bg-[#121923] p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">
+                  Lembretes agendados ({data.scheduledReminders.length})
+                </p>
+                {data.scheduledReminders.slice(0, 3).map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between text-xs text-[#E4E4E7]"
+                  >
+                    <span className="truncate">{s.title}</span>
+                    <span className="shrink-0 text-[#A1A1AA]">
+                      {new Date(s.scheduledFor).toLocaleString("pt-BR")}
+                    </span>
+                  </div>
+                ))}
               </Card>
             )}
 

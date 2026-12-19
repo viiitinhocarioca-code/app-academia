@@ -87,9 +87,14 @@ export default function StudentHydrationPage() {
   const [goalTargetInput, setGoalTargetInput] = useState("2500");
   const [reminderEnabled, setReminderEnabled] = useState(true);
   const [reminderIntervalMin, setReminderIntervalMin] = useState("120");
+  const [reminderStartTime, setReminderStartTime] = useState("08:00");
+  const [reminderEndTime, setReminderEndTime] = useState("21:00");
+  const [reminderDaysOfWeek, setReminderDaysOfWeek] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
+  const [suspendWhenGoalMet, setSuspendWhenGoalMet] = useState(true);
   const [quietStartHour, setQuietStartHour] = useState("22");
   const [quietEndHour, setQuietEndHour] = useState("7");
   const [timezoneInput, setTimezoneInput] = useState("America/Sao_Paulo");
+  const [pulseKey, setPulseKey] = useState(0);
   const [newPresetLabel, setNewPresetLabel] = useState("");
   const [newPresetMl, setNewPresetMl] = useState("350");
   const [newPresetKind, setNewPresetKind] = useState<"cup" | "bottle" | "custom">("bottle");
@@ -98,6 +103,14 @@ export default function StudentHydrationPage() {
     setGoalTargetInput(String(data.goal.dailyTargetMl));
     setReminderEnabled(data.goal.reminderEnabled);
     setReminderIntervalMin(String(data.goal.reminderIntervalMin));
+    setReminderStartTime(data.goal.reminderStartTime || "08:00");
+    setReminderEndTime(data.goal.reminderEndTime || "21:00");
+    setReminderDaysOfWeek(
+      data.goal.reminderDaysOfWeek && data.goal.reminderDaysOfWeek.length > 0
+        ? data.goal.reminderDaysOfWeek
+        : [0, 1, 2, 3, 4, 5, 6],
+    );
+    setSuspendWhenGoalMet(data.goal.suspendWhenGoalMet ?? true);
     setQuietStartHour(String(data.goal.quietStartHour));
     setQuietEndHour(String(data.goal.quietEndHour));
     setTimezoneInput(data.timezone);
@@ -202,6 +215,7 @@ export default function StudentHydrationPage() {
 
   async function handleQuickLog(volumeMl: number, containerLabel: string) {
     if (!dashboard || busy) return;
+    setPulseKey((k) => k + 1);
     const safeVol = Math.max(10, Math.min(5000, Math.round(volumeMl)));
     const clientMutationId = createUuid();
     const nowIso = new Date().toISOString();
@@ -327,6 +341,10 @@ export default function StudentHydrationPage() {
           dailyTargetMl: Math.max(500, Math.min(8000, Number(goalTargetInput) || 2500)),
           reminderEnabled,
           reminderIntervalMin: Math.max(15, Math.min(480, Number(reminderIntervalMin) || 120)),
+          reminderStartTime,
+          reminderEndTime,
+          reminderDaysOfWeek,
+          suspendWhenGoalMet,
           quietStartHour: Math.max(0, Math.min(23, Number(quietStartHour) || 22)),
           quietEndHour: Math.max(0, Math.min(23, Number(quietEndHour) || 7)),
           timezone: timezoneInput.trim() || "America/Sao_Paulo",
@@ -454,13 +472,20 @@ export default function StudentHydrationPage() {
                 targetMl={dashboard.goal.dailyTargetMl}
                 percent={dashboard.todayPercent}
                 remainingMl={dashboard.remainingMl}
+                pulseKey={pulseKey}
               />
 
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-[#A1A1AA]">
                 <Badge tone="neutral">Fuso: {dashboard.timezone}</Badge>
+                {dashboard.lastLoggedAt && (
+                  <Badge tone="neutral">
+                    Último: {formatHourTime(dashboard.lastLoggedAt, dashboard.timezone)}
+                  </Badge>
+                )}
                 {dashboard.goal.reminderEnabled && (
                   <Badge tone="neutral">
-                    <Bell className="h-3 w-3 text-sky-400" />A cada {dashboard.goal.reminderIntervalMin} min
+                    <Bell className="h-3 w-3 text-sky-400" />
+                    {dashboard.goal.reminderStartTime}–{dashboard.goal.reminderEndTime} ({dashboard.goal.reminderIntervalMin} min)
                   </Badge>
                 )}
               </div>
@@ -526,6 +551,60 @@ export default function StudentHydrationPage() {
                   onChange={(e) => setTimezoneInput(e.target.value)}
                   hint="Ex.: America/Sao_Paulo, America/Manaus, Europe/Lisbon"
                 />
+
+                <div className="grid grid-cols-2 gap-3">
+                  <Input
+                    label="Lembretes: início"
+                    type="time"
+                    value={reminderStartTime}
+                    onChange={(e) => setReminderStartTime(e.target.value)}
+                  />
+                  <Input
+                    label="Lembretes: fim"
+                    type="time"
+                    value={reminderEndTime}
+                    onChange={(e) => setReminderEndTime(e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <p className="mb-1.5 text-xs text-[#A1A1AA]">Dias da semana</p>
+                  <div className="grid grid-cols-7 gap-1">
+                    {["D", "S", "T", "Q", "Q", "S", "S"].map((label, dow) => {
+                      const active = reminderDaysOfWeek.includes(dow);
+                      return (
+                        <button
+                          key={`dow-${dow}`}
+                          type="button"
+                          onClick={() =>
+                            setReminderDaysOfWeek((prev) =>
+                              prev.includes(dow)
+                                ? prev.filter((x) => x !== dow)
+                                : [...prev, dow].sort(),
+                            )
+                          }
+                          className={`min-h-[36px] rounded-lg border text-xs font-bold ${
+                            active
+                              ? "border-sky-400 bg-sky-500/25 text-white"
+                              : "border-white/10 bg-[#171717] text-[#71717A]"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between rounded-xl border border-white/10 bg-[#171717] px-3.5 py-3 text-sm text-[#F5F5F5]">
+                  <span>Suspender lembretes ao bater a meta</span>
+                  <input
+                    type="checkbox"
+                    checked={suspendWhenGoalMet}
+                    onChange={(e) => setSuspendWhenGoalMet(e.target.checked)}
+                    className="h-4 w-4 accent-sky-400"
+                  />
+                </label>
 
                 <label className="flex items-center justify-between rounded-xl border border-white/10 bg-[#171717] px-3.5 py-3 text-sm text-[#F5F5F5]">
                   <span>Ativar lembretes de hidratação</span>
@@ -812,11 +891,58 @@ export default function StudentHydrationPage() {
             )}
 
             {historyTab === "week" && (
-              <Card className="space-y-3">
-                <h3 className="text-sm font-semibold text-[#F5F5F5]">
-                  Histórico semanal
-                </h3>
-                <div className="space-y-2.5">
+              <Card className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-[#F5F5F5]">
+                    Matriz semanal
+                  </h3>
+                  <span className="text-xs tabular-nums text-sky-300">
+                    Média: {dashboard.weeklyStats.averageDailyMl} ml/dia
+                    {dashboard.weeklyStats.deltaPercent !== null && (
+                      <span className="ml-1.5 text-[#A1A1AA]">
+                        ({dashboard.weeklyStats.deltaPercent >= 0 ? "+" : ""}
+                        {dashboard.weeklyStats.deltaPercent}% vs ant.)
+                      </span>
+                    )}
+                  </span>
+                </div>
+
+                {/* Matriz de blocos 25%/50%/75%/100% inspirada na ref 1 */}
+                <div className="grid grid-cols-7 gap-2 pt-1">
+                  {dashboard.weeklySummary.map((day) => {
+                    const isToday = day.localDate === dashboard.todayDate;
+                    return (
+                      <div key={`mx-${day.localDate}`} className="flex flex-col items-center gap-1.5">
+                        <div className="flex flex-col-reverse gap-1">
+                          {[25, 50, 75, 100].map((threshold) => {
+                            const lit = day.percent >= threshold;
+                            return (
+                              <span
+                                key={threshold}
+                                className={`h-4 w-7 rounded-[5px] transition-colors ${
+                                  lit
+                                    ? threshold === 100
+                                      ? "bg-[#CDFA48]"
+                                      : "bg-sky-400"
+                                    : "bg-[#242424]"
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
+                        <span
+                          className={`text-[10px] ${
+                            isToday ? "font-bold text-sky-300" : "text-[#A1A1AA]"
+                          }`}
+                        >
+                          {formatShortDay(day.localDate).slice(0, 3)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-2.5 border-t border-white/8 pt-3">
                   {dashboard.weeklySummary.map((day) => {
                     const widthPct = Math.min(100, day.percent);
                     const isToday = day.localDate === dashboard.todayDate;
@@ -857,11 +983,17 @@ export default function StudentHydrationPage() {
                     <p className="mt-1 text-base font-bold tabular-nums text-white">
                       {dashboard.monthlySummary.averageDailyMl} ml
                     </p>
+                    {dashboard.monthlySummary.deltaPercent !== null && (
+                      <p className="text-[10px] text-[#A1A1AA]">
+                        {dashboard.monthlySummary.deltaPercent >= 0 ? "+" : ""}
+                        {dashboard.monthlySummary.deltaPercent}% vs ant.
+                      </p>
+                    )}
                   </div>
                   <div className="rounded-xl bg-[#202020] p-3">
                     <p className="text-[11px] text-[#A1A1AA]">Metas batidas</p>
                     <p className="mt-1 text-base font-bold tabular-nums text-[#CDFA48]">
-                      {dashboard.monthlySummary.daysGoalMet} d
+                      {dashboard.monthlySummary.daysGoalMet} d ({dashboard.monthlySummary.goalMetPercent}%)
                     </p>
                   </div>
                 </div>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-utils";
 import {
+  createRoutineScheduledItem,
   getStudentRoutine,
   updateRoutineItemStatus,
 } from "@/modules/routine/service";
@@ -13,7 +14,23 @@ import {
 
 const toggleItemSchema = z.object({
   itemId: z.string().min(1),
-  status: z.enum(["PENDING", "COMPLETED", "MISSED", "CANCELLED"]),
+  status: z.enum([
+    "PENDING",
+    "IN_PROGRESS",
+    "COMPLETED",
+    "PARTIALLY_COMPLETED",
+    "MISSED",
+    "CANCELLED",
+    "RESCHEDULED",
+  ]),
+  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
+const createHabitSchema = z.object({
+  title: z.string().min(2).max(120),
+  description: z.string().max(400).nullable().optional(),
+  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  scheduledTime: z.string().max(10).nullable().optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -24,6 +41,33 @@ export async function GET(request: NextRequest) {
     const dateParam = request.nextUrl.searchParams.get("date") ?? undefined;
     const routine = await getStudentRoutine(studentId, dateParam);
     return NextResponse.json(routine);
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const user = await requireAuth();
+    assertRole(user, ["STUDENT"]);
+    const studentId = getStudentScopeId(user);
+    const body = await request.json();
+    const parsed = createHabitSchema.parse(body);
+
+    const created = await createRoutineScheduledItem(
+      null,
+      studentId,
+      {
+        type: "HABIT",
+        title: parsed.title,
+        description: parsed.description ?? null,
+        scheduledDate: parsed.scheduledDate,
+        scheduledTime: parsed.scheduledTime ?? null,
+      },
+      user.id,
+    );
+    const routine = await getStudentRoutine(studentId, parsed.scheduledDate);
+    return NextResponse.json({ created, routine }, { status: 201 });
   } catch (error) {
     return handleApiError(error);
   }
@@ -41,6 +85,7 @@ export async function PATCH(request: NextRequest) {
       studentId,
       parsed.itemId,
       parsed.status,
+      parsed.scheduledDate,
     );
     const routine = await getStudentRoutine(studentId, updated.scheduledDate);
     return NextResponse.json({ updated, routine });

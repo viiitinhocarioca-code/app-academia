@@ -40,7 +40,20 @@ Este roadmap consolida o histórico entregue nas Fases 01–08 + Biblioteca Visu
 
 ---
 
-## 4. Funcionalidades Reservadas para Etapas Posteriores
+## 4. Fase 2 Integral — Acompanhamento Diário, Engajamento e Retenção (Concluída e Validada)
+
+- [x] **Migration Aditiva (`20261219180000_fase2_complete_schema`):** `DailyCheckIn`, `ScheduledNotification`, `RetentionAlertResolution`, `GamificationConfig`, `StudentAchievement`, `XpTransaction`, `StudentChallenge` + campos de lembrete/regras.
+- [x] **Módulo 1 — Minha Rotina & Check-in Diário:** calendário Diário/Semanal/Mensal, 6 status + reagendamento, hábitos pessoais, bloqueio de edição de compromissos do personal pelo aluno, check-in privado/compartilhável e fila offline com limpeza no logout.
+- [x] **Módulo 2 — Hidratação Inteligente & Esfera Glassmorphism 3D:** presets `200..1000 ml`, matriz semanal, comparativos semanal/mensal, esfera SVG 3D animada com ondas/cáusticas/bolhas (`prefers-reduced-motion`), meta ajustável pelo personal e suspensão de lembretes apenas do próprio dia.
+- [x] **Módulo 3 — Notificações Inteligentes:** agendamento idempotente, filtro por categorias, lembretes agendados visíveis, `EVENT_TYPES` completos e validação HTTPS de inscrição push.
+- [x] **Módulo 4 — Inteligência de Retenção:** regras configuráveis com toggles individuais, classificação Verde/Amarelo/Vermelho transparente, `STUDENT_RETURNED`, `GOAL_NOT_MET`, resolução sem duplicação, tendência 30d e preview de fotos compartilhadas (`ACTIVE`).
+- [x] **Módulo 5 — Gamificação:** 16 medalhas metálicas 3D, níveis/XP configuráveis, anti-farm (teto diário treino/corrida e 1 XP água/dia sem premiar excessos), streaks preservando descanso prescrito e desafios semanais/mensais.
+- [x] **Módulo 6 — Home, Perfil & Portal do Personal:** resumos integrados em `/app`, atalho Conquistas em `/app/perfil` e check-ins/meta de água em `/personal/alunos/[studentId]`.
+- [x] **Auditoria & Verificação Final Fase 2:** `2 HIGH`, `6 MEDIUM`, `9 LOW` remediados; `typecheck` (0 erros), `lint` (0 erros/warnings), **`44/44` testes em 9 suítes**, `next build` (**64/64** páginas).
+
+---
+
+## 5. Funcionalidades Reservadas para Etapas Posteriores
 
 > Os itens abaixo **não** são simulados nem implementados especulativamente nesta etapa; apenas contratos de extensão limpos são preservados:
 

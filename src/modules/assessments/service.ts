@@ -481,6 +481,15 @@ export async function publishPhysicalAssessment(
     console.warn("[NOTIFY_ASSESSMENT_WARNING]", err);
   }
 
+  try {
+    const { evaluateStudentGamification } = await import(
+      "@/modules/gamification/service"
+    );
+    await evaluateStudentGamification(updated.studentId, { notify: true });
+  } catch (gamErr) {
+    console.warn("[GAMIFICATION_ASSESSMENT_WARNING]", gamErr);
+  }
+
   return serializeAssessment(updated);
 }
 

@@ -5,6 +5,7 @@ import {
   listUserNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  type NotificationCategoryFilter,
 } from "@/modules/notifications/service";
 import { requireAuth } from "@/modules/tenant/guard";
 
@@ -13,11 +14,23 @@ const patchSchema = z.union([
   z.object({ notificationId: z.string().min(1) }),
 ]);
 
+const VALID_CATEGORIES = new Set<NotificationCategoryFilter>([
+  "ALL",
+  "WORKOUT",
+  "HYDRATION",
+  "ACHIEVEMENTS",
+  "ROUTINE",
+]);
+
 export async function GET(request: NextRequest) {
   try {
     const user = await requireAuth();
     const unreadOnly = request.nextUrl.searchParams.get("unread") === "1";
-    const data = await listUserNotifications(user, { unreadOnly });
+    const rawCat = (request.nextUrl.searchParams.get("category") ?? "ALL").toUpperCase();
+    const category = VALID_CATEGORIES.has(rawCat as NotificationCategoryFilter)
+      ? (rawCat as NotificationCategoryFilter)
+      : "ALL";
+    const data = await listUserNotifications(user, { unreadOnly, category });
     return NextResponse.json(data);
   } catch (error) {
     return handleApiError(error);

@@ -14,7 +14,7 @@ import {
   History,
   Play,
   RotateCcw,
-  TrendingUp,
+  Trophy,
   UserCheck,
   WifiOff,
 } from "lucide-react";
@@ -65,6 +65,40 @@ interface StudentHomePayload {
     completedSets: number;
     difficultyRating: string | null;
   }>;
+  unreadNotificationsCount?: number;
+  routineSummary?: {
+    percent: number;
+    completedCount: number;
+    totalCount: number;
+    checkInDoneToday: boolean;
+    nextActivity: { title: string; href: string } | null;
+  } | null;
+  hydrationSummary?: {
+    todayTotalMl: number;
+    dailyTargetMl: number;
+    percent: number;
+    remainingMl: number;
+  } | null;
+  runningSummary?: {
+    dailyGoalKm: number;
+    completedKm: number;
+    percent: number;
+  } | null;
+  gamificationSummary?: {
+    level: number;
+    levelTitle: string;
+    totalXp: number;
+    levelProgressPercent: number;
+    activeDaysStreak: number;
+    unlockedCount: number;
+    totalCount: number;
+    latestAchievement: {
+      code: string;
+      title: string;
+      tier: string;
+      unlockedAt: string | null;
+    } | null;
+  } | null;
 }
 
 function formatDuration(seconds: number) {
@@ -174,6 +208,25 @@ export default function StudentHomePage() {
     }
   }
 
+  async function handleQuickWater250() {
+    try {
+      const res = await fetch("/api/student/hydration", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          volumeMl: 250,
+          containerLabel: "Copo rápido (Home)",
+          clientMutationId: generateMutationId("hyd-home"),
+        }),
+      });
+      if (res.ok) {
+        await loadHome();
+      }
+    } catch {
+      router.push("/app/hidratacao");
+    }
+  }
+
   const firstName = data?.student.name.split(" ")[0] ?? "Aluno";
 
   return (
@@ -231,9 +284,14 @@ export default function StudentHomePage() {
               <Link
                 href="/app/notificacoes"
                 aria-label="Central de notificações"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-[#171717] text-[#F5F5F5] hover:border-[#CDFA48]/50"
+                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-[#171717] text-[#F5F5F5] hover:border-[#CDFA48]/50"
               >
                 <Bell className="h-4 w-4 text-[#CDFA48]" />
+                {(data.unreadNotificationsCount ?? 0) > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#CDFA48] px-1 text-[10px] font-bold text-[#090909]">
+                    {data.unreadNotificationsCount}
+                  </span>
+                )}
               </Link>
             </div>
           </div>
@@ -261,12 +319,100 @@ export default function StudentHomePage() {
               <span className="text-[11px] font-medium text-[#F5F5F5]">Corrida</span>
             </Link>
             <Link
-              href="/app/evolucao"
-              className="flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-[16px] border border-white/8 bg-[#171717] p-2 text-center hover:border-[#CDFA48]/40"
+              href="/app/conquistas"
+              className="flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-[16px] border border-[#CDFA48]/20 bg-[#171717] p-2 text-center hover:border-[#CDFA48]/50"
             >
-              <TrendingUp className="h-4 w-4 text-[#CDFA48]" />
-              <span className="text-[11px] font-medium text-[#F5F5F5]">Evolução</span>
+              <Trophy className="h-4 w-4 text-[#CDFA48]" />
+              <span className="text-[11px] font-medium text-[#F5F5F5]">Conquistas</span>
             </Link>
+          </section>
+
+          {/* Resumo compacto da Fase 2: Rotina, Água, Corrida e Nível */}
+          <section className="mt-4 grid grid-cols-2 gap-2.5">
+            {data.routineSummary && (
+              <Link href="/app/rotina" className="block">
+                <Card interactive padding="sm" className="h-full space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-[#CDFA48]">Rotina hoje</span>
+                    <span className="tabular-nums text-[#F5F5F5]">
+                      {data.routineSummary.percent}%
+                    </span>
+                  </div>
+                  <ProgressBar value={data.routineSummary.percent} />
+                  <p className="truncate text-[11px] text-[#A1A1AA]">
+                    {data.routineSummary.completedCount}/{data.routineSummary.totalCount} concluídas
+                    {!data.routineSummary.checkInDoneToday ? " · Fazer check-in" : ""}
+                  </p>
+                </Card>
+              </Link>
+            )}
+
+            {data.hydrationSummary && (
+              <Card padding="sm" className="h-full space-y-1.5 border-sky-400/20">
+                <div className="flex items-center justify-between text-[11px]">
+                  <Link href="/app/hidratacao" className="font-semibold text-sky-400">
+                    Hidratação
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickWater250()}
+                    className="rounded-md bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-200 hover:bg-sky-500/35"
+                  >
+                    +250 ml
+                  </button>
+                </div>
+                <p className="text-sm font-bold tabular-nums text-[#F5F5F5]">
+                  {data.hydrationSummary.todayTotalMl}
+                  <span className="ml-1 text-[10px] font-normal text-[#A1A1AA]">
+                    / {data.hydrationSummary.dailyTargetMl} ml
+                  </span>
+                </p>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#242424]">
+                  <div
+                    className="h-full rounded-full bg-sky-400 transition-all"
+                    style={{ width: `${Math.min(100, data.hydrationSummary.percent)}%` }}
+                  />
+                </div>
+              </Card>
+            )}
+
+            {data.runningSummary && (
+              <Link href="/app/corrida" className="block">
+                <Card interactive padding="sm" className="h-full space-y-1">
+                  <span className="text-[11px] font-semibold text-[#CDFA48]">
+                    Meta de corrida
+                  </span>
+                  <p className="text-sm font-bold tabular-nums text-[#F5F5F5]">
+                    {data.runningSummary.completedKm.toFixed(1)} / {data.runningSummary.dailyGoalKm.toFixed(1)} km
+                  </p>
+                  <ProgressBar value={data.runningSummary.percent} />
+                </Card>
+              </Link>
+            )}
+
+            {data.gamificationSummary && (
+              <Link
+                href="/app/conquistas"
+                className={data.runningSummary ? "block" : "col-span-2 block"}
+              >
+                <Card interactive padding="sm" className="h-full space-y-1.5 border-[#CDFA48]/20">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-[#CDFA48]">
+                      Nível {data.gamificationSummary.level} · {data.gamificationSummary.activeDaysStreak}d seguidos
+                    </span>
+                    <span className="tabular-nums text-[#A1A1AA]">
+                      {data.gamificationSummary.unlockedCount}/{data.gamificationSummary.totalCount} med.
+                    </span>
+                  </div>
+                  <ProgressBar value={data.gamificationSummary.levelProgressPercent} />
+                  {data.gamificationSummary.latestAchievement && (
+                    <p className="truncate text-[11px] text-[#A1A1AA]">
+                      Última conquista: {data.gamificationSummary.latestAchievement.title}
+                    </p>
+                  )}
+                </Card>
+              </Link>
+            )}
           </section>
 
           {error && (

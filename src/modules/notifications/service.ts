@@ -4,10 +4,43 @@ import { db } from "@/lib/db";
 import {
   addDaysToLocalDate,
   formatLocalDate,
+  getLocalDayOfWeek,
   normalizeTimezone,
 } from "@/lib/timezone";
 import { getTrainerRetentionDashboard } from "@/modules/retention/service";
 import { HttpError } from "@/modules/tenant/guard";
+
+export type NotificationCategoryFilter =
+  | "ALL"
+  | "WORKOUT"
+  | "HYDRATION"
+  | "ACHIEVEMENTS"
+  | "ROUTINE";
+
+const CATEGORY_EVENT_MAP: Record<
+  Exclude<NotificationCategoryFilter, "ALL">,
+  NotificationEventType[]
+> = {
+  WORKOUT: [
+    "WORKOUT_PUBLISHED",
+    "WORKOUT_UPDATED",
+    "WORKOUT_SCHEDULED",
+    "WORKOUT_COMPLETED",
+    "FEEDBACK_RECEIVED",
+    "RUNNING_SCHEDULED",
+    "RUNNING_GOAL_COMPLETED",
+    "PLAN_EXPIRING",
+  ],
+  HYDRATION: ["HYDRATION_REMINDER"],
+  ACHIEVEMENTS: ["ACHIEVEMENT_UNLOCKED", "DAILY_GOAL_COMPLETED"],
+  ROUTINE: [
+    "ASSESSMENT_AVAILABLE",
+    "REASSESSMENT_UPCOMING",
+    "CONSULTATION_SCHEDULED",
+    "STUDENT_INACTIVE",
+    "STUDENT_RETURNED",
+  ],
+};
 
 export interface NotificationPreferenceDTO {
   inAppEnabled: boolean;
@@ -29,6 +62,16 @@ export interface NotificationItemDTO {
   linkUrl: string | null;
   readAt: string | null;
   createdAt: string;
+}
+
+export interface ScheduledNotificationDTO {
+  id: string;
+  type: NotificationEventType;
+  title: string;
+  body: string;
+  linkUrl: string | null;
+  scheduledFor: string;
+  status: "PENDING" | "SENT" | "CANCELLED" | "SKIPPED";
 }
 
 function parseMinutesOfDay(hhmm: string, fallbackMinutes: number): number {
@@ -76,6 +119,35 @@ export function isWithinQuietHours(
   return current >= start && current < end;
 }
 
+export function isWithinHydrationReminderWindow(
+  goal: {
+    reminderEnabled: boolean;
+    reminderStartTime: string;
+    reminderEndTime: string;
+    reminderDaysOfWeek: number[];
+  },
+  now: Date = new Date(),
+  timeZone: string = "America/Sao_Paulo",
+): boolean {
+  if (!goal.reminderEnabled) return false;
+  const localDate = formatLocalDate(now, timeZone);
+  const dow = getLocalDayOfWeek(localDate);
+  if (
+    goal.reminderDaysOfWeek &&
+    goal.reminderDaysOfWeek.length > 0 &&
+    !goal.reminderDaysOfWeek.includes(dow)
+  ) {
+    return false;
+  }
+  const start = parseMinutesOfDay(goal.reminderStartTime, 8 * 60);
+  const end = parseMinutesOfDay(goal.reminderEndTime, 21 * 60);
+  const current = getCurrentMinutesInTimezone(now, timeZone);
+  if (start <= end) {
+    return current >= start && current <= end;
+  }
+  return current >= start || current <= end;
+}
+
 function serializePreference(row: {
   inAppEnabled: boolean;
   pushEnabled: boolean;
@@ -101,12 +173,10 @@ function serializePreference(row: {
 }
 
 export async function ensureNotificationPreference(userId: string) {
-  const existing = await db.notificationPreference.findUnique({
+  return db.notificationPreference.upsert({
     where: { userId },
-  });
-  if (existing) return existing;
-  return db.notificationPreference.create({
-    data: {
+    update: {},
+    create: {
       userId,
       inAppEnabled: true,
       pushEnabled: false,
@@ -196,6 +266,9 @@ export async function createNotification(input: {
       where: { dedupeKey: input.dedupeKey },
     });
     if (existing) {
+      if (existing.userId !== input.userId) {
+        return { created: false, skippedReason: "DUPLICATE_KEY_CONFLICT" };
+      }
       return {
         created: false,
         skippedReason: "DUPLICATE",
@@ -250,6 +323,163 @@ export async function createNotification(input: {
   }
 }
 
+export async function scheduleNotification(input: {
+  userId: string;
+  trainerId?: string | null;
+  type: NotificationEventType;
+  title: string;
+  body: string;
+  linkUrl?: string | null;
+  scheduledFor: Date;
+  dedupeKey?: string | null;
+  metadataJson?: Record<string, unknown>;
+}): Promise<ScheduledNotificationDTO> {
+  if (input.dedupeKey) {
+    const existing = await db.scheduledNotification.findUnique({
+      where: { dedupeKey: input.dedupeKey },
+    });
+    if (existing && existing.userId === input.userId) {
+      return {
+        id: existing.id,
+        type: existing.type,
+        title: existing.title,
+        body: existing.body,
+        linkUrl: existing.linkUrl,
+        scheduledFor: existing.scheduledFor.toISOString(),
+        status: existing.status,
+      };
+    }
+  }
+
+  let created;
+  try {
+    created = await db.scheduledNotification.create({
+      data: {
+        userId: input.userId,
+        trainerId: input.trainerId ?? null,
+        type: input.type,
+        title: input.title.trim().slice(0, 140),
+        body: input.body.trim().slice(0, 500),
+        linkUrl: input.linkUrl ?? null,
+        scheduledFor: input.scheduledFor,
+        dedupeKey: input.dedupeKey ?? null,
+        metadataJson: (input.metadataJson ?? {}) as Prisma.InputJsonValue,
+      },
+    });
+  } catch (err) {
+    if (
+      input.dedupeKey &&
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code?: string }).code === "P2002"
+    ) {
+      const raced = await db.scheduledNotification.findUnique({
+        where: { dedupeKey: input.dedupeKey },
+      });
+      if (raced && raced.userId === input.userId) {
+        return {
+          id: raced.id,
+          type: raced.type,
+          title: raced.title,
+          body: raced.body,
+          linkUrl: raced.linkUrl,
+          scheduledFor: raced.scheduledFor.toISOString(),
+          status: raced.status,
+        };
+      }
+    }
+    throw err;
+  }
+
+  return {
+    id: created.id,
+    type: created.type,
+    title: created.title,
+    body: created.body,
+    linkUrl: created.linkUrl,
+    scheduledFor: created.scheduledFor.toISOString(),
+    status: created.status,
+  };
+}
+
+export async function processDueScheduledNotifications(
+  user: SessionUser,
+  now: Date = new Date(),
+  timeZone: string = "America/Sao_Paulo",
+): Promise<{ sentCount: number; skippedCount: number }> {
+  const dueRows = await db.scheduledNotification.findMany({
+    where: {
+      userId: user.id,
+      status: "PENDING",
+      scheduledFor: { lte: now },
+    },
+    orderBy: { scheduledFor: "asc" },
+    take: 25,
+  });
+
+  if (dueRows.length === 0) return { sentCount: 0, skippedCount: 0 };
+
+  let sentCount = 0;
+  let skippedCount = 0;
+
+  let hydrationGoalMetToday = false;
+  let withinHydroWindow = true;
+  if (user.studentId) {
+    const todayDate = formatLocalDate(now, timeZone);
+    const [goal, hydroAgg] = await Promise.all([
+      db.hydrationGoal.findUnique({ where: { studentId: user.studentId } }),
+      db.hydrationLog.aggregate({
+        where: { studentId: user.studentId, localDate: todayDate, deletedAt: null },
+        _sum: { volumeMl: true },
+      }),
+    ]);
+    if (goal) {
+      hydrationGoalMetToday =
+        goal.suspendWhenGoalMet && (hydroAgg._sum.volumeMl ?? 0) >= goal.dailyTargetMl;
+      withinHydroWindow = isWithinHydrationReminderWindow(goal, now, timeZone);
+    }
+  }
+
+  for (const row of dueRows) {
+    if (
+      row.type === "HYDRATION_REMINDER" &&
+      (hydrationGoalMetToday || !withinHydroWindow)
+    ) {
+      await db.scheduledNotification.update({
+        where: { id: row.id },
+        data: { status: "SKIPPED" },
+      });
+      skippedCount += 1;
+      continue;
+    }
+
+    const res = await createNotification({
+      userId: row.userId,
+      trainerId: row.trainerId,
+      type: row.type,
+      title: row.title,
+      body: row.body,
+      linkUrl: row.linkUrl,
+      dedupeKey: row.dedupeKey ? `sched-sent:${row.dedupeKey}` : `sched-sent:${row.id}`,
+      respectPreferences: true,
+      timeZone,
+    });
+
+    await db.scheduledNotification.update({
+      where: { id: row.id },
+      data: {
+        status: res.created ? "SENT" : "SKIPPED",
+        sentAt: res.created ? new Date() : null,
+      },
+    });
+    if (res.created) sentCount += 1;
+    else skippedCount += 1;
+  }
+
+  return { sentCount, skippedCount };
+}
+
 export async function evaluateUserAutomatedNotifications(user: SessionUser) {
   const now = new Date();
   const pref = await ensureNotificationPreference(user.id);
@@ -264,44 +494,67 @@ export async function evaluateUserAutomatedNotifications(user: SessionUser) {
     const threeDaysAhead = addDaysToLocalDate(todayDate, 3);
     const fiveDaysAheadDateObj = new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000);
 
-    const [hydrationGoal, todayHydrationLogs, upcomingReassessments, expiringPlan] =
-      await Promise.all([
-        db.hydrationGoal.findUnique({ where: { studentId: user.studentId } }),
-        db.hydrationLog.findMany({
-          where: { studentId: user.studentId, localDate: todayDate, deletedAt: null },
-          select: { volumeMl: true },
-        }),
-        db.routineScheduledItem.findMany({
-          where: {
-            studentId: user.studentId,
-            type: "REASSESSMENT",
-            status: "PENDING",
-            scheduledDate: { gte: todayDate, lte: threeDaysAhead },
-          },
-          take: 3,
-        }),
-        db.workoutPlan.findFirst({
-          where: {
-            studentId: user.studentId,
-            isActive: true,
-            status: "PUBLISHED",
-            endsAt: { gte: now, lte: fiveDaysAheadDateObj },
-          },
-          select: { id: true, name: true, endsAt: true, trainerId: true },
-        }),
-      ]);
+    await processDueScheduledNotifications(user, now, tz);
 
-    // 1. Lembrete de hidratação respeitando frequência e janela de silêncio
-    if (hydrationGoal && pref.hydrationReminderEnabled && !isWithinQuietHours(pref, now, tz)) {
+    const [
+      hydrationGoal,
+      todayHydrationLogs,
+      upcomingReassessments,
+      upcomingConsultations,
+      expiringPlan,
+    ] = await Promise.all([
+      db.hydrationGoal.findUnique({ where: { studentId: user.studentId } }),
+      db.hydrationLog.findMany({
+        where: { studentId: user.studentId, localDate: todayDate, deletedAt: null },
+        select: { volumeMl: true },
+      }),
+      db.routineScheduledItem.findMany({
+        where: {
+          studentId: user.studentId,
+          type: "REASSESSMENT",
+          status: "PENDING",
+          scheduledDate: { gte: todayDate, lte: threeDaysAhead },
+        },
+        take: 3,
+      }),
+      db.routineScheduledItem.findMany({
+        where: {
+          studentId: user.studentId,
+          type: "CONSULTATION",
+          status: "PENDING",
+          scheduledDate: { gte: todayDate, lte: threeDaysAhead },
+        },
+        take: 3,
+      }),
+      db.workoutPlan.findFirst({
+        where: {
+          studentId: user.studentId,
+          isActive: true,
+          status: "PUBLISHED",
+          endsAt: { gte: now, lte: fiveDaysAheadDateObj },
+        },
+        select: { id: true, name: true, endsAt: true, trainerId: true },
+      }),
+    ]);
+
+    // 1. Lembrete de hidratação respeitando janela, dias da semana, silêncio e suspensão ao bater a meta
+    if (
+      hydrationGoal &&
+      pref.hydrationReminderEnabled &&
+      !isWithinQuietHours(pref, now, tz) &&
+      isWithinHydrationReminderWindow(hydrationGoal, now, tz)
+    ) {
       const todayTotalMl = todayHydrationLogs.reduce((acc, row) => acc + row.volumeMl, 0);
-      if (todayTotalMl < hydrationGoal.dailyTargetMl) {
-        const freqMs = Math.max(15, pref.hydrationFrequencyMin) * 60 * 1000;
+      const shouldSuspend =
+        hydrationGoal.suspendWhenGoalMet && todayTotalMl >= hydrationGoal.dailyTargetMl;
+      if (!shouldSuspend && todayTotalMl < hydrationGoal.dailyTargetMl) {
+        const freqMs = Math.max(15, hydrationGoal.reminderIntervalMin || pref.hydrationFrequencyMin) * 60 * 1000;
         const bucket = Math.floor(now.getTime() / freqMs);
         await createNotification({
           userId: user.id,
           type: "HYDRATION_REMINDER",
-          title: "Hora de se hidratar",
-          body: `Você registrou ${todayTotalMl} ml de ${hydrationGoal.dailyTargetMl} ml hoje. Registre um copo ou garrafa de água.`,
+          title: "Hora de beber água!",
+          body: `Você registrou ${todayTotalMl} ml de ${hydrationGoal.dailyTargetMl} ml hoje. Que tal registrar mais um copo?`,
           linkUrl: "/app/hidratacao",
           dedupeKey: `hydro:${user.studentId}:${todayDate}:${bucket}`,
           timeZone: tz,
@@ -323,7 +576,21 @@ export async function evaluateUserAutomatedNotifications(user: SessionUser) {
       });
     }
 
-    // 3. Ficha próxima do vencimento (para aluno)
+    // 3. Consulta agendada próxima
+    for (const item of upcomingConsultations) {
+      await createNotification({
+        userId: user.id,
+        trainerId: item.trainerId,
+        type: "CONSULTATION_SCHEDULED",
+        title: "Consulta agendada",
+        body: `${item.title} em ${item.scheduledDate}${item.scheduledTime ? ` às ${item.scheduledTime}` : ""}.`,
+        linkUrl: "/app/rotina",
+        dedupeKey: `consultation:${item.id}`,
+        timeZone: tz,
+      });
+    }
+
+    // 4. Ficha próxima do vencimento (para aluno)
     if (expiringPlan?.endsAt) {
       await createNotification({
         userId: user.id,
@@ -340,6 +607,7 @@ export async function evaluateUserAutomatedNotifications(user: SessionUser) {
 
   if (user.role === "TRAINER" && user.trainerId) {
     const todayUtc = formatLocalDate(now, "America/Sao_Paulo");
+    await processDueScheduledNotifications(user, now, "America/Sao_Paulo");
     const retention = await getTrainerRetentionDashboard(user.trainerId);
     for (const student of retention.students.slice(0, 12)) {
       const inactiveAlert = student.alerts.find(
@@ -356,6 +624,21 @@ export async function evaluateUserAutomatedNotifications(user: SessionUser) {
           body: inactiveAlert.detail,
           linkUrl: `/personal/retencao`,
           dedupeKey: `trainer-inactive:${user.trainerId}:${student.studentId}:${todayUtc}`,
+        });
+      }
+
+      const returnedAlert = student.alerts.find(
+        (a) => a.category === "STUDENT_RETURNED",
+      );
+      if (returnedAlert) {
+        await createNotification({
+          userId: user.id,
+          trainerId: user.trainerId,
+          type: "STUDENT_RETURNED",
+          title: `Retorno aos treinos: ${student.name}`,
+          body: returnedAlert.detail,
+          linkUrl: `/personal/alunos/${student.studentId}`,
+          dedupeKey: `trainer-returned:${user.trainerId}:${student.studentId}:${todayUtc}`,
         });
       }
 
@@ -377,7 +660,7 @@ export async function evaluateUserAutomatedNotifications(user: SessionUser) {
 
 export async function listUserNotifications(
   user: SessionUser,
-  opts?: { unreadOnly?: boolean },
+  opts?: { unreadOnly?: boolean; category?: NotificationCategoryFilter },
 ) {
   try {
     await evaluateUserAutomatedNotifications(user);
@@ -385,18 +668,27 @@ export async function listUserNotifications(
     console.warn("[NOTIFICATIONS_EVAL_WARNING]", err);
   }
 
-  const [preference, rows, unreadCount] = await Promise.all([
+  const category = opts?.category && opts.category !== "ALL" ? opts.category : null;
+  const typeFilter = category ? CATEGORY_EVENT_MAP[category] : null;
+
+  const [preference, rows, unreadCount, scheduledRows] = await Promise.all([
     ensureNotificationPreference(user.id),
     db.notification.findMany({
       where: {
         userId: user.id,
         ...(opts?.unreadOnly ? { readAt: null } : {}),
+        ...(typeFilter ? { type: { in: typeFilter } } : {}),
       },
       orderBy: { createdAt: "desc" },
       take: 60,
     }),
     db.notification.count({
       where: { userId: user.id, readAt: null },
+    }),
+    db.scheduledNotification.findMany({
+      where: { userId: user.id, status: "PENDING" },
+      orderBy: { scheduledFor: "asc" },
+      take: 15,
     }),
   ]);
 
@@ -411,6 +703,15 @@ export async function listUserNotifications(
       linkUrl: row.linkUrl,
       readAt: row.readAt ? row.readAt.toISOString() : null,
       createdAt: row.createdAt.toISOString(),
+    })),
+    scheduledReminders: scheduledRows.map((s) => ({
+      id: s.id,
+      type: s.type,
+      title: s.title,
+      body: s.body,
+      linkUrl: s.linkUrl,
+      scheduledFor: s.scheduledFor.toISOString(),
+      status: s.status,
     })),
     unreadCount,
     preference: serializePreference(preference),

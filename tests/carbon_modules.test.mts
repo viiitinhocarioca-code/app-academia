@@ -354,10 +354,26 @@ describe("Continuidade Carbon — Hidratação, Corrida, Minha Rotina, Retençã
       (err: unknown) => err instanceof HttpError && err.status === 403,
     );
 
-    await updateRoutineItemStatus(studentAId, scheduled.id, "COMPLETED");
+    // Aluno A também não pode concluir/cancelar avaliação gerenciada pelo personal (403)
+    await assert.rejects(
+      () => updateRoutineItemStatus(studentAId, scheduled.id, "COMPLETED"),
+      (err: unknown) => err instanceof HttpError && err.status === 403,
+    );
+
+    // Hábito pessoal do próprio aluno pode ser marcado como concluído
+    const personalHabit = await createRoutineScheduledItem(
+      null,
+      studentAId,
+      {
+        type: "HABIT",
+        title: "Mobilidade matinal",
+        scheduledDate: today,
+      },
+    );
+    await updateRoutineItemStatus(studentAId, personalHabit.id, "COMPLETED");
     const routineAfter = await getStudentRoutine(studentAId, today);
     const itemAfter = routineAfter.activities.find(
-      (a) => a.scheduledItemId === scheduled.id,
+      (a) => a.scheduledItemId === personalHabit.id,
     );
     assert.equal(itemAfter?.completed, true);
   });
