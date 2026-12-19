@@ -322,7 +322,13 @@ export default function AdminPortalPage() {
             </div>
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/admin/financeiro"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-[12px] bg-[#CDFA48] px-3.5 text-xs font-semibold text-[#090909]"
+            >
+              Financeiro SaaS (MRR/Planos)
+            </Link>
             <Link
               href="/personal"
               className="inline-flex min-h-[42px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#171717] px-3.5 text-xs font-medium text-[#F5F5F5]"

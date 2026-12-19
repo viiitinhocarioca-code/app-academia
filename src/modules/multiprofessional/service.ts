@@ -3,6 +3,10 @@ import type { UserRole } from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { generateOpaqueToken, hashPassword, sha256 } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import {
+  assertCanAddActivePatient,
+  assertCanAddActiveStudent,
+} from "@/modules/billing/entitlements";
 import { HttpError } from "@/modules/tenant/guard";
 
 export type ProfessionalModality = "TRAINER" | "NUTRITIONIST" | "MERCHANT";
@@ -349,6 +353,18 @@ export async function acceptProfessionalInviteByStudent(params: {
     }
 
     if (invite.modality === "TRAINER" && invite.trainerId) {
+      const existingTrainerLink = await tx.trainerStudent.findUnique({
+        where: {
+          trainerId_studentId: {
+            trainerId: invite.trainerId,
+            studentId: params.studentId,
+          },
+        },
+        select: { status: true },
+      });
+      if (existingTrainerLink?.status !== "ACTIVE") {
+        await assertCanAddActiveStudent(invite.trainerId);
+      }
       await tx.trainerStudent.upsert({
         where: {
           trainerId_studentId: {
@@ -364,6 +380,18 @@ export async function acceptProfessionalInviteByStudent(params: {
         },
       });
     } else if (invite.modality === "NUTRITIONIST" && invite.nutritionistId) {
+      const existingNutriLink = await tx.nutritionistPatient.findUnique({
+        where: {
+          nutritionistId_studentId: {
+            nutritionistId: invite.nutritionistId,
+            studentId: params.studentId,
+          },
+        },
+        select: { status: true },
+      });
+      if (existingNutriLink?.status !== "ACTIVE") {
+        await assertCanAddActivePatient(invite.nutritionistId);
+      }
       await tx.nutritionistPatient.upsert({
         where: {
           nutritionistId_studentId: {

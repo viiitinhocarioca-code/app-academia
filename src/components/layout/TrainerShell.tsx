@@ -78,7 +78,43 @@ export function TrainerShell({
           </nav>
         </div>
 
-        <div className="space-y-2 border-t border-white/[0.08] pt-4">
+        <div className="space-y-1.5 border-t border-white/[0.08] pt-4">
+          <Link
+            href="/personal/leads"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <span>Marketplace &amp; Leads</span>
+          </Link>
+          <Link
+            href="/personal/eventos"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <span>Eventos Esportivos</span>
+          </Link>
+          <Link
+            href="/mensagens"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <span>Mensagens Privadas</span>
+          </Link>
+          <Link
+            href="/financeiro"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#CDFA48] hover:bg-[#242424]"
+          >
+            <span>Financeiro &amp; Plano</span>
+          </Link>
+          <Link
+            href="/indicacoes"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <span>Indicações</span>
+          </Link>
+          <Link
+            href="/academia"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <span>Academia / White Label</span>
+          </Link>
           <Link
             href="/app"
             className="flex min-h-[44px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"

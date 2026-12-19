@@ -69,3 +69,14 @@ Agente auditor (`research`, `c59f99f1-6681-4ec0-8185-1af386d3992a`) identificou 
 | `tests/fase2_complete.test.mts` | 4/4 PASS |
 | `tests/fase3_nutrition_engine.test.mts` | 10/10 PASS |
 | `tests/fase3_ecosystem_integration.test.mts` | 3/3 PASS |
+
+
+## Fase 4 — Ecossistema Comercial SaaS (Execução Final Pós-Auditoria)
+- **Comando:** `npm.cmd run typecheck ; npm.cmd run lint ; npm.cmd test ; npm.cmd run build`
+- **Data:** 2026-12-19
+- **TypeScript (`tsc --noEmit`):** Exit 0 (0 erros)
+- **ESLint (`eslint`):** Exit 0 (0 erros, 0 avisos)
+- **Testes automatizados (`tsx --test`):** **13/13 suítes | 60/60 testes aprovados | 0 falhas** (~8,03s)
+  - Inclui `tests/fase4_billing_finance.test.mts` (precificação determinística, MRR/ARR/churn, webhook fail-closed sem token, idempotência, fora-de-ordem `OVERDUE`/`DELETED` preservando `PAID`+`ACTIVE`, upgrade pago com fatura proporcional confirmada por webhook, cancelamento/reativação com fatura, limite comercial `402` sem perda de dados).
+  - Inclui `tests/fase4_commercial_ecosystem.test.mts` (marketplace + verificação admin + reset `VERIFIED -> PENDING_REVIEW` ao editar registro, CRM de leads, clube QR uso único sem dados clínicos, org White Label sem acesso clínico automático + bloqueio `MANAGER -> OWNER`, chat bloqueando DM de lojista e sobrescrita de `BLOCK`, eventos -> Minha Rotina + capacidade `409`, bloqueio de desafio inseguro).
+- **Build de produção (`next build`):** Exit 0 — **197 rotas únicas** (56 estáticas `○`, 141 dinâmicas `ƒ`).

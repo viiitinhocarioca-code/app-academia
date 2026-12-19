@@ -61,3 +61,15 @@ npm.cmd run build
   1. `Crucifixo na Polia Cruzada` (`cmxo57jb8000kjgoh2wmkx5r8`) — reforçar cabos únicos da polia alta + pilha baixa.
   2. `Mesa Flexora` (`cmxo57jd3000yjgohwc90l3kv`) — reforçar pilha totalmente apoiada na base + came no pivô do joelho.
 - **Capacidade real observada do Nano Banana:** ~6 gerações por janela (3–5 exercícios aprovados com margem de retry em imagem única, vs. 1–2 exercícios se gerar GIF de 3 frames). Não é possível fazer lotes de 30–45 pela cota embutida gratuita.
+
+
+## Checkpoint — Fase 4 Ecossistema Comercial SaaS (Homologação)
+- **Estado atual:** Fases 1, 2, 3 e **4** implementadas, auditadas e validadas localmente (`next build` com **197 rotas únicas**, **60/60 testes em 13 suítes**).
+- **Últimas alterações:** Remediação completa da auditoria de segurança da Fase 4 (`H-01`..`H-09`, `M-01`..`M-10`, `L-01`..`L-11`) em `billing`, `trainer`, `multiprofessional`, `merchant`, `events`, `organizations`, `referrals`, `club`, `marketplace`, `chat` e rotas `/api/*`.
+- **Documentação criada:** `docs/BILLING_RULES.md`, `docs/PAYMENT_INTEGRATION.md`, `docs/SECURITY_AUDIT.md`.
+- **Migrations pendentes:** Nenhuma (8 migrations aplicadas em `localhost:5435`).
+- **Pendências externas / próximos passos:**
+  1. Aprovação do usuário para `git commit` e `git push` da Fase 4.
+  2. Ativação de produção do Asaas (chaves reais, webhook HTTPS e autorização explícita antes de `BILLING_LIVE_ENABLED=true`).
+  3. Retomada da fila visual 3D (Nano Banana) em micro-lotes quando cota resetar ou via script com `GEMINI_API_KEY` autorizada.
+  4. Itens operacionais pré-escala: rate limit distribuído (Redis/Upstash), scheduler para `eligibilityDays` de indicações, verificação DNS TXT/CNAME para domínios personalizados e biblioteca QR ISO/IEC 18004 caso leitura por câmera genérica seja exigida.

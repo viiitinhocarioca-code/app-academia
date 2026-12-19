@@ -42,3 +42,17 @@
 | F3-07 | Admin Fase 3 (`/admin`) | Abas Multiprofissional, Moderação e Pipeline Visual | CONCLUÍDO | `next build` 107/107 |
 | F3-08 | Pipeline Visual Contínuo | `scripts/visual-pipeline/daily-queue.ts` + docs `EXERCISE_VISUAL_GUIDELINES.md`, `NUTRITION_RULES.md`, `NUTRITION_MEDIA_QUEUE.md` + 5 arquivos de fila | CONCLUÍDO (geração de GIFs pausada por cota Nano Banana) | `1340` exercícios, `12` imgs, `13` anims, `1328` pendentes |
 | F3-09 | Auditoria de Segurança & LGPD | Auditoria independente concluída; 18 achados reais remediados no código (path traversal, magic bytes, escopo anamnese/mealLog, convite atômico + entropia, campanhas opt-in, crash `/nutri/agenda`, exportação LGPD Fase 3) | CONCLUÍDO | `typecheck` 0, `lint` 0, `57/57` testes, `build` 107/107 |
+
+
+## Fase 4 — Ecossistema Comercial SaaS (Concluída em Homologação)
+| ID | Módulo | Descrição | Prioridade | Agente | Status | Evidências |
+| --- | --- | --- | --- | --- | --- | --- |
+| F4-01 | DB / Prisma | Migration aditiva `20261219233000_fase4_commercial_saas_schema` (712 linhas, zero `DROP`) | P0 | Gemini Neon / Carbon | CONCLUÍDO | PostgreSQL migrado (8 migrations), Prisma Client 7.10.1 |
+| F4-02 | Billing & Gateway | `state-machine.ts`, `gateway.ts` (Asaas v3 Sandbox + `SANDBOX_LOCAL`), `entitlements.ts`, `service.ts` + 7 APIs | P0 | Gemini Carbon | CONCLUÍDO | `fase4_billing_finance.test.mts` (pass) |
+| F4-03 | Marketplace & CRM | Perfil público opt-in, fila de verificação admin, busca, leads CRM (6 estados) | P1 | Gemini Carbon | CONCLUÍDO | `fase4_commercial_ecosystem.test.mts` (pass) |
+| F4-04 | Clube de Benefícios & QR | Benefícios locais, passaporte sem dados clínicos, token 64-bit SHA-256 de uso único | P1 | Gemini Carbon | CONCLUÍDO | `fase4_commercial_ecosystem.test.mts` (pass) |
+| F4-05 | Indicações, Funil & Onboarding | Códigos anti-autoindicação, recompensa/estorno real, funil allowlist e checklist | P1 | Gemini Carbon | CONCLUÍDO | `fase4_billing_finance.test.mts` (pass) |
+| F4-06 | Organizações / White Label | Multi-unidade, equipe (`canAccessClinicalNotes: false`), branding hex seguro | P1 | Gemini Carbon | CONCLUÍDO | `fase4_commercial_ecosystem.test.mts` (pass) |
+| F4-07 | Chat & Eventos | Chat restrito a vínculos ativos (`MERCHANT_DM_FORBIDDEN`), eventos -> Minha Rotina, desafios seguros | P1 | Gemini Carbon | CONCLUÍDO | `fase4_commercial_ecosystem.test.mts` (pass) |
+| F4-08 | UIs Fase 4 (Refs 1–4) | Landing, `/planos`, `/checkout/[planSlug]`, `/admin/financeiro`, `/profissionais`, `/app/clube`, `/lojista/validar-beneficio`, `/financeiro`, `/indicacoes`, `/onboarding`, `/academia`, `/mensagens`, `/personal/eventos`, `/app/eventos` | P0 | Gemini Carbon | CONCLUÍDO | `next build` 197 rotas |
+| F4-09 | Auditoria de Segurança | Revisão independente (`research`) + remediação de H-01..H-09, M-01..M-10 e L-01..L-11 | P0 | Auditor Independente | CONCLUÍDO | `docs/SECURITY_AUDIT.md`, 60/60 testes |

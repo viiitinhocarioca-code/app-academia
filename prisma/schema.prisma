@@ -126,6 +126,15 @@ enum NotificationEventType {
   NUTRITION_CONSULTATION_SCHEDULED
   NUTRITION_PLAN_EXPIRING
   COMMERCIAL_OFFER
+  SUBSCRIPTION_RENEWAL_UPCOMING
+  SUBSCRIPTION_PAYMENT_FAILED
+  SUBSCRIPTION_GRACE_PERIOD
+  SUBSCRIPTION_SUSPENDED
+  SUBSCRIPTION_ACTIVATED
+  NEW_LEAD_RECEIVED
+  CHAT_MESSAGE_RECEIVED
+  SPORT_EVENT_REMINDER
+  REFERRAL_REWARD_EARNED
 }
 
 enum ProfessionalApprovalStatus {
@@ -325,6 +334,22 @@ model User {
   notificationPreference NotificationPreference?
   productFavorites       ProductFavorite[]
   productReports         ProductReport[]
+  subscriptions          Subscription[]
+  referralCodes          ReferralCode[]
+  referralsSent          ReferralAttribution[]      @relation("ReferralReferrer")
+  referralsReceived      ReferralAttribution[]      @relation("ReferralReferred")
+  onboardingProgress     OnboardingProgress[]
+  publicProfProfiles     PublicProfessionalProfile[]
+  leadsReceived          ProfessionalLead[]         @relation("LeadProfessional")
+  benefitRedemptions     BenefitRedemption[]
+  orgMemberships         OrganizationMember[]
+  chatConversationsAsA   ChatConversation[]         @relation("ChatUserA")
+  chatConversationsAsB   ChatConversation[]         @relation("ChatUserB")
+  chatMessagesSent       ChatMessage[]              @relation("ChatSender")
+  chatQuickReplies       ChatQuickReply[]
+  chatReportsFiled       ChatReport[]               @relation("ChatReporter")
+  sportEventsCreated     SportEvent[]               @relation("SportEventCreator")
+  eventParticipations    SportEventParticipation[]
 }
 
 model Session {
@@ -1219,8 +1244,12 @@ model StudentChallenge {
   startDate    String
   endDate      String
   status       ChallengeStatus     @default(ACTIVE)
-  xpReward     Int                 @default(120)
-  completedAt  DateTime?
+  xpReward        Int                 @default(120)
+  organizationId  String?
+  createdByUserId String?
+  isCollective    Boolean             @default(false)
+  showRanking     Boolean             @default(false)
+  completedAt     DateTime?
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 
@@ -1680,4 +1709,595 @@ model CommercialMetricEvent {
 
   @@index([merchantId, eventType, createdAt])
   @@index([productId, eventType])
+}
+
+// ─── Fase 4: Ecossistema Comercial SaaS, Billing, Marketplace, Clube, White Label, Chat & Eventos ───
+
+enum CommercialProfileType {
+  TRAINER
+  NUTRITIONIST
+  MERCHANT
+  ORGANIZATION
+  MULTI
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  PENDING_PAYMENT
+  ACTIVE
+  RENEWAL_UPCOMING
+  PAST_DUE
+  GRACE_PERIOD
+  SUSPENDED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentMethodType {
+  PIX
+  CREDIT_CARD
+  BOLETO
+}
+
+enum InvoiceStatus {
+  PENDING
+  PAID
+  OVERDUE
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum GatewayProvider {
+  SANDBOX_LOCAL
+  ASAAS
+}
+
+enum VerificationStatus {
+  UNSUBMITTED
+  PENDING_REVIEW
+  CORRECTION_REQUESTED
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum LeadStatus {
+  NEW
+  IN_CONTACT
+  PROPOSAL_SENT
+  AWAITING_RESPONSE
+  CONVERTED
+  NOT_CONVERTED
+}
+
+enum BenefitType {
+  COUPON
+  PARTNER_STORE
+  PARTNER_GYM
+  SPORT_EVENT
+  SERVICE
+  EXCLUSIVE_OFFER
+}
+
+enum ReferralRewardType {
+  DISCOUNT_PERCENT
+  PROMO_CREDIT_CENTS
+  EXTRA_DAYS
+}
+
+enum ReferralStatus {
+  PENDING_SIGNUP
+  AWAITING_FIRST_PAYMENT
+  ELIGIBILITY_PERIOD
+  REWARDED
+  REVERSED
+  BLOCKED_FRAUD
+}
+
+enum OrgMemberRole {
+  OWNER
+  MANAGER
+  TRAINER
+  NUTRITIONIST
+  STAFF
+}
+
+enum SportEventType {
+  RACE
+  GROUP_CLASS
+  WORKSHOP
+  MEETUP
+  CHALLENGE
+  OTHER
+}
+
+enum SportEventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum EventParticipationStatus {
+  INTERESTED
+  CONFIRMED
+  CANCELLED
+}
+
+model CommercialPlan {
+  id                     String                @id @default(cuid())
+  slug                   String                @unique
+  name                   String
+  description            String?
+  profileType            CommercialProfileType
+  monthlyPriceCents      Int                   @default(0)
+  yearlyPriceCents       Int                   @default(0)
+  maxActiveStudents      Int?
+  maxActivePatients      Int?
+  maxProfessionals       Int?
+  maxUnits               Int?
+  maxProducts            Int?
+  maxCampaigns           Int?
+  trialDays              Int                   @default(0)
+  discountPercent        Int                   @default(0)
+  multiModuleDiscountPct Int                   @default(0)
+  featuresJson           Json                  @default("[]")
+  modulesJson            Json                  @default("[]")
+  termsText              String?
+  isPopular              Boolean               @default(false)
+  isActive               Boolean               @default(true)
+  validFrom              DateTime?
+  validUntil             DateTime?
+  sortOrder              Int                   @default(0)
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+
+  subscriptions Subscription[]
+
+  @@index([profileType, isActive, sortOrder])
+}
+
+model PlatformCampaign {
+  id                   String                 @id @default(cuid())
+  code                 String                 @unique
+  name                 String
+  description          String?
+  targetProfileType    CommercialProfileType?
+  applicablePlanIds    String[]               @default([])
+  discountPercent      Int?
+  discountAmountCents  Int?
+  extraTrialDays       Int                    @default(0)
+  maxRedemptions       Int?
+  redeemedCount        Int                    @default(0)
+  acquisitionSlug      String?
+  startsAt             DateTime
+  endsAt               DateTime
+  isActive             Boolean                @default(true)
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  @@index([isActive, startsAt, endsAt])
+}
+
+model Subscription {
+  id                      String             @id @default(cuid())
+  userId                  String
+  organizationId          String?
+  planId                  String
+  status                  SubscriptionStatus @default(PENDING_PAYMENT)
+  billingCycle            BillingCycle       @default(MONTHLY)
+  paymentMethod           PaymentMethodType  @default(PIX)
+  gatewayProvider         GatewayProvider    @default(SANDBOX_LOCAL)
+  gatewayCustomerId       String?
+  gatewaySubscriptionId   String?            @unique
+  contractedModules       String[]           @default([])
+  priceCentsSnapshot      Int
+  discountCentsSnapshot   Int                @default(0)
+  appliedCampaignCode     String?
+  referralCreditCentsUsed Int                @default(0)
+  trialEndsAt             DateTime?
+  currentPeriodStart      DateTime?
+  currentPeriodEnd        DateTime?
+  gracePeriodEndsAt       DateTime?
+  cancelAtPeriodEnd       Boolean            @default(false)
+  cancelledAt             DateTime?
+  cancellationReason      String?
+  suspendedAt             DateTime?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+
+  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan         CommercialPlan        @relation(fields: [planId], references: [id], onDelete: Restrict)
+  invoices     SubscriptionInvoice[]
+  organization Organization?         @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([planId, status])
+  @@index([currentPeriodEnd, status])
+}
+
+model SubscriptionInvoice {
+  id                  String            @id @default(cuid())
+  subscriptionId      String
+  gatewayProvider     GatewayProvider   @default(SANDBOX_LOCAL)
+  gatewayInvoiceId    String?           @unique
+  amountCents         Int
+  discountCents       Int               @default(0)
+  netAmountCents      Int
+  isRecurring         Boolean           @default(true)
+  status              InvoiceStatus     @default(PENDING)
+  paymentMethod       PaymentMethodType @default(PIX)
+  dueDate             DateTime
+  paidAt              DateTime?
+  refundedAt          DateTime?
+  receiptUrl          String?
+  sandboxPayloadJson  Json?
+  fiscalDocumentNote  String?
+  description         String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, status])
+  @@index([status, dueDate])
+}
+
+model PaymentWebhookEvent {
+  id              String          @id @default(cuid())
+  provider        GatewayProvider
+  externalEventId String          @unique
+  eventType       String
+  payloadJson     Json
+  processed       Boolean         @default(false)
+  processedAt     DateTime?
+  errorMessage    String?
+  receivedAt      DateTime        @default(now())
+
+  @@index([provider, eventType, receivedAt])
+}
+
+model ReferralProgramConfig {
+  id                    String             @id @default(cuid())
+  isActive              Boolean            @default(true)
+  rewardType            ReferralRewardType @default(PROMO_CREDIT_CENTS)
+  rewardValue           Int                @default(3000)
+  eligibilityDays       Int                @default(7)
+  maxRewardsPerReferrer Int                @default(50)
+  description           String?
+  updatedAt             DateTime           @updatedAt
+}
+
+model ReferralCode {
+  id        String   @id @default(cuid())
+  userId    String
+  code      String   @unique
+  createdAt DateTime @default(now())
+
+  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attributions ReferralAttribution[]
+
+  @@index([userId])
+}
+
+model ReferralAttribution {
+  id                  String             @id @default(cuid())
+  referralCodeId      String
+  referrerUserId      String
+  referredUserId      String             @unique
+  status              ReferralStatus     @default(PENDING_SIGNUP)
+  rewardType          ReferralRewardType?
+  rewardValue         Int                @default(0)
+  rewardGrantedAt     DateTime?
+  reversedAt          DateTime?
+  justification       String?
+  triggerInvoiceId    String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  referralCode ReferralCode @relation(fields: [referralCodeId], references: [id], onDelete: Cascade)
+  referrer     User         @relation("ReferralReferrer", fields: [referrerUserId], references: [id], onDelete: Cascade)
+  referred     User         @relation("ReferralReferred", fields: [referredUserId], references: [id], onDelete: Cascade)
+
+  @@index([referrerUserId, status])
+}
+
+model CommercialFunnelEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  sessionKey String?
+  eventType  String
+  sourceSlug String?
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  @@index([eventType, createdAt])
+  @@index([sourceSlug, createdAt])
+}
+
+model OnboardingProgress {
+  id          String    @id @default(cuid())
+  userId      String
+  roleKey     String
+  stepKey     String
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleKey, stepKey])
+}
+
+model PublicProfessionalProfile {
+  id                 String             @id @default(cuid())
+  userId             String
+  slug               String             @unique
+  modality           String // TRAINER | NUTRITIONIST
+  displayName        String
+  photoUrl           String?
+  bio                String?
+  specialties        String[]           @default([])
+  goalsServed        String[]           @default([])
+  education          String?
+  registrationCode   String?
+  verificationDocRef String?
+  verificationStatus VerificationStatus @default(UNSUBMITTED)
+  verificationNotes  String?
+  verifiedAt         DateTime?
+  experienceYears    Int?
+  city               String?
+  state              String?
+  region             String?
+  offersInPerson     Boolean            @default(false)
+  offersOnline       Boolean            @default(true)
+  socialLinksJson    Json               @default("{}")
+  availabilityNote   String?
+  hourlyRateCents    Int?
+  isPublished        Boolean            @default(false)
+  isSponsored        Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, modality])
+  @@index([isPublished, modality, city])
+  @@index([verificationStatus])
+}
+
+model ProfessionalLead {
+  id                 String     @id @default(cuid())
+  professionalUserId String
+  modality           String
+  visitorName        String
+  visitorEmail       String
+  visitorPhone       String?
+  goal               String?
+  message            String?
+  originSlug         String?
+  status             LeadStatus @default(NEW)
+  notes              String?
+  followUpDate       String?
+  historyJson        Json       @default("[]")
+  convertedStudentId String?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  professional User @relation("LeadProfessional", fields: [professionalUserId], references: [id], onDelete: Cascade)
+
+  @@index([professionalUserId, status, createdAt])
+}
+
+model ClubBenefit {
+  id              String      @id @default(cuid())
+  title           String
+  description     String
+  benefitType     BenefitType
+  partnerName     String
+  merchantId      String?
+  organizationId  String?
+  createdByUserId String?
+  couponCode      String?
+  discountLabel   String
+  rules           String?
+  category        String?
+  city            String?
+  neighborhood    String?
+  externalUrl     String?
+  startsAt        DateTime
+  endsAt          DateTime
+  maxRedemptions  Int?
+  isActive        Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  redemptions BenefitRedemption[]
+
+  @@index([isActive, city, endsAt])
+}
+
+model BenefitRedemption {
+  id              String    @id @default(cuid())
+  benefitId       String
+  userId          String
+  tokenHash       String    @unique
+  tokenCode       String    @unique
+  expiresAt       DateTime
+  redeemedAt      DateTime?
+  validatedById   String?
+  validationNote  String?
+  createdAt       DateTime  @default(now())
+
+  benefit ClubBenefit @relation(fields: [benefitId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([benefitId, redeemedAt])
+}
+
+model Organization {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  customDomain    String?  @unique
+  description     String?
+  logoUrl         String?
+  heroImageUrl    String?
+  primaryColor    String   @default("#CDFA48")
+  secondaryColor  String   @default("#171717")
+  contactEmail    String?
+  contactPhone    String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  units         OrganizationUnit[]
+  members       OrganizationMember[]
+  subscriptions Subscription[]
+  sportEvents   SportEvent[]
+}
+
+model OrganizationUnit {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  city           String?
+  state          String?
+  address        String?
+  phone          String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members      OrganizationMember[]
+
+  @@index([organizationId])
+}
+
+model OrganizationMember {
+  id                     String        @id @default(cuid())
+  organizationId         String
+  unitId                 String?
+  userId                 String
+  role                   OrgMemberRole @default(STAFF)
+  canAccessClinicalNotes Boolean       @default(false)
+  createdAt              DateTime      @default(now())
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  unit         OrganizationUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+}
+
+model ChatConversation {
+  id            String    @id @default(cuid())
+  userAId       String
+  userBId       String
+  contextType   String    @default("STUDENT") // STUDENT | PATIENT | LEAD
+  isClosed      Boolean   @default(false)
+  blockedById   String?
+  lastMessageAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  userA    User          @relation("ChatUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB    User          @relation("ChatUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+  reports  ChatReport[]
+
+  @@unique([userAId, userBId])
+  @@index([lastMessageAt])
+}
+
+model ChatMessage {
+  id             String    @id @default(cuid())
+  conversationId String
+  senderId       String
+  body           String
+  attachmentUrl  String?
+  attachmentMime String?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User             @relation("ChatSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model ChatQuickReply {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model ChatReport {
+  id             String   @id @default(cuid())
+  conversationId String
+  reporterId     String
+  reason         String
+  details        String?
+  status         String   @default("OPEN")
+  createdAt      DateTime @default(now())
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  reporter     User             @relation("ChatReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+}
+
+model SportEvent {
+  id              String           @id @default(cuid())
+  title           String
+  description     String
+  eventType       SportEventType
+  eventDate       String
+  eventTime       String?
+  location        String?
+  city            String?
+  organizerName   String
+  createdByUserId String
+  organizationId  String?
+  maxParticipants Int?
+  rules           String?
+  externalUrl     String?
+  status          SportEventStatus @default(PUBLISHED)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  creator        User                      @relation("SportEventCreator", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  organization   Organization?             @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  participations SportEventParticipation[]
+
+  @@index([status, eventDate])
+  @@index([organizationId])
+}
+
+model SportEventParticipation {
+  id        String                   @id @default(cuid())
+  eventId   String
+  userId    String
+  status    EventParticipationStatus @default(CONFIRMED)
+  createdAt DateTime                 @default(now())
+  updatedAt DateTime                 @updatedAt
+
+  event SportEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([userId, status])
 }

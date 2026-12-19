@@ -2,6 +2,7 @@ import type { LinkStatus, PlanStatus, Prisma } from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { generateOpaqueToken, hashPassword } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import { assertCanAddActiveStudent } from "@/modules/billing/entitlements";
 import { createNotification } from "@/modules/notifications/service";
 import {
   assertTrainerOwnsPlan,
@@ -335,6 +336,9 @@ export async function createTrainerStudentDirect(params: {
     );
   }
 
+  // H-06: valida limite comercial de alunos ativos antes de criar novo vínculo
+  await assertCanAddActiveStudent(params.trainerId);
+
   const rawPassword = params.initialPassword?.trim() || generateOpaqueToken(6);
   const passwordHash = await hashPassword(rawPassword);
 
@@ -587,6 +591,12 @@ export async function updateTrainerStudentAndLink(params: {
               "ARCHIVED_LINK_REQUIRES_INVITE",
               "Vínculos arquivados exigem novo convite aceito pelo aluno.",
             );
+          }
+          if (
+            existingLink.status !== "ACTIVE" &&
+            params.linkStatus === "ACTIVE"
+          ) {
+            await assertCanAddActiveStudent(params.trainerId);
           }
           return tx.trainerStudent.update({
             where: { id: existingLink.id },

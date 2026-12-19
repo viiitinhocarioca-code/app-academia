@@ -59,3 +59,14 @@ Ver [BLOCKED_TASKS.md](file:///C:/Users/vitor/app-academia/docs/BLOCKED_TASKS.md
   - `Crucifixo na Polia Cruzada` (`cmxo57jb8000kjgoh2wmkx5r8`) — defeito de cabos/pilha na tentativa 1; tentativa 2 retornou `429 RESOURCE_EXHAUSTED`.
   - `Mesa Flexora` (`cmxo57jd3000yjgohwc90l3kv`) — placas flutuantes/came incorreto na tentativa 1; refinamento retornou `429 RESOURCE_EXHAUSTED`.
 - **Telemetria real de cota Nano Banana:** ~6 gerações bem-sucedidas na janela antes do bloqueio `RESOURCE_EXHAUSTED` (reset indicado: ~44h45m).
+
+
+## Fase 4 — Ecossistema Comercial SaaS (Concluída em Homologação)
+- **Migration aditiva:** `20261219233000_fase4_commercial_saas_schema` aplicada (8 migrations no total, zero `DROP`).
+- **Billing, Assinaturas & Gateway:** precificação determinística no servidor, planos flexíveis gerenciados no `/admin/financeiro`, `AsaasGatewayAdapter` (API v3 Sandbox padrão) + `SandboxLocalGatewayAdapter` com trava dupla de produção (`ASAAS_ENV=production` + `BILLING_LIVE_ENABLED=true`).
+- **Marketplace, Clube QR & Indicações:** perfil público opt-in + verificação admin, CRM de leads, benefícios locais + passaporte digital sem dados clínicos (token de uso único 64-bit), indicações com bloqueio de autoindicação e estorno real.
+- **Organizações White Label, Chat & Eventos:** multi-unidade com `canAccessClinicalNotes: false` por padrão, chat bloqueado para DM não solicitada de lojistas (`MERCHANT_DM_FORBIDDEN`), eventos esportivos sincronizados em `Minha Rotina`, desafios coletivos seguros.
+- **Interfaces (4 referências visuais):** Landing comercial, `/planos` (toggle Mensal/Anual + "Mais Popular"), `/checkout/[planSlug]`, `/admin/financeiro` (MRR/ARR/Churn/CSV), `/profissionais`, `/app/clube`, `/lojista/validar-beneficio`, `/financeiro`, `/indicacoes`, `/onboarding`, `/academia`, `/mensagens`, `/personal/eventos`, `/app/eventos`.
+- **Segurança:** auditoria independente executada; **H-01..H-09** e principais **MEDIUM/LOW** remediados e documentados em `docs/SECURITY_AUDIT.md`.
+- **Verificação final:** `typecheck` 0 erros | `lint` 0 erros/warnings | `test` **13/13 suítes (60/60 testes)** | `next build` **197 rotas únicas** (56 estáticas, 141 dinâmicas).
+- **Cobranças reais:** **DESABILITADAS** (`SANDBOX_LOCAL` / Asaas Sandbox). **Push GitHub:** aguardando autorização explícita do usuário.

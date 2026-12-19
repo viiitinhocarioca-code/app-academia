@@ -28,3 +28,10 @@ Nenhuma funcionalidade obrigatória de código da Fase 2 está bloqueada. Os ite
 - **Status atual:** `HTTP 429 RESOURCE_EXHAUSTED` — reset informado pelo provedor em **~44h45m** após ~6 gerações nessa janela.
 - **Itens retidos:** `Crucifixo na Polia Cruzada` e `Mesa Flexora` (ambos com tentativa 1 rejeitada por defeitos mecânicos; não publicados).
 - **Recomendação:** Retomar em lotes de **4–5 imagens de referência** por janela (ou avaliar uso do script pago `scripts/visual-pipeline/generate-batch-gemini.ts --confirm-paid` somente mediante autorização explícita).
+
+
+## Atualização Fase 4 (Bloqueios e Dependências Externas)
+- **Cobrança real (Produção):** **BLOQUEADO POR AUTORIZAÇÃO/CONFIGURAÇÃO** — exige conta Asaas produção, `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`, URL HTTPS pública e autorização explícita do usuário para `BILLING_LIVE_ENABLED=true`.
+- **Emissão de NF-e:** **FORA DO ESCOPO / INTEGRAÇÃO FUTURA** — comprovantes exibem aviso explícito; nenhuma NF-e fictícia é gerada.
+- **Biblioteca Visual 3D (Lote 03+):** 15 imagens aprovadas / 13 animações / 1.328 exercícios pendentes; cota interna Nano Banana atingiu `HTTP 429 RESOURCE_EXHAUSTED` (~6 chamadas por janela).
+- **Verificação DNS de domínio próprio (M-02) & Redis Rate Limit (L-07):** **PENDENTE PRÉ-PRODUÇÃO** (documentado em `docs/SECURITY_AUDIT.md`).

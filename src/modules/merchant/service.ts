@@ -6,6 +6,7 @@ import type {
 import { recordAuditLog } from "@/lib/audit";
 import { sha256 } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import { assertCanPublishProduct } from "@/modules/billing/entitlements";
 import { createNotification } from "@/modules/notifications/service";
 import { assertMerchantOwnsProduct, HttpError } from "@/modules/tenant/guard";
 
@@ -220,6 +221,9 @@ export async function createMerchantProduct(
   if (violation) {
     throw new HttpError(400, "POLICY_VIOLATION", violation);
   }
+
+  // H-06: valida limite comercial de produtos ativos antes de publicar novo produto
+  await assertCanPublishProduct(merchantId);
 
   const created = await db.product.create({
     data: {

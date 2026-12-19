@@ -85,3 +85,12 @@ Este roadmap consolida o histórico entregue nas Fases 01–08 + Biblioteca Visu
 - [ ] Evoluir `NutritionAnamnesis` para `@@unique([nutritionistId, studentId])` quando suportar múltiplos nutricionistas simultâneos.
 - [ ] Conectar provedor real de e-mail/Web Push VAPID e HTTPS em produção.
 - [ ] Fora de escopo atual (próximas fases): checkout/gateway de pagamento próprio, logística, marketplace completo, Apple HealthKit / Google Health Connect / Strava / smartwatches.
+
+
+## Fase 4 — Ecossistema Comercial SaaS (`CONCLUÍDA EM HOMOLOGAÇÃO`)
+- **Billing & Assinaturas:** planos administráveis (Personal, Nutri, Lojista, Academia/Estúdio, Multi), limites ativos verificados no backend (`402` sem exclusão de dados), máquina de estados, upgrade proporcional pago e cancelamento/reativação integrados ao gateway.
+- **Gateway de Pagamentos:** adaptador desacoplado com **Asaas API v3 Sandbox** e `SANDBOX_LOCAL` (trava dupla de produção, webhooks autenticados fail-closed e idempotentes).
+- **Crescimento & Aquisição:** Landing comercial, `/planos`, `/checkout/[planSlug]`, Marketplace de profissionais com verificação admin e CRM de leads, Programa de Indicações anti-abuso, Funil e Onboarding.
+- **Retenção & Ecossistema:** Clube de Benefícios com Passaporte Digital (zero dados de saúde), Organizações/White Label multi-unidade, Chat vinculado (bloqueio de DM não solicitada de lojistas), Eventos esportivos integrados à Minha Rotina e Desafios coletivos seguros.
+- **Auditoria:** revisão independente concluída com remediação integral dos achados `H-01`..`H-09` (`docs/SECURITY_AUDIT.md`).
+- **Próximo passo estratégico (pós-Fase 4):** homologação com usuários piloto, ativação controlada de cobrança real (mediante autorização), continuidade da biblioteca 3D em micro-lotes e integrações reservadas (GPS avançado/Strava/HealthKit/wearables/NF-e).

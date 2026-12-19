@@ -644,6 +644,47 @@ export default function StudentHomePage() {
                 </div>
               </Card>
             </Link>
+            <Link href="/app/clube">
+              <Card interactive className="flex h-full flex-col gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#CDFA48]/15 text-[#CDFA48]">
+                  <Trophy className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-[#F5F5F5]">Clube &amp; QR</p>
+                  <p className="text-[11px] text-[#A1A1AA]">
+                    Passaporte digital de benefícios
+                  </p>
+                </div>
+              </Card>
+            </Link>
+            <Link href="/app/eventos">
+              <Card interactive className="flex h-full flex-col gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#CDFA48]/15 text-[#CDFA48]">
+                  <CalendarCheck className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-[#F5F5F5]">Eventos</p>
+                  <p className="text-[11px] text-[#A1A1AA]">
+                    Corridas, aulões e workshops
+                  </p>
+                </div>
+              </Card>
+            </Link>
+          </section>
+
+          <section className="mt-3 grid grid-cols-2 gap-3">
+            <Link
+              href="/app/mensagens"
+              className="flex min-h-[44px] items-center justify-center rounded-[12px] border border-white/10 bg-[#171717] text-xs font-medium text-[#F5F5F5] hover:bg-[#242424]"
+            >
+              Mensagens
+            </Link>
+            <Link
+              href="/profissionais"
+              className="flex min-h-[44px] items-center justify-center rounded-[12px] border border-white/10 bg-[#171717] text-xs font-medium text-[#CDFA48] hover:bg-[#242424]"
+            >
+              Encontrar profissional
+            </Link>
           </section>
 
           <section className="mt-5">
