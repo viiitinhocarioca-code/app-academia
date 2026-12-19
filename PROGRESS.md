@@ -45,3 +45,17 @@ Ver [BLOCKED_TASKS.md](file:///C:/Users/vitor/app-academia/docs/BLOCKED_TASKS.md
   - Pipeline visual contínuo (`scripts/visual-pipeline/daily-queue.ts`): **1340** exercícios ativos, **12** imagens aprovadas, **13** animações aprovadas, **1328** pendentes (lote recomendado: 10).
 - **Auditoria independente:** Todos os achados High/Medium/Low aplicáveis remediados antes do build final.
 - **Pendência para git:** Aguardando autorização explícita do usuário para `git commit` / `git push`.
+
+
+## Checkpoint Visual — Lote 03 Parcial (2026-12-19)
+
+- **Fase 3 enviada ao GitHub:** commit `30fd09e` em `main`.
+- **Cobertura atual (PostgreSQL):** **15** imagens de referência aprovadas (+3), **13** animações aprovadas, **1.328** exercícios ainda sem animação completa.
+- **Publicados nesta rodada (3/5 do Lote 03, `800×800` JPEG):**
+  - `Supino Inclinado com Halteres` (`cmxo57jay000ijgohd9uxhb5i`, 33 KB)
+  - `Remada Curvada com Barra` (`cmxo57jbt000ojgohhrn0dnem`, 35 KB)
+  - `Prancha Abdominal Isométrica` (`cmxo57je50018jgohzrecw8me`, 20 KB)
+- **Retidos por QA biomecânico + cota (2/5 do Lote 03):**
+  - `Crucifixo na Polia Cruzada` (`cmxo57jb8000kjgoh2wmkx5r8`) — defeito de cabos/pilha na tentativa 1; tentativa 2 retornou `429 RESOURCE_EXHAUSTED`.
+  - `Mesa Flexora` (`cmxo57jd3000yjgohwc90l3kv`) — placas flutuantes/came incorreto na tentativa 1; refinamento retornou `429 RESOURCE_EXHAUSTED`.
+- **Telemetria real de cota Nano Banana:** ~6 gerações bem-sucedidas na janela antes do bloqueio `RESOURCE_EXHAUSTED` (reset indicado: ~44h45m).

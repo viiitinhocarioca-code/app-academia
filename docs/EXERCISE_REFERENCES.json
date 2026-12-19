@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-19T19:42:50.328Z",
-  "totalWithReferences": 15,
+  "generatedAt": "2026-12-19T20:03:42.246Z",
+  "totalWithReferences": 14,
   "references": {
     "cmxo57jbt000ojgohhrn0dnem": {
       "namePt": "Remada Curvada com Barra",
@@ -73,15 +73,6 @@
         "https://www.youtube.com/watch?v=btj6dDfAQ2w"
       ],
       "promptUsed": "Lote 02 — Polia alta, úmeros travados, abertura da corda no fundo"
-    },
-    "cmxo57je50018jgohzrecw8me": {
-      "namePt": "Prancha Abdominal Isométrica",
-      "originalName": "Forearm Plank",
-      "references": [
-        "https://www.youtube.com/watch?v=A2b2EmIg0dA",
-        "https://www.youtube.com/watch?v=Wk5paY5G_Qg"
-      ],
-      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.prancha-abdominal-isometrica"
     },
     "cmxo57ja7000gjgohcv2sp2wc": {
       "namePt": "Supino Reto com Barra",

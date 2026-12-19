@@ -22,3 +22,9 @@ Nenhuma funcionalidade obrigatória de código da Fase 2 está bloqueada. Os ite
 | Geração em lote de imagens/GIFs 3D de exercícios (`1328` pendentes) | Cota do Gemini Nano Banana | Nenhum bloqueio no app (estados alternativos e pipeline contínuo operacionais) | Executar `scripts/visual-pipeline/daily-queue.ts --batch-size=10` quando a cota renovar |
 | Ilustrações opcionais de alimentos (`docs/NUTRITION_MEDIA_QUEUE.md`) | Prioridade atrás da biblioteca de exercícios + cota | Nenhum (biblioteca TACO usa ícones/badges limpos) | Após avanço da biblioteca de exercícios |
 | Múltiplas anamneses nutricionais simultâneas (`@@unique([nutritionistId, studentId])`) | Melhoria estrutural futura (hoje app-layer isola por `nutritionistId` com `403`) | Apenas se um paciente tiver 2+ nutricionistas simultâneos | Migration aditiva em próxima fase |
+
+
+### Atualização de Cota Nano Banana — 2026-12-19
+- **Status atual:** `HTTP 429 RESOURCE_EXHAUSTED` — reset informado pelo provedor em **~44h45m** após ~6 gerações nessa janela.
+- **Itens retidos:** `Crucifixo na Polia Cruzada` e `Mesa Flexora` (ambos com tentativa 1 rejeitada por defeitos mecânicos; não publicados).
+- **Recomendação:** Retomar em lotes de **4–5 imagens de referência** por janela (ou avaliar uso do script pago `scripts/visual-pipeline/generate-batch-gemini.ts --confirm-paid` somente mediante autorização explícita).

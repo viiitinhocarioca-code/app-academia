@@ -52,3 +52,12 @@ npm.cmd run build
 - **Melhoria futura recomendada (não bloqueante):** Migrar `NutritionAnamnesis` de `@unique studentId` para `@@unique([nutritionistId, studentId])` para permitir dois nutricionistas ativos com anamneses paralelas no mesmo paciente (hoje o app bloqueia overwrite/leitura cruzada com `403`).
 - **Pendência operacional:** Geração em lote de GIFs 3D de exercícios continua pausada por cota do Nano Banana (`1328` pendentes; próximo lote de 10 em `docs/EXERCISE_MEDIA_PROGRESS.md`).
 - **Git:** Alterações locais **não** commitadas/enviadas (`git push` requer autorização explícita do usuário).
+
+
+### Atualização Visual Pós-Push — 2026-12-19
+- **Fase 3 commit/push:** `30fd09e` → `origin/main`.
+- **Novos ativos publicados:** `12 → 15` imagens aprovadas (`Supino Inclinado com Halteres`, `Remada Curvada com Barra`, `Prancha Abdominal Isométrica`) via `scripts/visual-pipeline/register-reference-images.ts`.
+- **Próximos da fila imediata (quando cota resetar em ~44h45m):**
+  1. `Crucifixo na Polia Cruzada` (`cmxo57jb8000kjgoh2wmkx5r8`) — reforçar cabos únicos da polia alta + pilha baixa.
+  2. `Mesa Flexora` (`cmxo57jd3000yjgohwc90l3kv`) — reforçar pilha totalmente apoiada na base + came no pivô do joelho.
+- **Capacidade real observada do Nano Banana:** ~6 gerações por janela (3–5 exercícios aprovados com margem de retry em imagem única, vs. 1–2 exercícios se gerar GIF de 3 frames). Não é possível fazer lotes de 30–45 pela cota embutida gratuita.

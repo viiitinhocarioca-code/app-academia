@@ -1,19 +1,19 @@
 {
   "auditDate": "2026-12-19",
-  "generatedAt": "2026-12-19T19:42:50.328Z",
+  "generatedAt": "2026-12-19T20:03:42.246Z",
   "sourceScript": "scripts/visual-pipeline/daily-queue.ts",
   "batchSize": 10,
   "totals": {
     "totalExercises": 1340,
     "globalExercises": 1339,
     "customExercises": 1,
-    "approvedDistributableExercises": 13,
+    "approvedDistributableExercises": 16,
     "approvedDistributableAssets": {
-      "image": 12,
+      "image": 15,
       "animation": 13
     },
     "unauthorizedExternalBlocked": 1324,
-    "exercisesWithoutAnyMediaRecord": 5,
+    "exercisesWithoutAnyMediaRecord": 2,
     "rejectedExercises": 1324,
     "exercisesNeedingComplement": 1328,
     "coveragePercent": 0.97
@@ -51,34 +51,6 @@
     },
     {
       "rank": 3,
-      "exerciseId": "cmxo57jbt000ojgohhrn0dnem",
-      "namePt": "Remada Curvada com Barra",
-      "originalName": "Bent-Over Barbell Row",
-      "muscle": "Costas",
-      "equipment": "Barra Livre",
-      "inActivePlans": 1,
-      "mediaPriority": 50,
-      "neededMedia": [
-        "IMAGE",
-        "ANIMATION"
-      ]
-    },
-    {
-      "rank": 4,
-      "exerciseId": "cmxo57jay000ijgohd9uxhb5i",
-      "namePt": "Supino Inclinado com Halteres",
-      "originalName": "Incline Dumbbell Bench Press",
-      "muscle": "Peito",
-      "equipment": "Halteres",
-      "inActivePlans": 1,
-      "mediaPriority": 50,
-      "neededMedia": [
-        "IMAGE",
-        "ANIMATION"
-      ]
-    },
-    {
-      "rank": 5,
       "exerciseId": "cmxo57jd3000yjgohwc90l3kv",
       "namePt": "Mesa Flexora",
       "originalName": "Lying Leg Curl",
@@ -92,7 +64,7 @@
       ]
     },
     {
-      "rank": 6,
+      "rank": 4,
       "exerciseId": "cmxo57jb8000kjgoh2wmkx5r8",
       "namePt": "Crucifixo na Polia Cruzada",
       "originalName": "Cable Crossover Fly",
@@ -102,6 +74,32 @@
       "mediaPriority": 50,
       "neededMedia": [
         "IMAGE",
+        "ANIMATION"
+      ]
+    },
+    {
+      "rank": 5,
+      "exerciseId": "cmxo57jbt000ojgohhrn0dnem",
+      "namePt": "Remada Curvada com Barra",
+      "originalName": "Bent-Over Barbell Row",
+      "muscle": "Costas",
+      "equipment": "Barra Livre",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
+      "neededMedia": [
+        "ANIMATION"
+      ]
+    },
+    {
+      "rank": 6,
+      "exerciseId": "cmxo57jay000ijgohd9uxhb5i",
+      "namePt": "Supino Inclinado com Halteres",
+      "originalName": "Incline Dumbbell Bench Press",
+      "muscle": "Peito",
+      "equipment": "Halteres",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
+      "neededMedia": [
         "ANIMATION"
       ]
     },
@@ -520,60 +518,6 @@
       "attempts": 0
     },
     {
-      "exerciseId": "cmxo57jbt000ojgohhrn0dnem",
-      "originalName": "Bent-Over Barbell Row",
-      "namePt": "Remada Curvada com Barra",
-      "muscle": "Costas",
-      "equipment": "Barra Livre",
-      "inActivePlans": 1,
-      "mediaPriority": 50,
-      "existingMedia": [],
-      "neededMedia": [
-        "IMAGE",
-        "ANIMATION"
-      ],
-      "references": [
-        "https://www.youtube.com/watch?v=FWJR5Ve8bnQ",
-        "https://www.youtube.com/watch?v=VJHBEy2duVc"
-      ],
-      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.remada-curvada-barra",
-      "producedFiles": [],
-      "generationStatus": "PENDING",
-      "reviewStatus": "PENDING",
-      "licenseStatus": "PENDING",
-      "pendingIssues": [
-        "Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"
-      ],
-      "attempts": 0
-    },
-    {
-      "exerciseId": "cmxo57jay000ijgohd9uxhb5i",
-      "originalName": "Incline Dumbbell Bench Press",
-      "namePt": "Supino Inclinado com Halteres",
-      "muscle": "Peito",
-      "equipment": "Halteres",
-      "inActivePlans": 1,
-      "mediaPriority": 50,
-      "existingMedia": [],
-      "neededMedia": [
-        "IMAGE",
-        "ANIMATION"
-      ],
-      "references": [
-        "https://www.youtube.com/watch?v=IP4oeKh1Sd4",
-        "https://www.youtube.com/watch?v=Ky_JXqloq0w"
-      ],
-      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.supino-inclinado-halteres",
-      "producedFiles": [],
-      "generationStatus": "PENDING",
-      "reviewStatus": "PENDING",
-      "licenseStatus": "PENDING",
-      "pendingIssues": [
-        "Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"
-      ],
-      "attempts": 0
-    },
-    {
       "exerciseId": "cmxo57jd3000yjgohwc90l3kv",
       "originalName": "Lying Leg Curl",
       "namePt": "Mesa Flexora",
@@ -622,6 +566,66 @@
       "generationStatus": "PENDING",
       "reviewStatus": "PENDING",
       "licenseStatus": "PENDING",
+      "pendingIssues": [
+        "Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo57jbt000ojgohhrn0dnem",
+      "originalName": "Bent-Over Barbell Row",
+      "namePt": "Remada Curvada com Barra",
+      "muscle": "Costas",
+      "equipment": "Barra Livre",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
+      "existingMedia": [
+        "/media/exercises/cmxo57jbt000ojgohhrn0dnem/frame-01-inicio.jpg"
+      ],
+      "neededMedia": [
+        "ANIMATION"
+      ],
+      "references": [
+        "https://www.youtube.com/watch?v=FWJR5Ve8bnQ",
+        "https://www.youtube.com/watch?v=VJHBEy2duVc"
+      ],
+      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.remada-curvada-barra",
+      "producedFiles": [
+        "/media/exercises/cmxo57jbt000ojgohhrn0dnem/frame-01-inicio.jpg"
+      ],
+      "generationStatus": "PENDING",
+      "reviewStatus": "PENDING",
+      "licenseStatus": "ORIGINAL_AI",
+      "pendingIssues": [
+        "Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"
+      ],
+      "attempts": 0
+    },
+    {
+      "exerciseId": "cmxo57jay000ijgohd9uxhb5i",
+      "originalName": "Incline Dumbbell Bench Press",
+      "namePt": "Supino Inclinado com Halteres",
+      "muscle": "Peito",
+      "equipment": "Halteres",
+      "inActivePlans": 1,
+      "mediaPriority": 50,
+      "existingMedia": [
+        "/media/exercises/cmxo57jay000ijgohd9uxhb5i/frame-01-inicio.jpg"
+      ],
+      "neededMedia": [
+        "ANIMATION"
+      ],
+      "references": [
+        "https://www.youtube.com/watch?v=IP4oeKh1Sd4",
+        "https://www.youtube.com/watch?v=Ky_JXqloq0w"
+      ],
+      "promptUsed": "scripts/visual-pipeline/batches.ts#lote03.supino-inclinado-halteres",
+      "producedFiles": [
+        "/media/exercises/cmxo57jay000ijgohd9uxhb5i/frame-01-inicio.jpg"
+      ],
+      "generationStatus": "PENDING",
+      "reviewStatus": "PENDING",
+      "licenseStatus": "ORIGINAL_AI",
       "pendingIssues": [
         "Aguardando renovação de cota do Nano Banana para geração F1/F2/F3"
       ],
