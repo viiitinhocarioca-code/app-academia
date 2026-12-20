@@ -1,3 +1,10 @@
+import {getSubstitutionsForExercise} from "@/modules/biomechanics/substitution";
+function alternativeStageCount(value:unknown) {
+  if (!value || typeof value!=="object" || !("subSets" in value)) return 0;
+  const n=Number(value.subSets);
+  return Number.isInteger(n)&&n>=1&&n<=4?n:0;
+}
+import {alternative} from "@/modules/biomechanics/prescription";
 import {
   type DifficultyRating,
   Prisma,
@@ -110,6 +117,7 @@ export function mapSessionToExecutionState(
           hybridCardio?: HybridCardioConfigDTO | null;
           exercises?: Array<{
             exerciseId?: string;
+            sessionExerciseId?: string;
             alternatives?: PrescribedAlternativeDTO[];
           }>;
         })
@@ -118,13 +126,12 @@ export function mapSessionToExecutionState(
   const altByOriginalId = new Map<string, PrescribedAlternativeDTO[]>();
   for (const snapEx of snapObj?.exercises ?? []) {
     if (snapEx.exerciseId && Array.isArray(snapEx.alternatives)) {
-      altByOriginalId.set(snapEx.exerciseId, snapEx.alternatives);
+      if (snapEx.sessionExerciseId) altByOriginalId.set(snapEx.sessionExerciseId, snapEx.alternatives);
     }
   }
 
   const exercises: ExecutionExerciseState[] = session.exercises.map((ex) => {
-    const lookupOrigId = ex.substitutedFromExerciseId ?? ex.exerciseId ?? "";
-    const alternatives = altByOriginalId.get(lookupOrigId) ?? [];
+    const alternatives = ex.substitutedFromExerciseId ? [] : altByOriginalId.get(ex.id) ?? [];
 
     return {
       id: ex.id,
@@ -153,6 +160,15 @@ export function mapSessionToExecutionState(
       prescribedAlternatives: alternatives,
       substitutedFromExerciseId: ex.substitutedFromExerciseId,
       substitutionReason: ex.substitutionReason,
+      substitutionAuthType: ex.substitutionAuthType,
+      trainingMethod: ex.trainingMethodSnapshot,
+      blockId: ex.blockIdSnapshot,
+      blockOrderLocked: ex.blockOrderLocked,
+      allowReorder: ex.allowReorder,
+      methodConfig:
+        ex.methodConfigSnapshot && typeof ex.methodConfigSnapshot === "object"
+          ? (ex.methodConfigSnapshot as Record<string, unknown>)
+          : null,
       status:
         ex.status === "COMPLETED" ||
         ex.status === "IN_PROGRESS" ||
@@ -169,6 +185,8 @@ export function mapSessionToExecutionState(
         id: st.id,
         setNumber: st.setNumber,
         reps: st.reps,
+        subSetIndex:st.subSetIndex,
+        stageLabel:st.stageLabel,
         loadKg: st.loadKg,
         completedAt: (st.completedAt ?? session.startedAt).toISOString(),
         restUsedSeconds: st.restUsedSeconds,
@@ -719,7 +737,33 @@ export async function startOrResumeStudentSession(params: {
     });
   }
 
+  const profile = await db.studentProfile.findUniqueOrThrow({where:{id:params.studentId},select:{activeGymId:true,primaryGymId:true,travelModeActive:true,travelEnvironmentType:true}});
+  const gymId = profile.activeGymId ?? (profile.travelModeActive ? null : profile.primaryGymId);
+  const travelEnvironmentMatches = !profile.travelModeActive || Boolean(
+    gymId && profile.travelEnvironmentType && await db.gymFacility.findFirst({
+      where:{id:gymId,environmentType:profile.travelEnvironmentType,studentLinks:{some:{studentId:params.studentId}}},
+      select:{id:true},
+    })
+  );
+  const sessionExerciseIds = day.exercises.map(()=>crypto.randomUUID());
+  const alternatives = await Promise.all(day.exercises.map(async item=>{
+    if (!item.allowSubstitution || item.trainingMethod!=="TRADITIONAL" || !item.alternativeExerciseIds.length ||
+        !travelEnvironmentMatches) return [];
+    const configs = alternative.array().safeParse(item.alternativeConfigsJson);
+    if (!configs.success) return [];
+    const matches = await getSubstitutionsForExercise({
+      sourceExerciseId:item.exerciseId,trainerId:day.plan.trainerId,studentId:params.studentId,
+      gymId,blockedAlternativeIds:item.blockedAlternativeIds,prescriptionUpdatedAt:day.plan.updatedAt,
+      prescribedConfigs:configs.data.filter(a=>item.alternativeExerciseIds.includes(a.exerciseId)),
+    });
+    return matches.flatMap(m=>{
+      const details = altMap.get(m.candidateExerciseId);
+      if (m.level!=="AUTHORIZED_DIRECT" || !m.prescribedConfig || !details) return [];
+      return [{...details,...m.prescribedConfig,lastLoadKg:m.lastLoadKg,authorizationType:"TRAINER_PRESCRIBED"}];
+    });
+  }));
   const snapshot = {
+    gymId,
     planId: day.plan.id,
     planName: day.plan.name,
     planVersion: day.plan.version,
@@ -728,7 +772,8 @@ export async function startOrResumeStudentSession(params: {
     dayName: day.name,
     hybridCardio: day.cardioConfigJson ?? null,
     capturedAt: new Date().toISOString(),
-    exercises: day.exercises.map((item) => ({
+    exercises: day.exercises.map((item,index) => ({
+      sessionExerciseId: sessionExerciseIds[index],
       workoutExerciseId: item.id,
       exerciseId: item.exerciseId,
       namePt: item.exercise.namePt,
@@ -741,9 +786,7 @@ export async function startOrResumeStudentSession(params: {
       restSeconds: item.restSeconds,
       notes: item.notes,
       instructionStepsPt: item.exercise.instructionStepsPt,
-      alternatives: (item.alternativeExerciseIds ?? [])
-        .map((id) => altMap.get(id))
-        .filter((a): a is PrescribedAlternativeDTO => Boolean(a)),
+      alternatives: alternatives[index],
     })),
   };
 
@@ -763,13 +806,15 @@ export async function startOrResumeStudentSession(params: {
       clientSessionUuid: params.clientSessionUuid ?? null,
       lastSyncedAt: new Date(),
       exercises: {
-        create: day.exercises.map((item) => ({
+        create: day.exercises.map((item,index) => ({
+          id: sessionExerciseIds[index],
           exerciseId: item.exerciseId,
           exerciseNameSnapshot: item.exercise.namePt,
           muscleGroupSnapshot: item.exercise.primaryMuscle.namePt,
           equipmentSnapshot: item.exercise.equipment.namePt,
           orderIndex: item.orderIndex,
-          prescribedSets: item.sets,
+          prescribedSets: item.sets * (["DROP_SET","REST_PAUSE"].includes(item.trainingMethod)
+            ? 1+(alternativeStageCount(item.methodConfigJson)) : 1),
           prescribedReps: item.repsRange,
           prescribedTargetLoadKg: item.targetLoadKg,
           lastLoadKgSnapshot: lastLoadMap.get(item.exerciseId) ?? null,
@@ -782,6 +827,13 @@ export async function startOrResumeStudentSession(params: {
                 : []
           ) as Prisma.InputJsonValue,
           notesSnapshot: item.notes,
+          trainingMethodSnapshot: item.trainingMethod,
+          blockIdSnapshot: item.blockId,
+          blockOrderLocked: item.blockOrderLocked,
+          allowReorder: item.allowReorder,
+          methodConfigSnapshot: (item.methodConfigJson ?? undefined) as
+            | Prisma.InputJsonValue
+            | undefined,
           status: "PENDING",
           notes: item.notes,
         })),
@@ -885,7 +937,7 @@ export async function applyServerExecutionBatch(params: {
 
   await db.$transaction(async (tx) => {
     await tx.workoutSession.update({
-      where: { id: state.sessionId },
+      where: { id: state.sessionId, lastSyncedAt: existing.lastSyncedAt },
       data: {
         status: dbStatus,
         machineState: state.machineState,
@@ -915,14 +967,39 @@ export async function applyServerExecutionBatch(params: {
           exerciseNameSnapshot: ex.name,
           muscleGroupSnapshot: ex.muscleGroup,
           equipmentSnapshot: ex.equipment,
+          prescribedSets: ex.prescribedSets,
+          prescribedReps: ex.prescribedReps,
+          prescribedRestSeconds: ex.prescribedRestSeconds,
+          prescribedTargetLoadKg: ex.prescribedTargetLoadKg,
+          lastLoadKgSnapshot: ex.lastLoadKg,
+          instructionsSnapshot: ex.instructions,
+          notesSnapshot: ex.trainerNotes,
+          notes: ex.trainerNotes,
+          trainingMethodSnapshot: ex.trainingMethod ?? "TRADITIONAL",
           substitutedFromExerciseId: ex.substitutedFromExerciseId ?? null,
           substitutionReason: ex.substitutionReason ?? null,
+          substitutionAuthType: ex.substitutionAuthType ?? null,
           status: ex.status,
           skippedReason: ex.skippedReason,
           completedAt: ex.completedAt ? new Date(ex.completedAt) : null,
         },
       });
 
+      if (ex.substitutedFromExerciseId && ex.exerciseId) {
+        const where = {sessionId:state.sessionId,exerciseSessionId:ex.id,studentId:params.studentId};
+        const summary = {
+          setsCompleted:ex.sets.length,
+          repsSummary:ex.sets.map(set=>set.reps+" × "+set.loadKg+" kg").join(", "),
+          loadUsedKg:ex.sets.at(-1)?.loadKg ?? null,
+        };
+        const result = await tx.exerciseSubstitutionLog.updateMany({where,data:summary});
+        if (!result.count) await tx.exerciseSubstitutionLog.create({data:{
+          ...where,...summary,trainerId:existing.trainerId,originalExerciseId:ex.substitutedFromExerciseId,
+          executedExerciseId:ex.exerciseId,originalName:existing.exercises.find(e=>e.id===ex.id)!.exerciseNameSnapshot,
+          executedName:ex.name,reason:ex.substitutionReason ?? "Aparelho ocupado",
+          authorizationType:ex.substitutionAuthType ?? "TRAINER_PRESCRIBED",
+        }});
+      }
       // Substitui os sets desse exercício de maneira consistente com o estado reduzido
       await tx.setLog.deleteMany({
         where: { exerciseSessionId: ex.id },
@@ -935,6 +1012,10 @@ export async function applyServerExecutionBatch(params: {
             setNumber: st.setNumber,
             reps: st.reps,
             loadKg: st.loadKg,
+            rir: st.rir ?? null,
+            subSetIndex: st.subSetIndex ?? 0,
+            stageLabel: st.stageLabel ?? null,
+            durationSeconds: st.durationSeconds ?? null,
             completed: true,
             restUsedSeconds: st.restUsedSeconds ?? null,
             notes: st.notes ?? null,

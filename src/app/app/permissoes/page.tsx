@@ -320,7 +320,98 @@ export default function PermissionsCenterPage() {
             </div>
           </div>
         </Card>
+        <ClinicConsent />
       </div>
     </StudentShell>
   );
+}
+
+type RecordChoice = { source: string; recordId: string; label: string; enabled: boolean };
+const endpoint = "/api/student/clinic-records";
+
+function ClinicConsent() {
+  const [clinics, setClinics] = useState<{id:string;name:string;slug:string}[]>([]);
+  const [org, setOrg] = useState("");
+  const [records, setRecords] = useState<RecordChoice[]>([]);
+  const [notes,setNotes] = useState<{id:string;title?:string;body:string;updatedAt:string;author:{name:string}}[]>([]);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(endpoint, { signal: controller.signal })
+      .then(async r => {
+        if (!r.ok) throw new Error();
+        setClinics((await r.json()).clinics);
+      })
+      .catch(() => { if (!controller.signal.aborted) setError("Não foi possível consultar seus vínculos."); });
+    return () => controller.abort();
+  }, []);
+
+  async function load(organizationId: string) {
+    setOrg(organizationId);
+    setPending(true);
+    setRecords([]);
+    setNotes([]);
+    setError("");
+    try {
+      if (!organizationId) return;
+      const r = await fetch(endpoint + "?organizationId=" + encodeURIComponent(organizationId));
+      if (!r.ok) throw new Error();
+      const data=await r.json();
+      setRecords(data.items);
+      setNotes(data.notes);
+    } catch {
+      setError("Falha ao consultar registros. Selecione a clínica novamente.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function toggle(item: RecordChoice) {
+    setError("");
+    setPending(true);
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId: org, source: item.source, recordId: item.recordId, enabled: !item.enabled }),
+      });
+      if (!response.ok) throw new Error();
+      await load(org);
+    } catch {
+      setError("Não foi possível confirmar a alteração. Verifique novamente antes de repetir.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (!clinics.length && !error) return null;
+  return <Card padding="lg" className="space-y-3 text-sm">
+    <h2 className="font-semibold">Compartilhamento com clínicas</h2>
+    <p className="text-xs text-[#A1A1AA]">Escolha os registros do seu acompanhamento que os profissionais autorizados da clínica poderão consultar. Cada autorização vale até a revogação e inclui atualizações do registro.</p>
+    <select className="w-full rounded-xl bg-[#202020] p-3" aria-label="Clínica" value={org} disabled={pending} onChange={e => void load(e.target.value)}>
+      <option value="">Escolha a clínica</option>
+      {clinics.map(c => <option key={c.id} value={c.id}>{c.name} · {c.slug}</option>)}
+    </select>
+    {pending && <p role="status">Atualizando…</p>}
+    {org && !pending && !error && <details>
+      <summary className="cursor-pointer py-3 text-[#CDFA48]">Orientações da equipe ({notes.length})</summary>
+      {!notes.length && <p>Nenhuma orientação compartilhada.</p>}
+      {notes.map(n=><article key={n.id} className="border-t border-white/10 py-3">
+        <h3 className="font-semibold">{n.title || n.author.name}</h3>
+        <p className="text-xs text-neutral-400">{n.author.name} · {new Date(n.updatedAt).toLocaleString("pt-BR")}</p>
+        <p className="mt-2 whitespace-pre-wrap break-words">{n.body}</p>
+      </article>)}
+    </details>}
+    {error && <p role="alert" className="text-red-300">{error}</p>}
+    {org && !pending && !error && !records.length && <p>Nenhum registro disponível.</p>}
+    {org && records.length > 0 && <details>
+      <summary className="cursor-pointer py-3 text-[#CDFA48]">Registros recentes e autorizações ({records.filter(i => i.enabled).length} ativas)</summary>
+      {records.map(i => <div key={i.source+i.recordId} className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 py-2">
+        <span>{i.label}</span>
+        <button type="button" className="rounded-lg bg-[#202020] px-3 py-3 text-[#CDFA48]" disabled={pending} onClick={() => void toggle(i)}>{i.enabled ? "Revogar" : "Autorizar"}</button>
+      </div>)}
+    </details>}
+  </Card>;
 }

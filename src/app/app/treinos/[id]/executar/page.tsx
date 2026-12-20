@@ -1,5 +1,6 @@
 "use client";
 
+import {getTrainingMethodDefinition,stageInfo} from "@/modules/biomechanics/training-methods";
 import React, { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -123,7 +124,7 @@ export default function WorkoutExecutionPage({
     if (!ex) return;
     const lastSet = ex.sets[ex.sets.length - 1];
     const defaultLoad =
-      lastSet?.loadKg ?? ex.lastLoadKg ?? ex.prescribedTargetLoadKg ?? 20;
+      lastSet?.loadKg ?? ex.prescribedTargetLoadKg ?? ex.lastLoadKg ?? "";
     const defaultReps = lastSet?.reps ?? parseSuggestedReps(ex.prescribedReps);
     setLoadInput(String(defaultLoad));
     setRepsInput(String(defaultReps));
@@ -266,10 +267,14 @@ export default function WorkoutExecutionPage({
         }
 
         setState(res.state);
+        if(command.type==="COMPLETE_SET" && state.exercises[state.currentExerciseIndex]?.trainingMethod==="DROP_SET") setLoadInput("");
         setPendingSyncCount(res.pendingCount);
 
         if (
           command.type === "NEXT_EXERCISE" ||
+          command.type === "SUBSTITUTE_WITH_ALTERNATIVE" ||
+          command.type === "DEFER_BUSY_EXERCISE" ||
+          state.currentExerciseIndex!==res.state.currentExerciseIndex ||
           command.type === "SELECT_EXERCISE" ||
           command.type === "SKIP_EXERCISE"
         ) {
@@ -313,7 +318,7 @@ export default function WorkoutExecutionPage({
     const loadKg = Number(loadInput.replace(",", "."));
     const reps = Number(repsInput);
 
-    if (!Number.isFinite(loadKg) || loadKg < 0) {
+    if (!loadInput.trim() || !Number.isFinite(loadKg) || loadKg < 0) {
       setError("Informe uma carga válida em kg (>= 0).");
       return;
     }
@@ -628,6 +633,11 @@ export default function WorkoutExecutionPage({
               </div>
             </div>
 
+            {currentExercise.trainingMethod && currentExercise.trainingMethod!=="TRADITIONAL" && <p className="rounded-xl bg-white/5 p-3 text-sm">
+              {getTrainingMethodDefinition(currentExercise.trainingMethod).labelPt} · {currentExercise.blockId && "Bloco "+currentExercise.blockId+" · "}
+              {stageInfo(currentExercise.trainingMethod,currentExercise.methodConfig,Math.min(currentExercise.sets.length,currentExercise.prescribedSets-1))?.stageLabel ?? "Série "+Math.min(currentExercise.sets.length+1,currentExercise.prescribedSets)+" de "+currentExercise.prescribedSets}
+              {currentExercise.blockId && <span className="block">{state.exercises.filter(e=>e.blockId===currentExercise.blockId).map(e=>e.name).join(" → ")}</span>}
+            </p>}
             {currentExercise.trainerNotes && (
               <div className="rounded-[12px] border border-[#CDFA48]/20 bg-[#CDFA48]/5 px-3 py-2 text-xs text-[#F5F5F5]">
                 <span className="font-semibold text-[#CDFA48]">Nota do personal: </span>
@@ -693,7 +703,7 @@ export default function WorkoutExecutionPage({
                         </span>
                         <div>
                           <p className="text-xs font-semibold text-[#F5F5F5]">
-                            Série {setNum}
+                            {stageInfo(currentExercise.trainingMethod,currentExercise.methodConfig,setNum-1)?.stageLabel ?? "Série "+setNum}
                           </p>
                           <p className="tabular-nums text-[11px] text-[#A1A1AA]">
                             {logged
@@ -910,7 +920,16 @@ export default function WorkoutExecutionPage({
                     Aparelho ocupado ou indisponível?
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    {state.exercises.length > 1 && (
+                    <button type="button" className="rounded-xl border border-white/10 px-3 text-xs" onClick={async()=>{
+                      try {
+                        const response=await fetch("/api/student/whatsapp-context",{cache:"no-store"});
+                        if (!response.ok) throw new Error();
+                        const {trainer}=await response.json();
+                        if(!trainer?.phoneDigits) return setError("Nenhum contato autorizado pelo personal.");
+                        window.location.assign("https://wa.me/"+trainer.phoneDigits+"?text="+encodeURIComponent("Olá! O aparelho está ocupado. Qual substituição você recomenda?"));
+                      } catch {setError("Não foi possível consultar o contato. Confira sua conexão.");}
+                    }}>Pedir orientação pelo WhatsApp</button>
+                    {state.exercises.length > 1 && currentExercise.allowReorder!==false && !currentExercise.blockOrderLocked && (
                       <button
                         type="button"
                         onClick={() =>

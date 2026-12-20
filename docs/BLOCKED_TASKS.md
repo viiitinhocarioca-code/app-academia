@@ -35,3 +35,19 @@ Nenhuma funcionalidade obrigatória de código da Fase 2 está bloqueada. Os ite
 - **Emissão de NF-e:** **FORA DO ESCOPO / INTEGRAÇÃO FUTURA** — comprovantes exibem aviso explícito; nenhuma NF-e fictícia é gerada.
 - **Biblioteca Visual 3D (Lote 03+):** 15 imagens aprovadas / 13 animações / 1.328 exercícios pendentes; cota interna Nano Banana atingiu `HTTP 429 RESOURCE_EXHAUSTED` (~6 chamadas por janela).
 - **Verificação DNS de domínio próprio (M-02) & Redis Rate Limit (L-07):** **PENDENTE PRÉ-PRODUÇÃO** (documentado em `docs/SECURITY_AUDIT.md`).
+
+
+## Fase 4.1 · Dependências e revisão
+
+| Item | Estado | Retomada |
+| --- | --- | --- |
+| Classificação e substituições | Bloqueado | Revisão biomecânica, referências e identificação do revisor habilitado antes de marcar VALIDATED. Sem isso os exercícios continuam visíveis, sem autorização automática. |
+| Biblioteca oficial | Bloqueado | Aguardar conteúdo, fontes e revisão habilitada. Ordem sugerida para a fila editorial em PROGRAM_QUEUE.md. |
+| Uso clínico em produção | Bloqueado | Avaliação jurídica de finalidade, base de tratamento, revogação, retenção e acesso por clínica. |
+| Fila visual | Bloqueado | Primeiro item em EXERCISE_MEDIA_PROGRESS.md, Windmill com Kettlebell. A referência de vídeo ainda requer análise visual e registro técnico. Preservar os quatro exemplos em inbox-chatgpt/_referencias. |
+| Mídia legada | Em revisão | Inventariar URLs públicas anteriores e estudar migração sem romper referências. Verificar persistência de data/private-exercises. |
+| Dispositivos | Em testes | Homologar toque, áudio, retomada, cronômetros e uso offline em Android e iOS. Conferir mídia em diferentes redes. |
+| Importações | Em desenvolvimento | Homologar planilhas e documentos de fornecedores. PDF é restrito a texto literal tabular. Validar prazos de retenção e remoção de conteúdo sensível. |
+| Integração operacional | Em revisão | Conferir execução contínua dos agendamentos, notificações com aplicativo fechado e compatibilidade dos novos limites com assinaturas legadas. |
+
+A tarefa de gravar rascunhos de fichas, avaliações e refeições passou a ter implementação e testes. A mensagem antiga de erro 501 desses destinos foi removida.

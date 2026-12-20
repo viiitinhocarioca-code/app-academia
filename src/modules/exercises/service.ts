@@ -28,8 +28,11 @@ export async function searchExercises(params: SearchExercisesParams) {
   const q = params.q?.trim() ?? "";
 
   const scopeConditions: Prisma.ExerciseWhereInput[] = [];
+  const shared:Prisma.ExerciseWhereInput={isCustom:true,organization:{isActive:true,members:{some:{
+    role:{in:["OWNER","MANAGER","TRAINER"]},user:{trainerProfile:{id:params.viewerTrainerId??"none",approvalStatus:"APPROVED"}}
+  }}}};
   if (params.scope === "global") {
-    scopeConditions.push({ trainerId: null });
+    scopeConditions.push({ trainerId: null,isCustom:false,organizationId:null });
   } else if (params.scope === "custom") {
     if (!params.viewerTrainerId) {
       return {
@@ -37,17 +40,17 @@ export async function searchExercises(params: SearchExercisesParams) {
         pagination: { page, pageSize, total: 0, totalPages: 0, hasMore: false },
       };
     }
-    scopeConditions.push({ trainerId: params.viewerTrainerId });
+    scopeConditions.push({ OR:[{trainerId:params.viewerTrainerId},shared] });
   } else {
     // Global + particulares apenas do próprio personal
     if (params.viewerRole === "ADMIN") {
       // Admin vê globais e biblioteca completa para revisão
     } else if (params.viewerTrainerId) {
       scopeConditions.push({
-        OR: [{ trainerId: null }, { trainerId: params.viewerTrainerId }],
+        OR: [{ trainerId: null,isCustom:false,organizationId:null }, { trainerId: params.viewerTrainerId },shared],
       });
     } else {
-      scopeConditions.push({ trainerId: null });
+      scopeConditions.push({ trainerId: null,isCustom:false,organizationId:null });
     }
   }
 
@@ -208,9 +211,10 @@ export async function getExerciseDetail(params: {
   }
 
   if (
-    exercise.trainerId !== null &&
+    (exercise.trainerId !== null || exercise.isCustom || exercise.organizationId !== null) &&
     params.viewerRole !== "ADMIN" &&
-    exercise.trainerId !== params.viewerTrainerId
+    (!params.viewerTrainerId || exercise.trainerId !== params.viewerTrainerId) &&
+    !(params.viewerTrainerId && exercise.organizationId && await db.organizationMember.findFirst({where:{organizationId:exercise.organizationId,organization:{isActive:true},role:{in:["OWNER","MANAGER","TRAINER"]},user:{trainerProfile:{id:params.viewerTrainerId,approvalStatus:"APPROVED"}}}}))
   ) {
     await recordAuditLog({
       actorUserId: params.actorUserId ?? null,
@@ -251,6 +255,10 @@ export async function createCustomExercise(params: {
   trainerId: string;
   actorUserId: string;
   namePt: string;
+  muscleRegion?:string;
+  movementPattern?:string;
+  submitForGlobalReview?:boolean;
+  organizationId?:string;
   nameEn?: string;
   description?: string;
   primaryMuscleId: string;
@@ -261,6 +269,8 @@ export async function createCustomExercise(params: {
   difficulty?: Difficulty;
   ipAddress?: string | null;
 }) {
+  if(params.organizationId&&!await db.organizationMember.findFirst({where:{organizationId:params.organizationId,organization:{isActive:true},role:{in:["OWNER","MANAGER","TRAINER"]},userId:params.actorUserId}}))
+    throw new HttpError(403,"FORBIDDEN_ORGANIZATION","Sem autorização para compartilhar com esta organização.");
   const baseSlug = slugify(params.namePt) || "exercicio-personal";
   const slug = `${baseSlug}-${params.trainerId.slice(-5)}-${Date.now().toString(36)}`;
   const steps = params.instructions
@@ -272,6 +282,9 @@ export async function createCustomExercise(params: {
     data: {
       trainerId: params.trainerId,
       slug,
+      organizationId:params.organizationId||null,
+      isCustom:true,muscleRegion:params.muscleRegion||null,movementPattern:params.movementPattern||null,
+      globalSubmissionStatus:params.submitForGlobalReview?"PENDING_REVIEW":null,
       namePt: params.namePt.trim(),
       nameEn: params.nameEn?.trim() || params.namePt.trim(),
       aliases: (params.aliases ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean),
@@ -350,6 +363,8 @@ export async function updateCustomExercise(params: {
   const updated = await db.exercise.update({
     where: { id: existing.id },
     data: {
+      isCustom:true,classificationStatus:"UNCLASSIFIED",classificationValidatedAt:null,classificationValidatedBy:null,
+      globalSubmissionStatus:existing.globalSubmissionStatus?"PENDING_REVIEW":null,
       namePt: params.namePt?.trim() ?? existing.namePt,
       nameEn: params.nameEn?.trim() ?? existing.nameEn,
       description:

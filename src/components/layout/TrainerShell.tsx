@@ -80,6 +80,36 @@ export function TrainerShell({
 
         <div className="space-y-1.5 border-t border-white/[0.08] pt-4">
           <Link
+            href="/personal/academias"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <span>Academias &amp; Substituições</span>
+          </Link>
+          <Link
+            href="/personal/programas"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <span>Programas Prontos</span>
+          </Link>
+          <Link
+            href="/personal/periodizacao"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <span>Periodização</span>
+          </Link>
+          <Link
+            href="/personal/importar"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <span>Importar Dados</span>
+          </Link>
+          <Link
+            href="/personal/consultoria"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            <span>Financeiro Consultoria</span>
+          </Link>
+          <Link
             href="/personal/leads"
             className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
           >

@@ -94,3 +94,10 @@ Este roadmap consolida o histórico entregue nas Fases 01–08 + Biblioteca Visu
 - **Retenção & Ecossistema:** Clube de Benefícios com Passaporte Digital (zero dados de saúde), Organizações/White Label multi-unidade, Chat vinculado (bloqueio de DM não solicitada de lojistas), Eventos esportivos integrados à Minha Rotina e Desafios coletivos seguros.
 - **Auditoria:** revisão independente concluída com remediação integral dos achados `H-01`..`H-09` (`docs/SECURITY_AUDIT.md`).
 - **Próximo passo estratégico (pós-Fase 4):** homologação com usuários piloto, ativação controlada de cobrança real (mediante autorização), continuidade da biblioteca 3D em micro-lotes e integrações reservadas (GPS avançado/Strava/HealthKit/wearables/NF-e).
+
+
+## Fase 4.1 — Diferenciais Competitivos e Produtividade (`CONCLUÍDA EM HOMOLOGAÇÃO`)
+- **4.1-A (Inteligência da Biblioteca & Motor de Treino):** classificação biomecânica, substituições determinísticas, 15 métodos avançados, proteção de blocos, academias/equipamentos e modo viagem.
+- **4.1-B (Clínicas Multidisciplinares):** gestão institucional, RBAC `RECEPTIONIST`, prontuário integrado, plano multidisciplinar, linha do tempo sem duplicação, agenda compartilhada e compartilhamento seletivo.
+- **4.1-C (Produtividade Profissional):** programas prontos + assistente, periodização integrada à Minha Rotina, publicação programada, importação segura CSV/XLSX/PDF, financeiro da consultoria separado e atalho WhatsApp contextual.
+- **Próxima etapa planejada (fora do escopo atual):** `4.1-D` (PDFs premium, dashboards avançados, mapa muscular 3D, cursos), além de revisão CREF/LGPD e ativação controlada de cobranças reais.

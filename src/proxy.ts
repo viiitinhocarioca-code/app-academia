@@ -13,7 +13,7 @@ export function proxy(request: NextRequest) {
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set(
     "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=()",
+    "camera=(), microphone=(), geolocation=(self)",
   );
   response.headers.set(
     "Content-Security-Policy",
@@ -32,6 +32,8 @@ export function proxy(request: NextRequest) {
     p.startsWith("/api/") ||
     p.startsWith("/app") ||
     p.startsWith("/personal") ||
+    p.startsWith("/clinica") ||
+    p.startsWith("/nutri") ||
     p.startsWith("/admin")
   ) {
     response.headers.set("Cache-Control", "no-store");

@@ -283,6 +283,7 @@ export default function StudentProfilePage() {
               Atalhos & Configurações
             </p>
             <div className="grid grid-cols-2 gap-2">
+              <Link href="/app/consultoria" className="block py-3 text-sm text-[#CDFA48]">Mensalidades de consultoria</Link>
               <Link
                 href="/app/rotina"
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"

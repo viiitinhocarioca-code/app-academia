@@ -26,3 +26,5 @@ tsconfig.tsbuildinfo
 /public/uploads/
 /backups/
 
+
+/data/private-exercises/

@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-utils";
 import { getCurrentSessionUser, getRequestMeta } from "@/lib/auth";
-import { requireAuth } from "@/modules/tenant/guard";
+import { requireAuth, assertRole } from "@/modules/tenant/guard";
 import {
   attachExternalAuthorizedMedia,
-  saveUploadedExerciseMedia,
+  saveUploadedExerciseMedia, MAX_MEDIA_BYTES,
 } from "@/modules/exercises/media";
 import { getExerciseDetail } from "@/modules/exercises/service";
 
@@ -51,11 +51,15 @@ export async function POST(
 ) {
   try {
     const user = await requireAuth();
+    assertRole(user,['TRAINER','ADMIN']);
     const meta = await getRequestMeta();
     const { id } = await context.params;
     const contentType = request.headers.get("content-type") ?? "";
 
     if (contentType.includes("multipart/form-data")) {
+      if (Number(request.headers.get("content-length")) > MAX_MEDIA_BYTES + 65536) {
+        return NextResponse.json({error:"Arquivo acima do limite."},{status:413});
+      }
       const form = await request.formData();
       const file = form.get("file");
       if (!(file instanceof File)) {
@@ -65,6 +69,7 @@ export async function POST(
         );
       }
 
+      if (file.size>MAX_MEDIA_BYTES) return NextResponse.json({error:"Arquivo acima do limite."},{status:413});
       const arrayBuffer = await file.arrayBuffer();
       const sourceLicense =
         typeof form.get("sourceLicense") === "string"

@@ -1,3 +1,4 @@
+import { PROTECTED_BLOCK_METHODS, stageInfo } from "@/modules/biomechanics/training-methods";
 import type {
   ExecutionCommand,
   ExecutionExerciseState,
@@ -255,6 +256,11 @@ export function applyExecutionCommand(
       }
 
       const target = state.exercises[targetIndex];
+      const group = target.blockId ? state.exercises.filter(ex=>ex.blockId===target.blockId && ex.status!=="SKIPPED") : [];
+      const expected = [...group].sort((a,b)=>a.sets.length-b.sets.length || a.orderIndex-b.orderIndex)[0];
+      if (expected && expected.id!==target.id) {
+        return {state,applied:false,reason:"Complete primeiro a etapa de "+expected.name+"."};
+      }
       if (target.sets.length >= target.prescribedSets) {
         return {
           state,
@@ -264,7 +270,11 @@ export function applyExecutionCommand(
       }
 
       const nextSetNumber = target.sets.length + 1;
+      const stage = stageInfo(target.trainingMethod,target.methodConfig,nextSetNumber-1);
+      const restSeconds = stage?.restSeconds ?? target.prescribedRestSeconds;
       const newSet = {
+        subSetIndex: stage?.subSetIndex ?? 0,
+        stageLabel: stage?.stageLabel ?? null,
         setNumber: nextSetNumber,
         reps: Math.round(command.reps),
         loadKg: Number(command.loadKg.toFixed(2)),
@@ -294,16 +304,20 @@ export function applyExecutionCommand(
         (ex, idx) =>
           idx !== targetIndex && ex.status !== "COMPLETED" && ex.status !== "SKIPPED",
       );
-      const shouldStartRest =
-        target.prescribedRestSeconds > 0 && (!allSetsDone || hasMoreExercises);
+      const remainingGroup = nextExercises.filter(ex=>target.blockId && ex.blockId===target.blockId && ex.status!=="SKIPPED" && ex.status!=="COMPLETED")
+        .sort((a,b)=>a.sets.length-b.sets.length || a.orderIndex-b.orderIndex);
+      const nextMember = remainingGroup[0];
+      const nextStepIndex = nextMember ? nextExercises.indexOf(nextMember) : targetIndex;
+      const shouldStartRest = (!nextMember || nextMember.sets.length===updatedSets.length) &&
+        restSeconds > 0 && (!allSetsDone || hasMoreExercises);
 
       const nextRest: RestTimerState | null = shouldStartRest
         ? {
             exerciseSessionId: target.id,
             exerciseName: target.name,
-            durationSeconds: target.prescribedRestSeconds,
+            durationSeconds: restSeconds,
             startedAtMs: nowMs,
-            endsAtMs: nowMs + target.prescribedRestSeconds * 1000,
+            endsAtMs: nowMs + restSeconds * 1000,
             pausedAtMs: null,
             pausedRemainingSeconds: null,
           }
@@ -311,14 +325,14 @@ export function applyExecutionCommand(
 
       const nextMachineState: ExecutionMachineState = nextRest
         ? "RESTING"
-        : allSetsDone
+        : allSetsDone && !nextMember
           ? "EXERCISE_COMPLETED"
           : "SET_IN_PROGRESS";
 
       return withMutation({
         ...state,
         machineState: nextMachineState,
-        currentExerciseIndex: targetIndex,
+        currentExerciseIndex: nextStepIndex,
         exercises: nextExercises,
         rest: nextRest,
       });
@@ -633,6 +647,20 @@ export function applyExecutionCommand(
           reason: "Apenas exercícios pendentes ou em andamento podem ser adiados.",
         };
       }
+      if (
+        targetIndex===state.exercises.length-1 ||
+        state.exercises.slice(targetIndex).some(e=>e.blockId || e.allowReorder===false || e.blockOrderLocked || PROTECTED_BLOCK_METHODS.has(e.trainingMethod??"")) ||
+        target.allowReorder === false ||
+        target.blockOrderLocked === true ||
+        (target.trainingMethod && PROTECTED_BLOCK_METHODS.has(target.trainingMethod))
+      ) {
+        return {
+          state,
+          applied: false,
+          reason:
+            "REORDER_BLOCKED_PROTECTED_BLOCK: Este exercício faz parte de um bloco/sequência obrigatória (aquecimento, bi-set, tri-set, supersérie ou circuito) e não pode ser adiado.",
+        };
+      }
       if (state.exercises.length < 2) {
         return {
           state,
@@ -669,7 +697,7 @@ export function applyExecutionCommand(
         return { state, applied: false, reason: "Exercício não encontrado." };
       }
       const target = state.exercises[targetIndex];
-      if (target.sets.length > 0 || target.status === "COMPLETED") {
+      if (target.sets.length > 0 || target.substitutedFromExerciseId || target.status === "COMPLETED" || target.status==="SKIPPED") {
         return {
           state,
           applied: false,
@@ -690,6 +718,7 @@ export function applyExecutionCommand(
       }
 
       const originalId = target.substitutedFromExerciseId ?? target.exerciseId;
+      // Fase 4.1-A: NUNCA transfere automaticamente a carga do exercício original para o substituto
       const nextExercises = state.exercises.map((ex, idx) =>
         idx === targetIndex
           ? {
@@ -698,9 +727,19 @@ export function applyExecutionCommand(
               name: alt.name,
               muscleGroup: alt.muscleGroup,
               equipment: alt.equipment,
-              instructions: alt.instructions ?? ex.instructions,
+              prescribedSets: alt.sets ?? ex.prescribedSets,
+              prescribedReps: alt.repsRange ?? ex.prescribedReps,
+              prescribedRestSeconds: alt.restSeconds ?? ex.prescribedRestSeconds,
+              prescribedTargetLoadKg: alt.targetLoadKg ?? null,
+              lastLoadKg: alt.lastLoadKg ?? null,
+              trainingMethod: alt.trainingMethod ?? ex.trainingMethod ?? "TRADITIONAL",
+              instructions: alt.instructions ?? [],
+              trainerNotes: alt.notes ?? null,
+              englishName: null,
+              prescribedAlternatives: [],
               mediaUrl: alt.mediaUrl ?? null,
               substitutedFromExerciseId: originalId,
+              substitutionAuthType: alt.authorizationType ?? "TRAINER_PRESCRIBED",
               substitutionReason:
                 command.reason?.trim() || "Equipamento ocupado — alternativa prescrita.",
             }

@@ -28,6 +28,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 
+RUN mkdir -p /app/data/private-exercises && chown nextjs:nodejs /app/data/private-exercises
 USER nextjs
 EXPOSE 3000
 

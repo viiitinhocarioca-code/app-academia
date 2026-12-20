@@ -51,6 +51,10 @@ export default function ExerciseLibraryPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
+  const [orgs,setOrgs]=useState<{id:string;name:string}[]>([]);
+  useEffect(()=>{
+    fetch("/api/organizations").then(r=>r.json()).then(d=>setOrgs((d.organizations??[]).filter((m:{role:string})=>["OWNER","MANAGER","TRAINER"].includes(m.role)).map((m:{organization:{id:string;name:string}})=>m.organization))).catch(()=>setOrgs([]));
+  },[]);
   const [showCreate, setShowCreate] = useState(false);
   const [cNamePt, setCNamePt] = useState("");
   const [cNameEn, setCNameEn] = useState("");
@@ -106,7 +110,9 @@ export default function ExerciseLibraryPage() {
     return () => clearTimeout(t);
   }, [loadExercises]);
 
-  async function handleCreateCustom(e: React.FormEvent) {
+  async function handleCreateCustom(e: React.FormEvent<HTMLFormElement>) {
+    const form=e.currentTarget;
+    const fields=new FormData(form);
     e.preventDefault();
     setCreating(true);
     setCMessage(null);
@@ -115,7 +121,8 @@ export default function ExerciseLibraryPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          namePt: cNamePt,
+          organizationId:fields.get("organization")||undefined,
+          namePt: cNamePt, muscleRegion:fields.get("region"),movementPattern:fields.get("pattern"),tips:fields.get("tips"),submitForGlobalReview:fields.has("review"),
           nameEn: cNameEn || undefined,
           description: cDescription || undefined,
           primaryMuscleId: cMuscleId,
@@ -136,12 +143,15 @@ export default function ExerciseLibraryPage() {
       if (cFile && data.exercise?.id) {
         const fd = new FormData();
         fd.append("file", cFile);
-        await fetch(`/api/exercises/${data.exercise.id}/media`, {
+        fd.append("sourceLicense","Declaro ter direitos de uso e compartilhamento com meus alunos.");
+        const upload=await fetch(`/api/exercises/${data.exercise.id}/media`, {
           method: "POST",
           body: fd,
         });
+        if(!upload.ok){setCMessage("Exercício criado. A mídia foi recusada. Reenvie na página do exercício.");setCFile(null);setCNamePt("");return;}
       }
 
+      form.reset();
       setCNamePt("");
       setCNameEn("");
       setCDescription("");
@@ -174,7 +184,14 @@ export default function ExerciseLibraryPage() {
           </h2>
           <form onSubmit={handleCreateCustom} className="mt-4 grid gap-3 sm:grid-cols-2">
             <Input
-              label="Nome em português"
+              name="region" label="Região enfatizada"/>
+            <label className="text-sm">Visibilidade
+              <select className="block w-full rounded-lg bg-neutral-800 p-3" name="organization"><option value="">Particular e alunos autorizados</option>{orgs.map(o=><option key={o.id} value={o.id}>Equipe de treino · {o.name}</option>)}</select>
+            </label>
+            <Input name="pattern" label="Padrão de movimento"/>
+            <Input name="tips" label="Observações e características"/>
+            <label className="text-sm"><input type="checkbox" name="review"/> Solicitar revisão para o catálogo oficial</label>
+            <Input label="Nome em português"
               placeholder="Ex: Supino Articulado Unilateral"
               value={cNamePt}
               onChange={(e) => setCNamePt(e.target.value)}
@@ -262,6 +279,7 @@ export default function ExerciseLibraryPage() {
                 className="mt-1.5 block w-full text-xs text-[#A1A1AA] file:mr-3 file:rounded-[10px] file:border-0 file:bg-[#242424] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#F5F5F5]"
               />
             </div>
+            {cFile&&<label className="text-sm"><input type="checkbox" required/> Confirmo que tenho direito de usar e compartilhar esta mídia com meus alunos.</label>}
             <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
               <Button type="submit" loading={creating}>
                 Salvar exercício
@@ -404,7 +422,7 @@ export default function ExerciseLibraryPage() {
                       )}
                     </Badge>
                     {ex.trainerId ? (
-                      <Badge tone="accent">Particular</Badge>
+                      <Badge tone="accent">Exercício personalizado pelo profissional</Badge>
                     ) : ex.externalId ? (
                       <span className="font-mono text-[11px] text-[#71717A]">
                         #{ex.externalId}

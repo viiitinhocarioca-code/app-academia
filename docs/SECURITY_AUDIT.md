@@ -52,3 +52,26 @@
 - **L-07 (Rate limit distribuído):** `src/lib/rate-limit.ts` é in-memory; recomendado migrar para Redis/Upstash antes de escalar para múltiplas réplicas.
 - **I-01 (QR Code ISO/IEC 18004):** `src/lib/qr-svg.ts` gera matriz visual determinística; o código textual `BEN-...` é a credencial validada. Para leitura por câmeras genéricas de terceiros, integrar biblioteca QR padrão posteriormente.
 - **M-02 (DNS verification):** validação de propriedade de domínio personalizado via TXT/CNAME fica pendente antes de ativar White Label com domínio próprio em produção.
+
+
+---
+
+## Auditoria Independente — Fase 4.1 (Etapas A, B e C)
+> **Auditor independente:** subagente `research` (`Fase 4.1 Security & RBAC Auditor`).
+> **Status final:** **TODOS os 2 achados CRITICAL (`C-01`, `C-02`), 6/6 achados HIGH (`H-01`..`H-06`) e principais achados MEDIUM/LOW remediados e validados.**
+
+| ID | Severidade | Achado | Remediação |
+| --- | --- | --- | --- |
+| C-01 | CRITICAL | Auto-escalonamento e vazamento cross-tenant em `grantCrossProfessionalShare` | Restrito a paciente ou profissional clínico detentor das categorias; `organizationId` obrigatório na busca; valida `OrganizationPatient` e `OrganizationMember`. |
+| C-02 | CRITICAL | Bypass de bloqueio `DEFER_BUSY_EXERCISE` e persistência da carga antiga em substituição | Copia/hidrata `trainingMethod`/`blockOrderLocked`/`allowReorder`/`methodConfig` e persiste novos `prescribedSets`/`prescribedReps`/`prescribedRestSeconds`/`prescribedTargetLoadKg`/`lastLoadKgSnapshot` em `student/service.ts`. |
+| H-01 | HIGH | IDOR cross-tenant em paciente, agendamento, nota e plano multidisciplinar | Validação de `OrganizationPatient`, `OrganizationMember` e `OrganizationUnit` em todas as escritas da clínica. |
+| H-02 | HIGH | Vínculo de aluno a academia privada de terceiros | Autorização em `linkStudentToGym` (pública, própria, personal vinculado ou organização). |
+| H-03 | HIGH | Aplicação/favorito de programa privado de outro personal | Helper `assertCanReadProgram` em `applyProgramToStudents` e `toggleFavoriteProgram` + `assertOrgMemberAccess` na criação. |
+| H-04 | HIGH | Contrato/cobrança de consultoria para aluno sem vínculo | Exige vínculo `TrainerStudent` ou `NutritionistPatient` ativo em `createConsultingContract`. |
+| H-05 | HIGH | Senha temporária com `Math.random()` e corrida no commit de importação | Substituído por `generateOpaqueToken(24)` (CSPRNG) + reivindicação atômica `PREVIEW -> PROCESSING`. |
+| H-06 | HIGH | `contentBase64` ilimitado e exercício custom entrando em auto-substituição | `.max(7_000_000)` no upload e exercícios personalizados salvos como `UNCLASSIFIED` até revisão profissional. |
+| M-01 | MEDIUM | `gymId`/`exerciseId`/`exerciseSessionId`/`organizationId` sem escopo | Escopo validado em `/api/exercises/substitutions`, `/api/exercises/substitution-logs` e `upsertSubstitutionPreset`. |
+| M-02 | MEDIUM | Rollback inseguro, duplicidade no mesmo arquivo e no-op para não-`STUDENTS` | Deduplicação in-file, rollback atômico preservando contas já acessadas, rejeição `501` explícita para tipos sem writer dedicado. |
+| M-04 | MEDIUM | `workoutPlanId` sem checagem de posse e datas inválidas em periodização | Valida posse do `workoutPlanId` e intervalo de datas de cada bloco. |
+| M-06 | MEDIUM | Transição `CANCELLED -> PAID` e corrida em mensalidade de consultoria | Bloqueio de alteração após `CANCELLED` + `updateMany` condicional no status atual. |
+| L-01 / L-02 / L-06 | LOW | Sanitização interna em `buildContextualWhatsAppLink`, `take: 150` ordenado, validação de `exerciseId` ao aplicar programa | Aplicados em `whatsapp/service.ts`, `substitution.ts` e `programs/service.ts`. |

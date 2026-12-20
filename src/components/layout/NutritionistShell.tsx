@@ -76,9 +76,18 @@ export function NutritionistShell({
           </nav>
         </div>
 
-        <p className="text-[11px] leading-relaxed text-[#A1A1AA]">
-          Cálculos nutricionais 100% determinísticos baseados em TACO 4ª ed. e prescrição profissional.
-        </p>
+        <div className="space-y-2 border-t border-white/[0.08] pt-3">
+          <Link className="block p-3 text-xs" href="/nutri/importar">Importar pacientes e planos</Link>
+          <Link
+            href="/nutri/consultoria"
+            className="flex min-h-[38px] items-center rounded-[10px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
+          >
+            Financeiro Consultoria
+          </Link>
+          <p className="text-[11px] leading-relaxed text-[#A1A1AA]">
+            Cálculos nutricionais 100% determinísticos baseados em TACO 4ª ed. e prescrição profissional.
+          </p>
+        </div>
       </aside>
 
       <div className="flex min-h-dvh flex-col">

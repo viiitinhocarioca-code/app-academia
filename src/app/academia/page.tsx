@@ -126,6 +126,7 @@ export default function AcademiaWhiteLabelPage() {
               <p className="text-xs text-[#A1A1AA]">
                 Slug: {o.organization.slug} · {o.organization._count.units} unidade(s) · {o.organization._count.members} membro(s)
               </p>
+              <Link className="inline-block py-2 text-sm font-semibold text-[#CDFA48]" href={`/clinica/${o.organization.id}`}>Abrir clínica e agenda →</Link>
             </Card>
           ))}
         </div>

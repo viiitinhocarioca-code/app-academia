@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CalendarCheck, Dumbbell, Footprints, Home, User } from "lucide-react";
+import { WhatsAppFloatingButton } from "@/components/whatsapp/WhatsAppFloatingButton";
 
 const NAV_ITEMS = [
   { href: "/app", label: "Início", icon: Home, exact: true },
@@ -41,6 +42,7 @@ export function StudentShell({
           {children}
         </main>
 
+        {!hideBottomNav && <WhatsAppFloatingButton />}
         {!hideBottomNav && (
           <nav
             aria-label="Navegação principal do aluno"

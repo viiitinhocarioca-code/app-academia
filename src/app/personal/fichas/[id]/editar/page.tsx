@@ -60,7 +60,8 @@ export default function EditWorkoutPlanPage({
                   primaryMuscle: { namePt: string };
                   equipment: { namePt: string };
                 };
-              }>;
+                alternativeExerciseIds: string[];
+              } & import("@/modules/biomechanics/prescription").AdvancedPrescription>;
             }) => ({
               uid: d.id,
               label: d.label,
@@ -68,6 +69,14 @@ export default function EditWorkoutPlanPage({
               notes: d.notes ?? "",
               exercises: d.exercises.map((ex) => ({
                 uid: ex.id,
+                trainingMethod: ex.trainingMethod,
+                methodConfigJson: ex.methodConfigJson,
+                blockId: ex.blockId,
+                allowReorder: ex.allowReorder,
+                allowSubstitution: ex.allowSubstitution,
+                blockedAlternativeIds: ex.blockedAlternativeIds,
+                alternativeExerciseIds: ex.alternativeExerciseIds,
+                alternativeConfigsJson: ex.alternativeConfigsJson ?? [],
                 exerciseId: ex.exerciseId,
                 namePt: ex.exercise.namePt,
                 musclePt: ex.exercise.primaryMuscle.namePt,

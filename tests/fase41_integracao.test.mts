@@ -1,0 +1,75 @@
+import "dotenv/config";
+import {test,after} from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {db} from "../src/lib/db";
+import {parseCsvBuffer,parseXlsxBuffer,extractTextFromPdfBuffer,createImportPreviewJob,commitImportJob} from "../src/modules/imports/service";
+import {createConsultingPlan,createConsultingContract,updateConsultingInvoiceStatus,attachConsultingProof} from "../src/modules/consulting/service";
+import {getStudentWhatsAppContacts} from "../src/modules/whatsapp/service";
+import {setStudentTravelMode,createGymFacility,linkStudentToGym,addEquipmentToGym} from "../src/modules/gyms/service";
+const id=randomUUID();
+const account=(prefix:string)=>({name:prefix,email:prefix+id+"@test.local",passwordHash:"disabled"});
+after(async()=>{
+  await db.user.deleteMany({where:{email:{in:["aluno","personal","nutri"].map(p=>account(p).email)}}});
+  await db.$disconnect();
+});
+test("Rejeita excesso de linhas e conteúdo incorreto, lê PDF tabular e XLSX esparso",()=>{
+  assert.throws(()=>parseCsvBuffer(Buffer.from("name,email\n"+"a,b\n".repeat(501))));
+  assert.throws(()=>extractTextFromPdfBuffer(Buffer.from("(texto) Tj")));
+  const pdf=Buffer.from("%PDF-1.4\n(name,email) Tj\n(Ana,a@test.local) Tj\n%%EOF");
+  assert.equal(parseCsvBuffer(Buffer.from(extractTextFromPdfBuffer(pdf)))[0].name,"Ana");
+  const name=Buffer.from("xl/worksheets/sheet1.xml");
+  const body=Buffer.from('<row><c r="A1"><v>name</v></c><c r="B1"><v>goal</v></c><c r="C1"><v>email</v></c></row><row><c r="A2"><v>Ana</v></c><c r="C2"><v>a@test.local</v></c></row>');
+  const header=Buffer.alloc(30);header.writeUInt32LE(0x04034b50);header.writeUInt32LE(body.length,18);header.writeUInt16LE(name.length,26);
+  assert.equal(parseXlsxBuffer(Buffer.concat([header,name,body]))[0].email,"a@test.local");
+});
+test("Rascunhos por domínio, vínculo, viagem, contato e cobrança parcial",async()=>{
+ const pro=await db.user.create({data:{...account("personal"),role:"TRAINER",trainerProfile:{create:{approvalStatus:"APPROVED",whatsappNumber:"55999998888"}}},include:{trainerProfile:true}});
+ const nutri=await db.user.create({data:{...account("nutri"),role:"NUTRITIONIST",nutritionistProfile:{create:{approvalStatus:"APPROVED"}}},include:{nutritionistProfile:true}});
+ const trainerId=pro.trainerProfile!.id;
+ const stu=await db.user.create({data:{...account("aluno"),role:"STUDENT",studentProfile:{create:{trainerLinks:{create:{trainerId}},nutritionistLinks:{create:{nutritionistId:nutri.nutritionistProfile!.id}}}}},include:{studentProfile:true}});
+ const studentId=stu.studentProfile!.id;
+ const run=async(actorUserId:string,targetType:"ASSESSMENTS"|"MEAL_PLANS"|"WORKOUTS",csv:string)=>{
+   const job=await createImportPreviewJob({actorUserId,fileName:"dados.csv",fileFormat:"CSV",contentBase64:Buffer.from(csv).toString("base64"),targetType});
+   return commitImportJob({actorUserId,trainerId:actorUserId===pro.id?trainerId:null,jobId:job.id});
+ };
+ const csv="studentEmail,assessedAt,weightKg\n"+stu.email+",2026-01-02,80\n"+stu.email+",erro,0";
+ assert.equal((await run(pro.id,"ASSESSMENTS",csv)).status,"PARTIAL");
+ assert.equal((await run(pro.id,"ASSESSMENTS",csv)).duplicateRows,1);
+ assert.equal((await run(nutri.id,"ASSESSMENTS",csv)).importedRows,0);
+ assert.equal((await run(nutri.id,"MEAL_PLANS","studentEmail,planName,title,notes\n"+stu.email+",Plano,Café,Orientação")).importedRows,1);
+ assert.equal((await db.mealPlan.findFirstOrThrow({where:{studentId}})).status,"DRAFT");
+ const ex=await db.exercise.findFirstOrThrow({where:{trainerId:null,isCustom:false,isActive:true,organizationId:null}});
+ const exercise=await db.exercise.create({data:{namePt:id,nameEn:id,slug:id,primaryMuscleId:ex.primaryMuscleId,equipmentId:ex.equipmentId}});
+ try{
+ const row=stu.email+",Teste,A,"+id+",3,10,30,12";
+ const result=await run(pro.id,"WORKOUTS","studentEmail,planName,dayLabel,exerciseName,sets,repsRange,restSeconds,targetLoadKg\n"+row+"\n"+row.replace(",A,",",B,"));
+ assert.equal(result.importedRows,2);
+ const plan=await db.workoutPlan.findFirstOrThrow({where:{studentId},include:{days:{include:{exercises:true}}}});
+ assert.equal(plan.status,"DRAFT");assert.equal(plan.days.length,2);assert.equal(plan.days[0].exercises[0].targetLoadKg,12);
+ }finally{await db.workoutPlan.deleteMany({where:{studentId}});await db.exercise.delete({where:{id:exercise.id}})}
+ const gym=await createGymFacility(stu.id,{name:id,environmentType:"HOTEL"});
+ await linkStudentToGym({studentId,gymId:gym.id,setActive:true});
+ await addEquipmentToGym(stu.id,gym.id,{equipmentId:ex.equipmentId});
+ assert.deepEqual((await setStudentTravelMode({studentId,active:true,environmentType:"HOTEL"})).alternativePrograms,[]);
+ assert.equal((await getStudentWhatsAppContacts(studentId)).trainer?.phoneDigits,"5555999998888");
+ await db.trainerProfile.update({where:{id:trainerId},data:{whatsappEnabled:false}});
+ assert.equal((await getStudentWhatsAppContacts(studentId)).trainer,null);
+ const service=await createConsultingPlan(pro.id,{name:"Teste",amountCents:10000,modality:"IN_PERSON",billingCycle:"MONTHLY"});
+ const contract=await createConsultingContract(pro.id,{planId:service.id,studentUserId:stu.id,startsOn:"2099-03-01",reminderDays:[-2,0,4]});
+ const inv=await db.consultingInvoice.findFirstOrThrow({where:{contractId:contract.id}});
+ const reminders=()=>db.scheduledNotification.count({where:{userId:stu.id,status:"PENDING",type:"CONSULTING_DUE_REMINDER"}});
+ assert.equal(await reminders(),3);
+ await assert.rejects(updateConsultingInvoiceStatus(nutri.id,{invoiceId:inv.id,status:"PAID"}));
+ await updateConsultingInvoiceStatus(pro.id,{invoiceId:inv.id,status:"PARTIALLY_PAID",paidAmountCents:2500});
+ assert.equal((await attachConsultingProof(stu.id,inv.id,"https://example.com/receipt")).status,"PARTIALLY_PAID");
+ await assert.rejects(updateConsultingInvoiceStatus(pro.id,{invoiceId:inv.id,status:"PAID",paidAmountCents:9000}));
+ await updateConsultingInvoiceStatus(pro.id,{invoiceId:inv.id,status:"PAID"});
+ assert.equal(await reminders(),0);
+ const quarterly=await createConsultingPlan(pro.id,{name:"Trimestral",amountCents:1000,modality:"IN_PERSON",billingCycle:"QUARTERLY"});
+ const future=await createConsultingContract(pro.id,{planId:quarterly.id,studentUserId:stu.id,startsOn:"2098-12-22",dueDayOfMonth:5,invoiceCount:3,renewalReminderDays:7,reminderDays:[]});
+ const due=await db.consultingInvoice.findMany({where:{contractId:future.id},orderBy:{dueDate:"asc"}});
+ assert.deepEqual(due.map(i=>i.dueDate.toISOString().slice(0,10)),["2099-01-05","2099-04-05","2099-07-05"]);
+ assert.equal(future.endsAt?.toISOString().slice(0,10),"2099-10-05");
+ assert.equal(await reminders(),1);
+});

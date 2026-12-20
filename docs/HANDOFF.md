@@ -73,3 +73,17 @@ npm.cmd run build
   2. Ativação de produção do Asaas (chaves reais, webhook HTTPS e autorização explícita antes de `BILLING_LIVE_ENABLED=true`).
   3. Retomada da fila visual 3D (Nano Banana) em micro-lotes quando cota resetar ou via script com `GEMINI_API_KEY` autorizada.
   4. Itens operacionais pré-escala: rate limit distribuído (Redis/Upstash), scheduler para `eligibilityDays` de indicações, verificação DNS TXT/CNAME para domínios personalizados e biblioteca QR ISO/IEC 18004 caso leitura por câmera genérica seja exigida.
+
+
+## Fase 4.1 · Roteiro de homologação
+
+Trabalhar em C:\Users\vitor\app-academia. Preservar as alterações locais anteriores. O projeto Moviq é independente. Acompanhar os critérios por seção em MASTER_TASKS.md.
+
+1. Use uma base de homologação PostgreSQL isolada. Confira o destino antes de executar npm run db:deploy e npm run db:generate. Aplique apenas as migrações pendentes. Não use reset. Faça backup antes de atualizar ambientes com dados reais.
+2. Execute npm run typecheck, npm run lint, npm test e npm run build. Com o build pronto, execute npm run test:http na base local. Consulte TEST_REPORT.md e as restrições de IMPORT_RULES.md.
+3. No personal, abra Exercícios e crie um exercício particular com mídia autorizada. Em Fichas, use apenas pares profissionalmente validados. Configure cargas diferentes, salve um conjunto, marque bloqueios e agrupe um bi-set. No aluno, selecione o ambiente em /app/academias. Teste Aparelho ocupado, adiamento, retomada sem rede e retorno da conexão. Confira o histórico em /personal/academias e a ficha original.
+4. Em /academia, configure duas organizações e vincule o mesmo paciente. Use /app/permissoes para liberar um registro em apenas uma clínica. Compare a visão da recepção e do profissional, retire o consentimento e repita. Tente horários conflitantes e alteração de prescrição fora da área do profissional.
+5. Em /personal/programas, duplique um modelo e aplique a dois alunos. Edite apenas uma cópia. Em /personal/periodizacao, altere o ciclo futuro, confira Minha Rotina e a liberação programada. Use /admin/programas para conferir autoria, fontes e revisão independente. A ativação contínua do worker requer configuração do ambiente de operação.
+6. Importe os modelos em /personal/importar e /nutri/importar, incluindo duplicatas e linhas inválidas. Revise rascunhos e confirme a preservação de dados ao arquivar vínculos importados.
+7. Em Consultoria, crie plano e cobranças, configure lembretes, confira o CSV, envie um comprovante por /app/consultoria e confira pagamentos parciais e totais. Revogue o WhatsApp e abra novamente o atalho. Verifique em telas pequenas, com teclado e leitor de tela.
+8. Antes de produção, validar regras e referências com profissionais, obter parecer jurídico, conferir armazenamento privado, backups e restauração. Nada nesta execução autoriza publicação externa ou cobrança real.

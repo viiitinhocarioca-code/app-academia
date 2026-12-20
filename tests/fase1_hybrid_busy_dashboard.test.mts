@@ -1,4 +1,6 @@
 import "dotenv/config";
+import {getSubstitutionsForExercise} from "../src/modules/biomechanics/substitution";
+import {readPrivateExerciseMedia,saveUploadedExerciseMedia,removeExerciseMedia} from "../src/modules/exercises/media";
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { db } from "../src/lib/db";
@@ -74,13 +76,34 @@ describe("Fase 1 Bloco 3 — Aparelho Ocupado, Alternativos, Treino Híbrido, Da
       where: { trainerId: null, isActive: true },
       take: 4,
       orderBy: { id: "asc" },
-      select: { id: true },
+      select: { id: true, primaryMuscleId:true,equipmentId:true },
     });
     assert.equal(exercises.length, 4);
-    exMain1 = exercises[0].id;
+    // Par isolado com classificação revisada. Não altere a biblioteca global para testar.
+    const createFixture = (name:string)=>db.exercise.create({data:{
+      trainerId, namePt:name,nameEn:name,slug:name+"-"+suffix,primaryMuscleId:exercises[0].primaryMuscleId,
+      equipmentId:exercises[0].equipmentId,classificationStatus:"VALIDATED",
+      muscleRegion:"TEST_REGION",movementPattern:"TEST_PATTERN",executionAngle:"TEST_ANGLE",
+      executionModality:"TEST_MODE",laterality:"BILATERAL",
+    }});
+    exMain1 = (await createFixture("source")).id;
     exMain2 = exercises[1].id;
-    exAltPrescribed = exercises[2].id;
+    exAltPrescribed = (await createFixture('target')).id;
     exUnprescribed = exercises[3].id;
+  });
+
+  it("exige nova revisão das alternativas após alteração das limitações do aluno",async()=>{
+    const a=await db.studentAnamnesis.create({data:{studentId,trainerId,reportedLimitations:"QA"}});
+    try{
+      const check=async (reviewed:boolean,date:Date)=>{
+        const candidates=await getSubstitutionsForExercise({trainerId,studentId,sourceExerciseId:exMain1,prescriptionUpdatedAt:date,
+          prescribedConfigs:[{exerciseId:exAltPrescribed,sets:3,repsRange:"8",restSeconds:30,targetLoadKg:10,restrictionsReviewed:reviewed}]});
+        return candidates.find(c=>c.candidateExerciseId===exAltPrescribed)?.level;
+      };
+      assert.equal(await check(false,a.updatedAt),"REQUIRES_PROFESSIONAL_APPROVAL");
+      assert.equal(await check(true,new Date(0)),"REQUIRES_PROFESSIONAL_APPROVAL");
+      assert.equal(await check(true,a.updatedAt),"AUTHORIZED_DIRECT");
+    }finally{await db.studentAnamnesis.delete({where:{id:a.id}})}
   });
 
   after(async () => {
@@ -88,6 +111,8 @@ describe("Fase 1 Bloco 3 — Aparelho Ocupado, Alternativos, Treino Híbrido, Da
       await db.auditLog.deleteMany({
         where: { actorUserId: { in: createdUserIds } },
       });
+      if (trainerId) await db.workoutPlan.deleteMany({where:{trainerId}});
+      await db.exercise.deleteMany({where:{trainerId,id:{in:[exMain1,exAltPrescribed]}}});
       await db.user.deleteMany({
         where: { id: { in: createdUserIds } },
       });
@@ -125,6 +150,7 @@ describe("Fase 1 Bloco 3 — Aparelho Ocupado, Alternativos, Treino Híbrido, Da
               targetLoadKg: 30,
               restSeconds: 45,
               alternativeExerciseIds: [exAltPrescribed],
+              alternativeConfigsJson:[{exerciseId:exAltPrescribed,sets:1,repsRange:"10",targetLoadKg:28,restSeconds:45}],
             },
             {
               exerciseId: exMain2,
@@ -139,6 +165,21 @@ describe("Fase 1 Bloco 3 — Aparelho Ocupado, Alternativos, Treino Híbrido, Da
       ],
     });
 
+    const mediaActor={exerciseId:exMain1,actorUserId:trainerUserId,actorRole:"TRAINER" as const,trainerId};
+    const gif=Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==","base64");
+    const media=await saveUploadedExerciseMedia({...mediaActor,buffer:gif,fileName:"demo.gif",mimeType:"image/gif",sourceLicense:"Direitos próprios"});
+    try {
+      const owner={id:trainerUserId,role:"TRAINER" as const,trainerId,studentId:null,isActive:true,email:"",name:""};
+      const viewer={...owner,id:studentUserId,role:"STUDENT" as const,trainerId:null,studentId};
+      assert.equal(media.url,"/api/exercise-media/"+media.id);
+      assert.deepEqual((await readPrivateExerciseMedia(media.id,owner)).data,gif);
+      assert.deepEqual((await readPrivateExerciseMedia(media.id,viewer)).data,gif);
+      await assert.rejects(()=>readPrivateExerciseMedia(media.id,{...viewer,studentId:"unrelated"}),{status:404});
+      await assert.rejects(()=>readPrivateExerciseMedia(media.id,{...owner,trainerId:"unrelated"}),{status:404});
+      await assert.rejects(()=>readPrivateExerciseMedia("../"+media.id,owner),{status:404});
+    } finally {
+      await removeExerciseMedia({...mediaActor,mediaId:media.id});
+    }
     const dayA = plan.days[0];
     const started = await startOrResumeStudentSession({
       studentId,
@@ -221,6 +262,14 @@ describe("Fase 1 Bloco 3 — Aparelho Ocupado, Alternativos, Treino Híbrido, Da
     assert.equal(subExRow.exerciseId, exAltPrescribed);
     assert.equal(subExRow.substitutedFromExerciseId, exMain1);
     assert.equal(subExRow.orderIndex, 1);
+
+
+    const logs=await db.exerciseSubstitutionLog.findMany({where:{exerciseSessionId:firstExSessionId}});
+    assert.equal(logs.length,1);
+    assert.equal(logs[0].loadUsedKg,28);
+    assert.equal(logs[0].setsCompleted,1);
+    assert.equal(logs[0].executedExerciseId,exAltPrescribed);
+    assert.equal(logs[0].originalExerciseId,exMain1);
 
     // 3. Feedback pós-treino
     await saveStudentWorkoutFeedback({

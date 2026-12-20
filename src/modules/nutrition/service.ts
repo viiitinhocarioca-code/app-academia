@@ -6,6 +6,7 @@ import type {
   Prisma,
 } from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
+import { assertNutritionBooking } from "@/modules/clinic/schedule";
 import { db } from "@/lib/db";
 import {
   addDaysToLocalDate,
@@ -881,32 +882,36 @@ export async function createNutritionAppointment(
 ) {
   await assertNutritionistOwnsPatient(nutritionistId, input.studentId, actorUserId);
 
-  const routineItem = await db.routineScheduledItem.create({
-    data: {
-      studentId: input.studentId,
-      type: "CONSULTATION",
-      title: input.title?.trim() || "Consulta Nutricional",
-      description: input.studentNotes?.trim() || "Consulta agendada pelo nutricionista",
-      scheduledDate: input.scheduledDate,
-      scheduledTime: input.scheduledTime,
-      status: "PENDING",
-    },
-  });
+  const durationMin = input.durationMin ? Math.max(15, Math.min(180, input.durationMin)) : 45;
+  const appointment = await db.$transaction(async tx => {
+    await assertNutritionBooking(tx, nutritionistId, input.studentId, input.scheduledDate, input.scheduledTime, durationMin);
+    const routineItem = await tx.routineScheduledItem.create({
+      data: {
+        studentId: input.studentId,
+        type: "CONSULTATION",
+        title: input.title?.trim() || "Consulta Nutricional",
+        description: input.studentNotes?.trim() || "Consulta agendada pelo nutricionista",
+        scheduledDate: input.scheduledDate,
+        scheduledTime: input.scheduledTime,
+        status: "PENDING",
+      },
+    });
 
-  const appointment = await db.nutritionAppointment.create({
-    data: {
-      nutritionistId,
-      studentId: input.studentId,
-      title: input.title?.trim() || "Consulta Nutricional",
-      scheduledDate: input.scheduledDate,
-      scheduledTime: input.scheduledTime,
-      durationMin: input.durationMin ? Math.max(15, Math.min(180, input.durationMin)) : 45,
-      privateNotes: input.privateNotes?.trim() || null,
-      studentNotes: input.studentNotes?.trim() || null,
-      returnDate: input.returnDate || null,
-      routineItemId: routineItem.id,
-    },
-  });
+    return tx.nutritionAppointment.create({
+      data: {
+        nutritionistId,
+        studentId: input.studentId,
+        title: input.title?.trim() || "Consulta Nutricional",
+        scheduledDate: input.scheduledDate,
+        scheduledTime: input.scheduledTime,
+        durationMin,
+        privateNotes: input.privateNotes?.trim() || null,
+        studentNotes: input.studentNotes?.trim() || null,
+        returnDate: input.returnDate || null,
+        routineItemId: routineItem.id,
+      },
+    });
+  }, { isolationLevel: "Serializable" });
 
   const student = await db.studentProfile.findUnique({
     where: { id: input.studentId },
@@ -946,40 +951,45 @@ export async function updateNutritionAppointmentStatus(
   }
   await assertNutritionistOwnsPatient(nutritionistId, existing.studentId, actorUserId);
 
-  const updated = await db.nutritionAppointment.update({
-    where: { id: appointmentId },
-    data: {
-      status: input.status,
-      scheduledDate: input.scheduledDate ?? existing.scheduledDate,
-      scheduledTime: input.scheduledTime ?? existing.scheduledTime,
-      privateNotes:
-        input.privateNotes !== undefined ? input.privateNotes : existing.privateNotes,
-    },
-  });
+  return db.$transaction(async tx => {
+    if (input.status === "SCHEDULED" || input.status === "RESCHEDULED") {
+      await assertNutritionBooking(tx, nutritionistId, existing.studentId,
+        input.scheduledDate ?? existing.scheduledDate, input.scheduledTime ?? existing.scheduledTime,
+        existing.durationMin, existing.id);
+    }
+    const updated = await tx.nutritionAppointment.update({
+      where: { id: appointmentId, updatedAt: existing.updatedAt },
+      data: {
+        status: input.status,
+        scheduledDate: input.scheduledDate ?? existing.scheduledDate,
+        scheduledTime: input.scheduledTime ?? existing.scheduledTime,
+        privateNotes:
+          input.privateNotes !== undefined ? input.privateNotes : existing.privateNotes,
+      },
+    });
 
-  if (existing.routineItemId) {
-    await db.routineScheduledItem
-      .update({
-        where: { id: existing.routineItemId },
-        data: {
-          scheduledDate: updated.scheduledDate,
-          scheduledTime: updated.scheduledTime,
-          status:
-            updated.status === "COMPLETED"
-              ? "COMPLETED"
-              : updated.status === "CANCELLED"
-                ? "CANCELLED"
-                : updated.status === "NO_SHOW"
-                  ? "MISSED"
-                  : updated.status === "RESCHEDULED"
-                    ? "RESCHEDULED"
-                    : "PENDING",
-        },
-      })
-      .catch(() => undefined);
-  }
-
-  return updated;
+    if (existing.routineItemId) {
+      await tx.routineScheduledItem
+        .updateMany({
+          where: { id: existing.routineItemId, studentId:existing.studentId },
+          data: {
+            scheduledDate: updated.scheduledDate,
+            scheduledTime: updated.scheduledTime,
+            status:
+              updated.status === "COMPLETED"
+                ? "COMPLETED"
+                : updated.status === "CANCELLED"
+                  ? "CANCELLED"
+                  : updated.status === "NO_SHOW"
+                    ? "MISSED"
+                    : updated.status === "RESCHEDULED"
+                      ? "RESCHEDULED"
+                      : "PENDING",
+          },
+        });
+    }
+    return updated;
+  }, { isolationLevel: "Serializable" });
 }
 
 // ─── Retenção de Pacientes (Nutricionista) ───────────────────────

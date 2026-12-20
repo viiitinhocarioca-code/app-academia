@@ -1,3 +1,5 @@
+import type { SessionUser } from "@/lib/auth";
+import { userHasApprovedRole } from "@/modules/tenant/guard";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -13,6 +15,50 @@ import {
   stripUnnecessaryImageMetadata,
 } from "@/modules/assessments/photo-storage";
 import { HttpError } from "@/modules/tenant/guard";
+
+const PRIVATE_ROOT = path.resolve(process.cwd(), "data", "private-exercises");
+const PRIVATE_URL = "/api/exercise-media/";
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+
+export async function readPrivateExerciseMedia(id:string,user:SessionUser) {
+  const hidden = new HttpError(404,"MEDIA_NOT_FOUND","Mídia não encontrada.");
+  if (!UUID.test(id) || !user.isActive) throw hidden;
+  const media = await db.exerciseMedia.findFirst({
+    where:{id,url:PRIVATE_URL+id,isDistributable:true,reviewStatus:"APPROVED",
+      licenseStatus:{in:["ORIGINAL_AI","LICENSED"]},exercise:{isActive:true}},
+    select:{mimeType:true,exercise:{select:{id:true,trainerId:true,organizationId:true}}},
+  });
+  if (!media?.mimeType || !ALLOWED_MEDIA_FORMATS.has(media.mimeType)) throw hidden;
+  const exercise=media.exercise;
+  let allowed=user.role==="ADMIN";
+  if (!allowed && userHasApprovedRole(user,"TRAINER")) {
+    allowed=!!exercise.trainerId && exercise.trainerId===user.trainerId;
+    if (!allowed && exercise.organizationId) {
+      allowed=Boolean(await db.organizationMember.findFirst({where:{
+        userId:user.id,organizationId:exercise.organizationId,organization:{isActive:true},
+        role:{in:["OWNER","MANAGER","TRAINER"]},
+      },select:{id:true}}));
+    }
+  }
+  if (!allowed && user.studentId) {
+    const now=new Date();
+    allowed=Boolean(await db.workoutExercise.findFirst({
+      where:{
+        OR:[{exerciseId:exercise.id},{alternativeExerciseIds:{has:exercise.id},allowSubstitution:true,NOT:{blockedAlternativeIds:{has:exercise.id}}}],
+        day:{plan:{
+          studentId:user.studentId,status:"PUBLISHED",isActive:true,startsAt:{lte:now},
+          OR:[{endsAt:null},{endsAt:{gt:now}}],
+          trainer:{approvalStatus:"APPROVED",studentLinks:{some:{studentId:user.studentId,status:"ACTIVE"}}},
+        }},
+      },
+      select:{id:true},
+    }));
+  }
+  if (!allowed) throw hidden;
+  const data=await fs.promises.readFile(path.join(PRIVATE_ROOT,id)).catch(()=>null);
+  if (!data) throw hidden;
+  return {data,mimeType:media.mimeType};
+}
 
 const EXERCISE_UPLOADS_ROOT = path.resolve(process.cwd(), "public", "uploads", "exercises");
 const EXERCISE_UPLOADS_PREFIX = EXERCISE_UPLOADS_ROOT.endsWith(path.sep)
@@ -261,6 +307,13 @@ export async function saveUploadedExerciseMedia(params: {
     );
   }
 
+  const privateUpload = Boolean(exercise.trainerId || exercise.organizationId || exercise.isCustom);
+  if (privateUpload && (!params.sourceLicense?.trim() || params.sourceLicense.length>500)) {
+    throw new HttpError(400,"MISSING_LICENSE","Declare os direitos de uso da mídia.");
+  }
+  if (params.mimeType && params.mimeType!==detected.mimeType) {
+    throw new HttpError(400,"INVALID_MEDIA_TYPE","O tipo do arquivo não corresponde ao conteúdo.");
+  }
   const meta = { format: detected.format, type: detected.type };
   const cleanedBuffer =
     detected.mimeType === "image/jpeg" ||
@@ -272,22 +325,22 @@ export async function saveUploadedExerciseMedia(params: {
   const ownerFolder = exercise.trainerId
     ? `trainer-${exercise.trainerId.replace(/[^a-zA-Z0-9_-]/g, "")}`
     : "global";
-  const uploadDir = path.resolve(EXERCISE_UPLOADS_ROOT, ownerFolder);
-  if (!uploadDir.startsWith(EXERCISE_UPLOADS_PREFIX)) {
+  const uploadDir = privateUpload ? PRIVATE_ROOT : path.resolve(EXERCISE_UPLOADS_ROOT, ownerFolder);
+  if (!privateUpload && !uploadDir.startsWith(EXERCISE_UPLOADS_PREFIX)) {
     throw new HttpError(400, "INVALID_STORAGE_PATH", "Caminho de armazenamento inválido.");
   }
   fs.mkdirSync(uploadDir, { recursive: true });
 
   const safeSlug = exercise.slug.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48) || "exercise";
-  const safeId = crypto.randomUUID().slice(0, 12);
-  const storedName = `${safeSlug}-${safeId}.${meta.format}`;
+  const safeId = crypto.randomUUID();
+  const storedName = privateUpload ? safeId : `${safeSlug}-${safeId}.${meta.format}`;
   const fullPath = path.resolve(uploadDir, storedName);
-  if (!fullPath.startsWith(EXERCISE_UPLOADS_PREFIX)) {
+  if (!privateUpload && !fullPath.startsWith(EXERCISE_UPLOADS_PREFIX)) {
     throw new HttpError(400, "INVALID_STORAGE_PATH", "Caminho de arquivo inválido.");
   }
-  fs.writeFileSync(fullPath, cleanedBuffer);
+  await fs.promises.writeFile(fullPath, cleanedBuffer,{flag:'wx',mode:0o600});
 
-  const publicUrl = `/uploads/exercises/${ownerFolder}/${storedName}`;
+  const publicUrl = privateUpload ? PRIVATE_URL+safeId : `/uploads/exercises/${ownerFolder}/${storedName}`;
 
   const created = await db.$transaction(async (tx) => {
     if (params.isPrimary) {
@@ -300,6 +353,7 @@ export async function saveUploadedExerciseMedia(params: {
     return tx.exerciseMedia.create({
       data: {
         exerciseId: exercise.id,
+        id: safeId,
         type: meta.type,
         url: publicUrl,
         format: meta.format,
@@ -315,6 +369,9 @@ export async function saveUploadedExerciseMedia(params: {
         referenceUrls: [],
       },
     });
+  }).catch(async error=>{
+    await fs.promises.unlink(fullPath).catch(()=>{});
+    throw error;
   });
 
   await recordAuditLog({
@@ -354,6 +411,9 @@ export async function removeExerciseMedia(params: {
 
   await db.exerciseMedia.delete({ where: { id: media.id } });
 
+  if (media.url===PRIVATE_URL+media.id && UUID.test(media.id)) {
+    await fs.promises.rm(path.join(PRIVATE_ROOT,media.id),{force:true});
+  }
   if (
     media.url.startsWith("/uploads/exercises/") &&
     !media.url.includes("..") &&

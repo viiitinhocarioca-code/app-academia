@@ -1,3 +1,4 @@
+import {organizationCapacity,assertOrganizationCapacity} from "./capacity";
 import type { OrgMemberRole } from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { db } from "@/lib/db";
@@ -141,6 +142,7 @@ export async function getOrganizationDetail(userId: string, orgId: string) {
   });
 
   return {
+    capacity:["OWNER","MANAGER"].includes(member.role)?await organizationCapacity(orgId):undefined,
     myRole: member.role,
     myCanAccessClinicalNotes: member.canAccessClinicalNotes,
     organization: org,
@@ -161,7 +163,9 @@ export async function createOrganizationUnit(
   },
 ) {
   await assertOrgMemberAccess(actorUserId, orgId, true);
-  return db.organizationUnit.create({
+  return db.$transaction(async tx=>{
+  await assertOrganizationCapacity(tx,orgId,{resource:"units"});
+  return tx.organizationUnit.create({
     data: {
       organizationId: orgId,
       name: input.name.trim().slice(0, 120),
@@ -170,6 +174,7 @@ export async function createOrganizationUnit(
       address: input.address?.trim() || null,
       phone: input.phone?.trim() || null,
     },
+  });
   });
 }
 
@@ -211,9 +216,11 @@ export async function addOrganizationMember(
     }
   }
 
-  return db.organizationMember.upsert({
+  return db.$transaction(async tx=>{
+  await assertOrganizationCapacity(tx,orgId,{resource:"professionals",userId:targetUser.id,role:input.role});
+  return tx.organizationMember.upsert({
     where: { organizationId_userId: { organizationId: orgId, userId: targetUser.id } },
-    update: { role: input.role, unitId: input.unitId ?? null },
+    update: { role: input.role, unitId: input.unitId ?? null,...(existingTarget?.role!==input.role?{canAccessClinicalNotes:false}:{}) },
     create: {
       organizationId: orgId,
       userId: targetUser.id,
@@ -222,6 +229,7 @@ export async function addOrganizationMember(
       // Nunca concede acesso clínico automaticamente ao adicionar gestor/membro
       canAccessClinicalNotes: false,
     },
+  });
   });
 }
 
@@ -289,4 +297,20 @@ export async function updateOrganizationBranding(
     entityId: orgId,
   });
   return updated;
+}
+
+export async function removeOrganizationMember(actorUserId:string,organizationId:string,userId:string){
+  await assertOrgMemberAccess(actorUserId,organizationId,true);
+  if(actorUserId===userId) throw new HttpError(403,"SELF_REMOVE","Não é possível desligar a si mesmo.");
+  return db.$transaction(async tx=>{
+    const removed=await tx.organizationMember.deleteMany({where:{organizationId,userId,role:{not:"OWNER"}}});
+    if(!removed.count) throw new HttpError(403,"REMOVE_DENIED","Vínculo não encontrado ou protegido.");
+    await tx.crossProfessionalShareGrant.updateMany({
+      where:{organizationId,revokedAt:null,OR:[{granteeUserId:userId},{grantedByUserId:userId}]},
+      data:{revokedAt:new Date()}
+    });
+    const notes=await tx.professionalNote.findMany({where:{organizationId,recipientUserIds:{has:userId}},select:{id:true,recipientUserIds:true}});
+    for(const n of notes)await tx.professionalNote.update({where:{id:n.id},data:{recipientUserIds:n.recipientUserIds.filter(id=>id!==userId)}});
+    await tx.auditLog.create({data:{action:"MEMBER_REMOVED",actorUserId,entityType:"Organization",entityId:organizationId,metadata:{userId}}});
+  },{isolationLevel:"Serializable"});
 }

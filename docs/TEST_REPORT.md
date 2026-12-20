@@ -80,3 +80,15 @@ Agente auditor (`research`, `c59f99f1-6681-4ec0-8185-1af386d3992a`) identificou 
   - Inclui `tests/fase4_billing_finance.test.mts` (precificação determinística, MRR/ARR/churn, webhook fail-closed sem token, idempotência, fora-de-ordem `OVERDUE`/`DELETED` preservando `PAID`+`ACTIVE`, upgrade pago com fatura proporcional confirmada por webhook, cancelamento/reativação com fatura, limite comercial `402` sem perda de dados).
   - Inclui `tests/fase4_commercial_ecosystem.test.mts` (marketplace + verificação admin + reset `VERIFIED -> PENDING_REVIEW` ao editar registro, CRM de leads, clube QR uso único sem dados clínicos, org White Label sem acesso clínico automático + bloqueio `MANAGER -> OWNER`, chat bloqueando DM de lojista e sobrescrita de `BLOCK`, eventos -> Minha Rotina + capacidade `409`, bloqueio de desafio inseguro).
 - **Build de produção (`next build`):** Exit 0 — **197 rotas únicas** (56 estáticas `○`, 141 dinâmicas `ƒ`).
+
+
+## Fase 4.1 — Diferenciais Competitivos e Produtividade Profissional (Pós-Auditoria)
+- **Comando:** `npm.cmd run typecheck ; npm.cmd run lint ; npm.cmd test ; npm.cmd run build`
+- **Data:** 2026-12-19
+- **TypeScript (`tsc --noEmit`):** Exit 0 (0 erros)
+- **ESLint (`eslint`):** Exit 0 (0 erros, 0 avisos)
+- **Testes automatizados (`tsx --test`):** **16/16 suítes | 65/65 testes aprovados | 0 falhas** (~10,09s)
+  - `fase41_a_biomechanics_training.test.mts`: 3/3 pass (clavicular ≠ esternocostal ≠ abdominal, `UNCLASSIFIED` bloqueado, `DEFER_BUSY_EXERCISE` protegido em `BI_SET`, carga original não transferida, `H-02` bloqueio academia privada).
+  - `fase41_b_clinics_multidisciplinary.test.mts`: 1/1 pass (`RECEPTIONIST` bloqueado em prontuário/notas, conflito de agenda `409`, sigilo nota `PRIVATE`, `C-01` bloqueio escalonamento `OWNER`, compartilhamento + revogação, bloqueio cross-domain, linha do tempo e KPIs agregados).
+  - `fase41_c_productivity_consulting.test.mts`: 1/1 pass (programas independentes, publicação programada apenas aprovada, periodização -> Minha Rotina, importação CSV + anti-duplicidade + rollback, `H-04` bloqueio consultoria sem vínculo, comprovante não auto-confirma pagamento, link WhatsApp seguro).
+- **Build de produção (`next build`):** Exit 0 — **234 rotas únicas** (63 estáticas `○`, 171 dinâmicas `ƒ`).

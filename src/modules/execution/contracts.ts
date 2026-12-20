@@ -35,6 +35,10 @@ export interface ExecutionSetLog {
   setNumber: number;
   reps: number;
   loadKg: number;
+  rir?: number | null;
+  subSetIndex?: number;
+  stageLabel?: string | null;
+  durationSeconds?: number | null;
   completedAt: string;
   restUsedSeconds?: number | null;
   notes?: string | null;
@@ -48,6 +52,14 @@ export interface PrescribedAlternativeDTO {
   equipment: string;
   instructions?: string[];
   mediaUrl?: string | null;
+  sets?: number;
+  repsRange?: string;
+  targetLoadKg?: number | null;
+  lastLoadKg?: number | null;
+  restSeconds?: number;
+  trainingMethod?: string;
+  authorizationType?: string;
+  notes?: string | null;
 }
 
 export interface HybridCardioConfigDTO {
@@ -78,6 +90,12 @@ export interface ExecutionExerciseState {
   prescribedAlternatives?: PrescribedAlternativeDTO[];
   substitutedFromExerciseId?: string | null;
   substitutionReason?: string | null;
+  substitutionAuthType?: string | null;
+  trainingMethod?: string;
+  blockId?: string | null;
+  blockOrderLocked?: boolean;
+  allowReorder?: boolean;
+  methodConfig?: Record<string, unknown> | null;
   status: ExerciseExecutionStatus;
   skippedReason: string | null;
   completedAt: string | null;

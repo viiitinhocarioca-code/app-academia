@@ -1,3 +1,5 @@
+import type {AdvancedPrescription} from "@/modules/biomechanics/prescription";
+import {PROTECTED_BLOCK_METHODS} from "@/modules/biomechanics/training-methods";
 import type { LinkStatus, PlanStatus, Prisma } from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { generateOpaqueToken, hashPassword } from "@/lib/crypto";
@@ -649,7 +651,7 @@ export interface PlanDayPayload {
     rpeTarget?: number | null;
     notes?: string | null;
     alternativeExerciseIds?: string[];
-  }>;
+  } & AdvancedPrescription>;
 }
 
 async function assertExercisesAccessibleToTrainer(
@@ -657,6 +659,26 @@ async function assertExercisesAccessibleToTrainer(
   trainerId: string,
   days: PlanDayPayload[],
 ) {
+  for (const day of days) {
+    for (const e of day.exercises) {
+      if ((e.alternativeConfigsJson ?? []).some(a => !e.alternativeExerciseIds?.includes(a.exerciseId) || a.exerciseId===e.exerciseId)) {
+        throw new HttpError(400, "INVALID_ALTERNATIVE", "Revise as alternativas autorizadas.");
+      }
+      if ((e.trainingMethod==="DROP_SET" || e.trainingMethod==="REST_PAUSE") &&
+          (!e.methodConfigJson || (e.trainingMethod==="REST_PAUSE" && e.methodConfigJson.shortPauseSeconds<1))) {
+        throw new HttpError(400,"MISSING_STAGES","Informe as sub-séries e a pausa do método.");
+      }
+      const method = e.trainingMethod ?? "TRADITIONAL";
+      if (["BI_SET","TRI_SET","CIRCUIT","SUPER_SET"].includes(method)) {
+        const group = day.exercises.filter(x=>x.blockId===e.blockId);
+        if (!e.blockId || group.length<2 || (method!=="CIRCUIT" && group.length!==(method==="TRI_SET"?3:2)) ||
+          group.some((x,i)=>x.trainingMethod!==method || x.sets!==e.sets || day.exercises.indexOf(x)!==day.exercises.indexOf(group[0])+i)) {
+          throw new HttpError(400,"INVALID_BLOCK","Use o mesmo bloco, método e número de séries em exercícios consecutivos.");
+        }
+      } else if(e.blockId) throw new HttpError(400,"INVALID_BLOCK","Bloco exclusivo para sequências.");
+      if(method!=="TRADITIONAL" && !e.notes?.trim()) throw new HttpError(400,"MISSING_GUIDANCE","Descreva as etapas e parâmetros do método nas observações.");
+    }
+  }
   const exerciseIds = Array.from(
     new Set(
       days.flatMap((d) =>
@@ -672,7 +694,11 @@ async function assertExercisesAccessibleToTrainer(
   const accessibleCount = await tx.exercise.count({
     where: {
       id: { in: exerciseIds },
-      OR: [{ trainerId: null }, { trainerId }],
+      isActive:true,
+      OR: [{ trainerId: null,isCustom:false,organizationId:null }, { trainerId },
+        {isCustom:true,organization:{isActive:true,members:{some:{role:{in:["TRAINER","MANAGER","OWNER"]},
+          user:{trainerProfile:{id:trainerId,approvalStatus:"APPROVED"}}}}}}
+      ],
     },
   });
 
@@ -755,6 +781,14 @@ export async function createTrainerPlan(params: {
                 rpeTarget: ex.rpeTarget ?? null,
                 notes: ex.notes?.trim() || null,
                 alternativeExerciseIds: ex.alternativeExerciseIds ?? [],
+                methodConfigJson: ex.trainingMethod==="DROP_SET" || ex.trainingMethod==="REST_PAUSE" ? ex.methodConfigJson ?? undefined : undefined,
+                trainingMethod: ex.trainingMethod ?? "TRADITIONAL",
+                blockId: ex.blockId ?? null,
+                blockOrderLocked: PROTECTED_BLOCK_METHODS.has(ex.trainingMethod ?? ""),
+                allowReorder: ex.allowReorder ?? true,
+                allowSubstitution: ex.allowSubstitution ?? true,
+                blockedAlternativeIds: ex.blockedAlternativeIds ?? [],
+                alternativeConfigsJson: ex.alternativeConfigsJson ?? [],
               })),
             },
           })),
@@ -840,6 +874,7 @@ export async function replaceTrainerPlanContent(params: {
         goal: params.goal !== undefined ? params.goal?.trim() || null : existing.goal,
         endsAt: params.endsAt !== undefined ? params.endsAt : existing.endsAt,
         status: nextStatus,
+        approvedForScheduledPublish: false,
         isActive: nextStatus === "PUBLISHED",
         publishedAt: params.publishNow
           ? now
@@ -866,6 +901,14 @@ export async function replaceTrainerPlanContent(params: {
                 rpeTarget: ex.rpeTarget ?? null,
                 notes: ex.notes?.trim() || null,
                 alternativeExerciseIds: ex.alternativeExerciseIds ?? [],
+                methodConfigJson: ex.trainingMethod==="DROP_SET" || ex.trainingMethod==="REST_PAUSE" ? ex.methodConfigJson ?? undefined : undefined,
+                trainingMethod: ex.trainingMethod ?? "TRADITIONAL",
+                blockId: ex.blockId ?? null,
+                blockOrderLocked: PROTECTED_BLOCK_METHODS.has(ex.trainingMethod ?? ""),
+                allowReorder: ex.allowReorder ?? true,
+                allowSubstitution: ex.allowSubstitution ?? true,
+                blockedAlternativeIds: ex.blockedAlternativeIds ?? [],
+                alternativeConfigsJson: ex.alternativeConfigsJson ?? [],
               })),
             },
           })),

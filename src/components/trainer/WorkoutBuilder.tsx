@@ -1,5 +1,7 @@
 "use client";
 
+import {TRAINING_METHODS} from "@/modules/biomechanics/training-methods";
+import type {AdvancedPrescription} from "@/modules/biomechanics/prescription";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -32,7 +34,7 @@ interface LibraryExercise {
   media: DistributableMediaItem[];
 }
 
-export interface BuilderExercise {
+export interface BuilderExercise extends AdvancedPrescription {
   uid: string;
   exerciseId: string;
   namePt: string;
@@ -46,6 +48,54 @@ export interface BuilderExercise {
   alternativeExerciseIds?: string[];
   media: DistributableMediaItem[];
   instructions: string | null;
+}
+
+function StudentInventory({studentId}:{studentId:string}){
+ const [gyms,setGyms]=useState<{id:string;name:string;active:boolean;equipment:string[]}[]>([]);
+ const [message,setMessage]=useState("Consultando inventário…");
+ useEffect(()=>{
+   const controller=new AbortController();
+   fetch("/api/gyms?studentId="+encodeURIComponent(studentId),{cache:"no-store",signal:controller.signal})
+     .then(async r=>{if(!r.ok)throw Error();return r.json()})
+     .then(d=>{setGyms(d.gyms);setMessage(d.gyms.length?"":"Nenhum ambiente cadastrado.")})
+     .catch(()=>{if(!controller.signal.aborted)setMessage("Inventário indisponível.")});
+   return ()=>controller.abort();
+ },[studentId]);
+ return <details className="mt-2 rounded-lg bg-white/5 p-2 text-xs text-neutral-300">
+   <summary className="cursor-pointer">Equipamentos do aluno</summary>
+   {message}
+   {gyms.map(g=><p key={g.id} className="mt-2"><strong>{g.name} {g.active?"· Atual":""}</strong> — {g.equipment.join(", ")||"Sem itens cadastrados"}</p>)}
+ </details>;
+}
+
+type Preset={id:string;name:string;sourceExerciseId:string;alternativeConfigs:NonNullable<BuilderExercise["alternativeConfigsJson"]>;blockedExerciseIds:string[]};
+function Presets({item,apply}:{item:BuilderExercise;apply:(v:Partial<BuilderExercise>)=>void}){
+ const [rows,setRows]=useState<Preset[]>([]),[msg,setMsg]=useState(""),[name,setName]=useState("");
+ async function request(save:boolean){
+   try{
+     const r=await fetch("/api/exercises/substitution-presets",save?{
+       method:"POST",headers:{"Content-Type":"application/json"},
+       body:JSON.stringify({name,sourceExerciseId:item.exerciseId,alternativeConfigs:item.alternativeConfigsJson?.filter(a=>item.alternativeExerciseIds?.includes(a.exerciseId)),blockedExerciseIds:item.blockedAlternativeIds})
+     }:{cache:"no-store"});
+     const data=await r.json();
+     if(!r.ok)return setMsg(data.error);
+     if(save){setName("");setRows([data.preset,...rows]);setMsg("Conjunto salvo.");return}
+     const options=data.presets.filter((p:Preset)=>p.sourceExerciseId===item.exerciseId);
+     setRows(options);setMsg(options.length?"":"Nenhum conjunto para este exercício.");
+   }catch{setMsg("Confira a conexão.")}
+ }
+ return <details className="w-full"><summary className="cursor-pointer text-[#CDFA48]">Conjuntos reutilizáveis</summary>
+   <div className="my-2 flex flex-wrap gap-2">
+     <input placeholder="Nome do conjunto" value={name} onChange={e=>setName(e.target.value)} className="rounded bg-neutral-900 p-2"/>
+     <button type="button" disabled={name.trim().length<2||!item.alternativeConfigsJson?.length} onClick={()=>request(true)}>Salvar alternativas</button>
+     <button type="button" onClick={()=>request(false)}>Consultar conjuntos</button>
+     {rows.map(p=><button key={p.id} type="button" className="rounded bg-neutral-800 p-2" onClick={()=>{
+       if(!confirm("Substituir as alternativas atuais pelas do conjunto?"))return;
+       apply({alternativeExerciseIds:p.alternativeConfigs.map(c=>c.exerciseId),alternativeConfigsJson:p.alternativeConfigs.map(a=>({...a,restrictionsReviewed:false})),blockedAlternativeIds:p.blockedExerciseIds});
+       setMsg("Revise cargas, pausas e autorizações antes de salvar a ficha.");
+     }}>{p.name}</button>)}
+   </div><p role="status">{msg}</p>
+ </details>
 }
 
 export interface BuilderDay {
@@ -388,6 +438,13 @@ export function WorkoutBuilder({
         restSeconds: Math.max(10, Number(ex.restSeconds) || 60),
         notes: ex.notes || null,
         alternativeExerciseIds: ex.alternativeExerciseIds ?? [],
+        allowReorder: ex.allowReorder ?? true,
+        allowSubstitution: ex.allowSubstitution ?? true,
+        trainingMethod: ex.trainingMethod,
+        methodConfigJson: ex.methodConfigJson,
+        blockId: ex.blockId,
+        blockedAlternativeIds: ex.blockedAlternativeIds,
+        alternativeConfigsJson: ex.alternativeConfigsJson?.filter(a=>ex.alternativeExerciseIds?.includes(a.exerciseId)),
       })),
     }));
   }
@@ -542,6 +599,7 @@ export function WorkoutBuilder({
                     ))
                   )}
                 </select>
+                {studentId&&<StudentInventory key={studentId} studentId={studentId}/>}
               </div>
             )}
 
@@ -888,7 +946,49 @@ export function WorkoutBuilder({
                   />
 
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#A1A1AA]">
-                    <span>Alternativa autorizada:</span>
+                    <label className="w-full">Método
+                      <select className="ml-2 rounded-lg bg-[#171717] p-2" value={item.trainingMethod ?? "TRADITIONAL"}
+                        onChange={e=>updateExercise(item.uid,{trainingMethod:e.target.value as BuilderExercise["trainingMethod"],blockId:null,methodConfigJson:null})}>
+                        {TRAINING_METHODS.map(m=><option key={m.code} value={m.code}>{m.labelPt}</option>)}
+                      </select>
+                    </label>
+                    {(item.trainingMethod==="DROP_SET" || item.trainingMethod==="REST_PAUSE") && <>
+                      <label>Sub-séries por série
+                        <input type="number" min={1} max={4} className="ml-2 w-16 rounded bg-[#171717] p-2" value={item.methodConfigJson?.subSets||""}
+                          onChange={e=>updateExercise(item.uid,{methodConfigJson:{subSets:Number(e.target.value),shortPauseSeconds:item.methodConfigJson?.shortPauseSeconds??0}})}/>
+                      </label>
+                      {item.trainingMethod==="REST_PAUSE" && <label>Pausa entre etapas (s)
+                        <input type="number" min={1} max={180} className="ml-2 w-16 rounded bg-[#171717] p-2" value={item.methodConfigJson?.shortPauseSeconds||""}
+                          onChange={e=>updateExercise(item.uid,{methodConfigJson:{shortPauseSeconds:Number(e.target.value),subSets:item.methodConfigJson?.subSets??0}})}/>
+                      </label>}
+                    </>}
+                    {["BI_SET","TRI_SET","SUPER_SET","CIRCUIT"].includes(item.trainingMethod ?? "") &&
+                      <label>Nome do bloco <input className="rounded bg-[#171717] p-2" placeholder="Mesmo nome em cada exercício" value={item.blockId ?? ""} onChange={e=>updateExercise(item.uid,{blockId:e.target.value})}/></label>}
+                    {item.trainingMethod && item.trainingMethod!=="TRADITIONAL" && <p className="w-full">Descreva cada etapa, carga e intervalo nas observações. A troca só fica disponível para séries tradicionais.</p>}
+                    <label><input type="checkbox" checked={item.allowReorder!==false} onChange={e=>updateExercise(item.uid,{allowReorder:e.target.checked})}/> Permitir adiamento fora de blocos</label>
+                    <label><input type="checkbox" checked={item.allowSubstitution!==false} onChange={e=>updateExercise(item.uid,{allowSubstitution:e.target.checked})}/> Autorizar trocas</label>
+                    <p className="w-full">Só serão liberadas alternativas validadas, compatíveis e com prescrição completa.</p>
+                    <Presets item={item} apply={v=>updateExercise(item.uid,v)}/>
+                    {(item.alternativeExerciseIds??[]).map(id=>{
+                      const cfg=item.alternativeConfigsJson?.find(a=>a.exerciseId===id);
+                      const patch=(change:Partial<NonNullable<typeof cfg>>)=>updateExercise(item.uid,{
+                        alternativeConfigsJson:[...(item.alternativeConfigsJson??[]).filter(a=>a.exerciseId!==id),{
+                          exerciseId:id,sets:item.sets,repsRange:item.repsRange,restSeconds:item.restSeconds,targetLoadKg:null,...cfg,...change
+                        }]
+                      });
+                      return <fieldset key={id} className="grid w-full grid-cols-2 gap-2 rounded-lg border border-white/10 p-2">
+                        <legend>{library.find(l=>l.id===id)?.namePt??id}</legend>
+                        {(["sets","repsRange","restSeconds","targetLoadKg","notes"] as const).map((key,i)=><label key={key}>
+                          {["Séries","Repetições","Pausa (s)","Carga (kg)","Orientação de carga"][i]}
+                          <input className="block w-full rounded bg-[#171717] p-2" type={i===1||i===4?"text":"number"}
+                            value={cfg?.[key]??""} onChange={e=>patch({[key]:i===1||i===4?e.target.value:i===3&&!e.target.value?null:Number(e.target.value)})}/>
+                        </label>)}
+                        <label><input type="checkbox" checked={cfg?.restrictionsReviewed??false}
+                          onChange={e=>patch({restrictionsReviewed:e.target.checked})}/> Conferi as restrições deste aluno para esta alternativa</label>
+                        <label><input type="checkbox" checked={item.blockedAlternativeIds?.includes(id)??false}
+                          onChange={e=>updateExercise(item.uid,{blockedAlternativeIds:e.target.checked?[...(item.blockedAlternativeIds??[]),id]:item.blockedAlternativeIds?.filter(v=>v!==id)})}/> Bloquear</label>
+                      </fieldset>;
+                    })}
                     <select
                       value=""
                       onChange={(e) => {
@@ -898,6 +998,7 @@ export function WorkoutBuilder({
                         if (!current.includes(altId) && current.length < 5) {
                           updateExercise(item.uid, {
                             alternativeExerciseIds: [...current, altId],
+                            alternativeConfigsJson:[...(item.alternativeConfigsJson??[]).filter(a=>current.includes(a.exerciseId)),{exerciseId:altId,sets:item.sets,repsRange:item.repsRange,restSeconds:item.restSeconds,targetLoadKg:null}],
                           });
                         }
                       }}

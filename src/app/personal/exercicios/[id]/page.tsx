@@ -119,6 +119,7 @@ export default function ExerciseDetailPage({
     try {
       const fd = new FormData();
       fd.append("file", uploadFile);
+      fd.append("sourceLicense","Declaro ter direitos de uso e compartilhamento com meus alunos.");
       const res = await fetch(`/api/exercises/${id}/media`, {
         method: "POST",
         body: fd,
@@ -274,6 +275,7 @@ export default function ExerciseDetailPage({
                   onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
                   className="block w-full text-xs text-[#A1A1AA] file:mr-3 file:rounded-[10px] file:border-0 file:bg-[#242424] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#F5F5F5]"
                 />
+                <label className="block text-sm"><input type="checkbox" required/> Confirmo os direitos de uso e compartilhamento desta mídia com meus alunos.</label>
                 <Button type="submit" loading={uploading} disabled={!uploadFile}>
                   <Upload className="h-4 w-4" />
                   Enviar mídia autorizada

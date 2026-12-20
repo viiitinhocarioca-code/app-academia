@@ -323,6 +323,10 @@ export default function AdminPortalPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <Link href="/admin/biomecanica" className="p-3 text-xs font-semibold text-[#CDFA48]">Revisão biomecânica</Link>
+            <Link href="/admin/programas" className="inline-flex min-h-[42px] items-center rounded-xl border border-white/10 px-3 text-xs font-semibold text-[#CDFA48]">
+              Revisar programas
+            </Link>
             <Link
               href="/admin/financeiro"
               className="inline-flex min-h-[42px] items-center gap-2 rounded-[12px] bg-[#CDFA48] px-3.5 text-xs font-semibold text-[#090909]"

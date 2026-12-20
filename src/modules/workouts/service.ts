@@ -518,7 +518,7 @@ export async function updatePrescribedExercise(params: {
 
     const updatedPlan = await tx.workoutPlan.update({
       where: { id: plan.id },
-      data: { version: { increment: 1 } },
+      data: { version: { increment: 1 },approvedForScheduledPublish:false,scheduledPublishAt:null },
     });
 
     return { updatedEx, updatedPlan };

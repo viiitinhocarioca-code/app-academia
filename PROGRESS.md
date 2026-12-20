@@ -70,3 +70,13 @@ Ver [BLOCKED_TASKS.md](file:///C:/Users/vitor/app-academia/docs/BLOCKED_TASKS.md
 - **Segurança:** auditoria independente executada; **H-01..H-09** e principais **MEDIUM/LOW** remediados e documentados em `docs/SECURITY_AUDIT.md`.
 - **Verificação final:** `typecheck` 0 erros | `lint` 0 erros/warnings | `test` **13/13 suítes (60/60 testes)** | `next build` **197 rotas únicas** (56 estáticas, 141 dinâmicas).
 - **Cobranças reais:** **DESABILITADAS** (`SANDBOX_LOCAL` / Asaas Sandbox). **Push GitHub:** aguardando autorização explícita do usuário.
+
+
+## Fase 4.1 · Em homologação parcial
+
+O checkpoint anterior foi reaberto. As três etapas ainda exigem revisão. A referência atual para testes é docs/TEST_REPORT.md. As tarefas abertas estão em docs/MASTER_TASKS.md e docs/BLOCKED_TASKS.md.
+
+- A · Fichas e sessões reutilizam o motor existente. A escolha de alternativas valida região, movimento, equipamento, prescrição própria e bloqueios. A alteração é pontual. O editor inclui conjuntos reutilizáveis, blocos, sub-séries e instruções. Ambientes têm inventário. Exercícios particulares permitem solicitar revisão e usar mídia privada nova.
+- B · Cadastro institucional, equipe, consultas, painel, tarefas e notas usam as organizações existentes. A nova autorização por registro delimita a clínica em que uma informação pessoal pode ser usada. A migração não concede acesso retroativo.
+- C · Programas, cópias individuais, aprovação oficial, periodização versionada, rascunhos importados, mensalidades, alertas e contatos por WhatsApp têm fluxos integrados. O modo viagem exige autorização anterior. Nenhum pagamento real é processado.
+- Conteúdo · Capa original em public/programas-forca.png. A revisão dos exercícios e dos programas permanece humana. Não houve publicação de material clínico ou prescrição automática.

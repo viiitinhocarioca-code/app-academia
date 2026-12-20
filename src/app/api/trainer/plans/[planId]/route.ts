@@ -1,3 +1,4 @@
+import {advancedFields} from "@/modules/biomechanics/prescription";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-utils";
@@ -44,7 +45,8 @@ const replaceSchema = z.object({
             restSeconds: z.number().int().min(10).max(600).optional(),
             rpeTarget: z.number().min(1).max(10).nullable().optional(),
             notes: z.string().nullable().optional(),
-            alternativeExerciseIds: z.array(z.string().min(1)).max(5).optional(),
+            ...advancedFields,
+      alternativeExerciseIds: z.array(z.string().min(1)).max(5).optional(),
           }),
         ),
       }),

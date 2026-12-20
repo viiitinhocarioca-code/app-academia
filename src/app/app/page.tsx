@@ -644,6 +644,19 @@ export default function StudentHomePage() {
                 </div>
               </Card>
             </Link>
+            <Link href="/app/academias">
+              <Card interactive className="flex h-full flex-col gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#CDFA48]/15 text-[#CDFA48]">
+                  <Dumbbell className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-[#F5F5F5]">Academias &amp; Viagem</p>
+                  <p className="text-[11px] text-[#A1A1AA]">
+                    Ambiente atual e modo viagem
+                  </p>
+                </div>
+              </Card>
+            </Link>
             <Link href="/app/clube">
               <Card interactive className="flex h-full flex-col gap-2">
                 <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#CDFA48]/15 text-[#CDFA48]">
