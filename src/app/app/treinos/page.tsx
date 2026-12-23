@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useState } from "react";
+import { getForcaStartPath } from "@/components/forca/start";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -147,6 +148,11 @@ function StudentPlansPageContent() {
         });
         const json = await res.json();
         if (!res.ok) {
+          const checkPath = getForcaStartPath(json.code, dayId);
+          if (checkPath) {
+            router.push(checkPath);
+            return;
+          }
           setActionError(json.error ?? "Erro ao iniciar divisão.");
           setStartingDayId(null);
           return;

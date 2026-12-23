@@ -22,9 +22,12 @@ import { StudentAssessmentManager } from "@/components/trainer/StudentAssessment
 import { StudentCheckInsAndHydrationCard } from "@/components/trainer/StudentCheckInsAndHydrationCard";
 import { StudentRunningScheduleCard } from "@/components/trainer/StudentRunningScheduleCard";
 import { ProBodyEvolutionCard } from "@/components/shared/ProBodyEvolutionCard";
+import { ForcaProCard } from "@/components/forca/ForcaProCard";
+import { RaioXCard } from "@/components/shared/RaioXCard";
 import { Badge, Button, Card, Input } from "@/components/ui/primitives";
 
 interface StudentDetailResponse {
+  canSeeWeight: boolean;
   linkStatus: "ACTIVE" | "PAUSED" | "ARCHIVED";
   student: {
     id: string;
@@ -163,7 +166,7 @@ export default function PersonalStudentDetailPage({
         body: JSON.stringify({
           name,
           goal: goal || null,
-          weightKg: weightKg ? Number(weightKg) : null,
+          ...(detail?.canSeeWeight ? { weightKg: weightKg ? Number(weightKg) : null } : {}),
           heightCm: heightCm ? Number(heightCm) : null,
           notes: notes || null,
         }),
@@ -234,6 +237,9 @@ export default function PersonalStudentDetailPage({
 
       {detail && (
         <div className="space-y-6">
+          <RaioXCard role="TRAINER" studentId={studentId} />
+          <ForcaProCard role="TRAINER" studentId={studentId} />
+
           {/* Dados e Status do Vínculo */}
           <Card padding="lg">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -263,7 +269,8 @@ export default function PersonalStudentDetailPage({
                 onChange={(e) => setGoal(e.target.value)}
               />
               <Input
-                label="Peso (kg)"
+                label={detail.canSeeWeight ? "Peso (kg)" : "Peso (não liberado pelo aluno)"}
+                disabled={!detail.canSeeWeight}
                 type="number"
                 step="0.1"
                 value={weightKg}

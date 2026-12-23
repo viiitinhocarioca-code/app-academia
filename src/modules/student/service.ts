@@ -26,6 +26,8 @@ import {
   buildExecutionSummary,
   reconcileExecutionClock,
 } from "@/modules/execution/engine";
+import { resolveTrainingMode } from "@/modules/forca/readiness";
+import { SHORT_WORKOUT, shortenLoad } from "@/modules/forca/engine";
 import { createNotification } from "@/modules/notifications/service";
 import { assertStudentOwnsSession, HttpError } from "@/modules/tenant/guard";
 import {
@@ -764,6 +766,15 @@ export async function startOrResumeStudentSession(params: {
     }
   }
 
+  // Quem participa do módulo Força responde "como você está hoje?" antes de começar.
+  const sessionMode = await resolveTrainingMode(params.studentId);
+  const isShort = sessionMode === "SHORT";
+  if (isShort) {
+    day.exercises = day.exercises
+      .slice(0, SHORT_WORKOUT.exercises)
+      .map((e) => ({ ...e, sets: Math.min(e.sets, SHORT_WORKOUT.sets) }));
+  }
+
   // Busca última carga realizada para cada exerciseId deste aluno (apenas histórico real)
   const exerciseIds = day.exercises.map((e) => e.exerciseId);
   const previousExerciseSessions = await db.exerciseSession.findMany({
@@ -799,6 +810,15 @@ export async function startOrResumeStudentSession(params: {
         date: (prev.sets[0].completedAt ?? new Date()).toISOString().slice(0, 10),
       });
     }
+  }
+
+  if (isShort) {
+    for (const e of day.exercises) {
+      e.targetLoadKg = shortenLoad(lastLoadMap.get(e.exerciseId) ?? e.targetLoadKg);
+    }
+    // Sem "última carga", a tela sugere direto a carga reduzida.
+    lastLoadMap.clear();
+    lastLoadContextByExId.clear();
   }
 
   const altIds = Array.from(
@@ -910,7 +930,8 @@ export async function startOrResumeStudentSession(params: {
       dayId: day.id,
       planVersion: day.plan.version,
       planNameSnapshot: day.plan.name,
-      dayLabelSnapshot: `${day.label} — ${day.name}`,
+      dayLabelSnapshot: `${day.label} — ${day.name}${isShort ? " (treino curto)" : ""}`,
+      sessionMode,
       prescriptionSnapshot: snapshot as unknown as Prisma.InputJsonValue,
       status: "IN_PROGRESS",
       machineState: "SET_IN_PROGRESS",

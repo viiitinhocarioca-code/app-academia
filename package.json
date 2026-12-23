@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "test:http": "tsx --test tests/fase41_http.test.mts",
+    "worker:notify": "tsx scripts/ops/notify-worker.ts",
+    "push:keys": "tsx scripts/ops/push-keys.ts",
     "worker:plans": "tsx scripts/ops/publish-plans.ts",
     "dev": "next dev",
     "build": "next build",
@@ -14,9 +16,11 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
+    "demo": "tsx scripts/demo.ts",
+    "db:seed-raio-x": "tsx scripts/seed-raio-x-demo.ts",
     "db:import-exercises": "tsx scripts/import-exercises-dataset.ts",
     "postinstall": "prisma generate",
-    "test": "tsx --test tests/fase02.test.mts tests/fase03_fase04.test.mts tests/fase06_execution_engine.test.mts tests/fase08_e2e_audit.test.mts tests/carbon_modules.test.mts tests/fase1_assessments_lgpd.test.mts tests/fase1_running_advanced.test.mts tests/fase1_hybrid_busy_dashboard.test.mts tests/fase2_complete.test.mts tests/fase3_nutrition_engine.test.mts tests/fase3_ecosystem_integration.test.mts tests/fase4_billing_finance.test.mts tests/fase4_commercial_ecosystem.test.mts tests/fase41_a_biomechanics_training.test.mts tests/fase41_b_clinics_multidisciplinary.test.mts tests/fase41_c_productivity_consulting.test.mts tests/program_calendar.test.mts tests/fase41_integracao.test.mts"
+    "test": "tsx --test tests/fase02.test.mts tests/fase03_fase04.test.mts tests/fase06_execution_engine.test.mts tests/fase08_e2e_audit.test.mts tests/carbon_modules.test.mts tests/fase1_assessments_lgpd.test.mts tests/fase1_running_advanced.test.mts tests/fase1_hybrid_busy_dashboard.test.mts tests/fase2_complete.test.mts tests/fase3_nutrition_engine.test.mts tests/fase3_ecosystem_integration.test.mts tests/fase4_billing_finance.test.mts tests/fase4_commercial_ecosystem.test.mts tests/fase41_a_biomechanics_training.test.mts tests/fase41_b_clinics_multidisciplinary.test.mts tests/fase41_c_productivity_consulting.test.mts tests/program_calendar.test.mts tests/fase41_integracao.test.mts tests/body_evolution.test.mts tests/health_permissions.test.mts tests/raio_x.test.mts tests/forca.test.mts tests/detalhes_treino_mapping.test.mts tests/execucao_modelo02_historico.test.mts tests/nutrition_meal_builder_v2.test.mts tests/rotina_v2_reminders.test.mts tests/running_calendar_mobile_first.test.mts tests/running_pro_complete.test.mts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
@@ -26,6 +30,7 @@
     "pg": "^8.23.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "web-push": "^3.6.7",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -34,6 +39,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "^3.6.4",
     "dotenv": "^18.0.5",
     "eslint": "^9",
     "eslint-config-next": "16.5.0",

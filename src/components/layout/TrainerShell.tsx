@@ -14,9 +14,11 @@ import {
   Smartphone,
   Users,
 } from "lucide-react";
+import { DEMO_MODE } from "@/lib/demo";
+import { ProNotificationBell } from "./ProNotificationBell";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
-const TRAINER_NAV = [
+const ALL_NAV = [
   { href: "/personal", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/personal/alunos", label: "Alunos", icon: Users, exact: false },
   { href: "/personal/corrida", label: "Corrida Pro", icon: Footprints, exact: false },
@@ -25,6 +27,11 @@ const TRAINER_NAV = [
   { href: "/personal/modelos", label: "Modelos", icon: ClipboardList, exact: false },
   { href: "/personal/fichas/nova", label: "Nova Ficha", icon: ClipboardPlus, exact: false },
 ];
+
+const DEMO_NAV = ["/personal/alunos", "/personal/exercicios", "/personal/fichas/nova"];
+const TRAINER_NAV = DEMO_MODE
+  ? ALL_NAV.filter((item) => DEMO_NAV.includes(item.href))
+  : ALL_NAV;
 
 export function TrainerShell({
   title,
@@ -54,7 +61,7 @@ export function TrainerShell({
             </div>
           </Link>
 
-          <WorkspaceSwitcher />
+          {!DEMO_MODE && <WorkspaceSwitcher />}
 
           <nav aria-label="Menu do Personal Trainer" className="space-y-1.5">
             {TRAINER_NAV.map((item) => {
@@ -80,7 +87,10 @@ export function TrainerShell({
           </nav>
         </div>
 
-        <div className="space-y-1.5 border-t border-white/[0.08] pt-4">
+        <div
+          hidden={DEMO_MODE}
+          className={DEMO_MODE ? undefined : "space-y-1.5 border-t border-white/[0.08] pt-4"}
+        >
           <Link
             href="/personal/academias"
             className="flex min-h-[40px] items-center gap-2.5 rounded-[12px] px-3 text-xs font-medium text-[#A1A1AA] hover:bg-[#242424] hover:text-[#F5F5F5]"
@@ -178,9 +188,11 @@ export function TrainerShell({
             </div>
             <div className="flex items-center gap-2">
               {action}
+              <ProNotificationBell />
               <Link
                 href="/app"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#171717] px-3 text-xs font-medium text-[#F5F5F5] hover:bg-[#242424] lg:hidden"
+                hidden={DEMO_MODE}
+                className={DEMO_MODE ? undefined : "inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#171717] px-3 text-xs font-medium text-[#F5F5F5] hover:bg-[#242424] lg:hidden"}
               >
                 <Smartphone className="h-4 w-4 text-[#CDFA48]" />
                 <span>Aluno</span>
@@ -198,7 +210,10 @@ export function TrainerShell({
           aria-label="Navegação mobile do Personal"
           className="safe-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-white/[0.08] bg-[#171717]/95 px-1.5 pt-2 backdrop-blur-md lg:hidden"
         >
-          <ul className="grid grid-cols-7 gap-0.5">
+          <ul
+            className="grid gap-0.5"
+            style={{ gridTemplateColumns: `repeat(${TRAINER_NAV.length}, minmax(0, 1fr))` }}
+          >
             {TRAINER_NAV.map((item) => {
               const isActive = item.exact
                 ? pathname === item.href

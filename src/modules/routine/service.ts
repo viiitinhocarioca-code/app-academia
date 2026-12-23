@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { db } from "@/lib/db";
+import { getHealthDataAccess } from "@/modules/body-evolution/access";
 import {
   addDaysToLocalDate,
   formatLocalDate,
@@ -1233,6 +1234,11 @@ export async function upsertDailyCheckIn(
   return serializeCheckIn(saved);
 }
 
+/** Sono só aparece quando o aluno liberou essa categoria para o personal. */
+export type TrainerCheckInDTO = Omit<DailyCheckInDTO, "sleepQuality"> & {
+  sleepQuality: number | null;
+};
+
 /**
  * Consulta check-ins compartilhados de um aluno autorizado no portal do personal.
  * Nunca altera treinos prescritos automaticamente.
@@ -1241,14 +1247,18 @@ export async function getStudentCheckInsForTrainer(
   trainerId: string,
   studentId: string,
   actorUserId: string,
-): Promise<DailyCheckInDTO[]> {
+): Promise<TrainerCheckInDTO[]> {
   await assertTrainerOwnsStudent(trainerId, studentId, actorUserId);
+  const { sleep } = await getHealthDataAccess(studentId, "TRAINER", trainerId);
   const rows = await db.dailyCheckIn.findMany({
     where: { studentId, shareWithTrainer: true },
     orderBy: { localDate: "desc" },
     take: 30,
   });
-  return rows.map(serializeCheckIn);
+  return rows.map((row) => {
+    const dto = serializeCheckIn(row);
+    return sleep ? dto : { ...dto, sleepHours: null, sleepQuality: null };
+  });
 }
 
 export async function updateRoutineScheduledItemDetails(

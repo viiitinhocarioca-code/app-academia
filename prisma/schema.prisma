@@ -144,6 +144,9 @@ enum NotificationEventType {
   BODY_ASSESSMENT_SYNCED
   BODY_COMPARISON_AVAILABLE
   SCALE_RECONNECT_NEEDED
+  MEDICATION_REMINDER
+  STRENGTH_ALERT
+  CARE_TEAM_NOTICE
 }
 
 enum ProfessionalApprovalStatus {
@@ -423,6 +426,7 @@ model User {
   consultingPlansOwned   ConsultingPlan[]           @relation("ConsultingPlanOwner")
   consultingContractsPro ConsultingContract[]       @relation("ConsultingContractPro")
   consultingContractsStu ConsultingContract[]       @relation("ConsultingContractStu")
+  pushSubscriptions PushSubscription[]
 }
 
 model Session {
@@ -564,6 +568,13 @@ model StudentProfile {
   weighingSchedule          WeighingSchedule?
   healthDataPermissions     HealthDataPermission[]
   bodyAssessmentAuditLogs   BodyAssessmentAuditLog[]
+  strengthCareEnrollment    StrengthCareEnrollment?
+  dailyWellness             DailyWellness[]
+  weeklyStrengthCheckIns    WeeklyStrengthCheckIn[]
+  medicationTreatments      MedicationTreatment[]
+  medicationApplications    MedicationApplication[]
+  chairStandTests           ChairStandTest[]
+  easyProteinItems          EasyProteinItem[]
 }
 
 model TrainerStudent {
@@ -856,6 +867,8 @@ model WorkoutSession {
   notes                String?
   clientSessionUuid    String?       @unique
   lastSyncedAt         DateTime?
+  // NORMAL | SHORT (treino curto em dia difícil, fora das comparações de força)
+  sessionMode          String        @default("NORMAL")
 
   trainer   TrainerProfile    @relation(fields: [trainerId], references: [id], onDelete: Cascade)
   student   StudentProfile    @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -1642,6 +1655,7 @@ model NutritionistProfile {
   anamneses         NutritionAnamnesis[]
   retentionConfig   NutritionistRetentionConfig?
   followUps         NutritionistFollowUp[]
+  easyProteinItems  EasyProteinItem[]
 }
 
 model MerchantProfile {
@@ -3167,6 +3181,7 @@ enum RoutineReminderType {
   SLEEP
   CHECK_IN
   HABIT
+  MEDICATION
 }
 
 model RoutineReminder {
@@ -3466,4 +3481,140 @@ model BodyAssessmentAuditLog {
 
   @@index([studentId, createdAt])
   @@index([assessmentId])
+}
+
+// ─── Módulo Força: emagrecimento com acompanhamento da força ─────
+
+model StrengthCareEnrollment {
+  id                   String    @id @default(cuid())
+  studentId            String    @unique
+  active               Boolean   @default(true)
+  screeningJson        Json      @default("{}")
+  needsClearance       Boolean   @default(false)
+  // Histórico de transtorno alimentar: o módulo não mostra peso nem gramas ao aluno.
+  hideNumbers          Boolean   @default(false)
+  clearanceConfirmedAt DateTime?
+  clearanceByUserId    String?
+  screenedAt           DateTime  @default(now())
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model DailyWellness {
+  id        String   @id @default(cuid())
+  studentId String
+  localDate String
+  feeling   String // GOOD | SO_SO | BAD
+  symptoms  String[] @default([])
+  redFlags  String[] @default([])
+  decision  String // NORMAL | SHORT | REST | EMERGENCY
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, localDate])
+}
+
+model WeeklyStrengthCheckIn {
+  id               String   @id @default(cuid())
+  studentId        String
+  weekStart        String
+  appetite         Int
+  energy           Int
+  daysAteAsPlanned Int
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, weekStart])
+}
+
+model MedicationTreatment {
+  id            String    @id @default(cuid())
+  studentId     String
+  productName   String
+  doseLabel     String
+  frequency     String    @default("WEEKLY") // WEEKLY | DAILY
+  dayOfWeek     Int?
+  reminderTime  String    @default("09:00")
+  reminderId    String?
+  prescriber    String?
+  nextVisitDate String?
+  active        Boolean   @default(true)
+  startedAt     DateTime  @default(now())
+  endedAt       DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  student      StudentProfile          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  applications MedicationApplication[]
+
+  @@index([studentId, active])
+}
+
+model MedicationApplication {
+  id               String    @id @default(cuid())
+  treatmentId      String
+  studentId        String
+  localDate        String
+  localTime        String?
+  site             String
+  doseLabel        String
+  notes            String?
+  clientMutationId String?   @unique
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  treatment MedicationTreatment @relation(fields: [treatmentId], references: [id], onDelete: Cascade)
+  student   StudentProfile      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, localDate])
+}
+
+model ChairStandTest {
+  id               String   @id @default(cuid())
+  studentId        String
+  localDate        String
+  repetitions      Int
+  recordedByUserId String?
+  createdAt        DateTime @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, localDate])
+}
+
+model EasyProteinItem {
+  id             String   @id @default(cuid())
+  nutritionistId String
+  studentId      String
+  name           String
+  portion        String
+  proteinGrams   Float?
+  createdAt      DateTime @default(now())
+
+  nutritionist NutritionistProfile @relation(fields: [nutritionistId], references: [id], onDelete: Cascade)
+  student      StudentProfile      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@index([nutritionistId, studentId])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

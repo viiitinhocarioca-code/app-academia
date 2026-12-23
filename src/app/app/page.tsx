@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { ForcaHomeCard } from "@/components/forca/ForcaHomeCard";
+import { getForcaStartPath } from "@/components/forca/start";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Play, WifiOff } from "lucide-react";
@@ -24,6 +26,7 @@ import { NextWorkoutCard } from "@/components/student/home/NextWorkoutCard";
 import { RecentActivity } from "@/components/student/home/RecentActivity";
 import { EvolutionPreview } from "@/components/student/home/EvolutionPreview";
 import { BodyProgressHomeCard } from "@/components/student/home/BodyProgressHomeCard";
+import { DEMO_MODE } from "@/lib/demo";
 import { ExploreGrid } from "@/components/student/home/ExploreGrid";
 
 export default function StudentHomePage() {
@@ -116,6 +119,11 @@ export default function StudentHomePage() {
       });
       const json = await res.json();
       if (!res.ok) {
+        const checkPath = getForcaStartPath(json.code, dayId);
+        if (checkPath) {
+          router.push(checkPath);
+          return;
+        }
         setError(json.error ?? "Erro ao iniciar treino.");
         setStarting(false);
         return;
@@ -210,7 +218,7 @@ export default function StudentHomePage() {
             unreadNotificationsCount={data.unreadNotificationsCount}
           />
 
-          <MascotBanner mascotVariant="male" />
+          {!DEMO_MODE && <MascotBanner mascotVariant="male" />}
 
           <QuickActions />
 
@@ -219,6 +227,8 @@ export default function StudentHomePage() {
               {error}
             </div>
           )}
+
+          <ForcaHomeCard />
 
           <ActiveWorkoutCard
             inProgressSession={data.inProgressSession}
@@ -249,7 +259,7 @@ export default function StudentHomePage() {
             onUpdated={loadHome}
           />
 
-          <ExploreGrid />
+          {!DEMO_MODE && <ExploreGrid />}
         </div>
       ) : (
         <Card className="mt-4 bg-[#181A19]">

@@ -172,6 +172,24 @@ export async function GET() {
       }),
     ]);
 
+    const [enrollment, wellness, weeklyCheckIns, treatments, applications, chairTests] =
+      await Promise.all([
+        db.strengthCareEnrollment.findUnique({ where: { studentId } }),
+        db.dailyWellness.findMany({ where: { studentId }, orderBy: { localDate: "desc" } }),
+        db.weeklyStrengthCheckIn.findMany({ where: { studentId }, orderBy: { weekStart: "desc" } }),
+        db.medicationTreatment.findMany({ where: { studentId }, orderBy: { createdAt: "desc" } }),
+        db.medicationApplication.findMany({ where: { studentId }, orderBy: { localDate: "desc" } }),
+        db.chairStandTest.findMany({ where: { studentId }, orderBy: { localDate: "desc" } }),
+      ]);
+    const strengthCare = {
+      enrollment,
+      wellness,
+      weeklyCheckIns,
+      treatments,
+      applications,
+      chairTests,
+    };
+
     await recordAuditLog({
       actorUserId: user.id,
       action: "LGPD_DATA_EXPORTED",
@@ -206,6 +224,7 @@ export async function GET() {
       nutritionistLinks: nutritionistPatients,
       productFavorites,
       notificationPreference,
+      strengthCare,
     };
 
     return new NextResponse(JSON.stringify(payload, null, 2), {

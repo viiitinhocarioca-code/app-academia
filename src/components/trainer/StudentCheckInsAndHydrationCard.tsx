@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Droplets, HeartPulse, Save } from "lucide-react";
 import { Badge, Button, Card, Input } from "@/components/ui/primitives";
-import type { DailyCheckInDTO } from "@/modules/routine/service";
+import type { TrainerCheckInDTO } from "@/modules/routine/service";
 
 interface StudentCheckInsAndHydrationCardProps {
   studentId: string;
@@ -12,7 +12,7 @@ interface StudentCheckInsAndHydrationCardProps {
 export function StudentCheckInsAndHydrationCard({
   studentId,
 }: StudentCheckInsAndHydrationCardProps) {
-  const [checkIns, setCheckIns] = useState<DailyCheckInDTO[]>([]);
+  const [checkIns, setCheckIns] = useState<TrainerCheckInDTO[]>([]);
   const [dailyTargetMl, setDailyTargetMl] = useState("2500");
   const [todayWater, setTodayWater] = useState<{
     todayTotalMl: number;
@@ -29,7 +29,7 @@ export function StudentCheckInsAndHydrationCard({
         fetch(`/api/trainer/students/${studentId}/hydration-goal`, { cache: "no-store" }),
       ]);
       if (ciRes.ok) {
-        const ciJson = (await ciRes.json()) as { checkIns: DailyCheckInDTO[] };
+        const ciJson = (await ciRes.json()) as { checkIns: TrainerCheckInDTO[] };
         setCheckIns(ciJson.checkIns);
       }
       if (hydRes.ok) {
@@ -145,7 +145,7 @@ export function StudentCheckInsAndHydrationCard({
                   </span>
                 </div>
                 <p className="mt-1 text-[#A1A1AA]">
-                  Humor {ci.mood}/5 · Sono {ci.sleepHours ?? "—"}h ({ci.sleepQuality}/5) ·
+                  Humor {ci.mood}/5 · {ci.sleepQuality === null ? "Sono não liberado" : `Sono ${ci.sleepHours ?? "—"}h (${ci.sleepQuality}/5)`} ·
                   Cansaço {ci.fatigueLevel}/5 · Motivação {ci.motivationLevel}/5
                 </p>
                 {ci.notes && <p className="mt-1 text-[#D4D4D8]">{ci.notes}</p>}

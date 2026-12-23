@@ -12,9 +12,11 @@ import {
   Users,
   Utensils,
 } from "lucide-react";
+import { DEMO_MODE } from "@/lib/demo";
+import { ProNotificationBell } from "./ProNotificationBell";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
-const NUTRI_NAV = [
+const ALL_NAV = [
   { href: "/nutri", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/nutri/pacientes", label: "Pacientes", icon: Users, exact: false },
   { href: "/nutri/alimentos", label: "Alimentos", icon: Apple, exact: false },
@@ -22,6 +24,11 @@ const NUTRI_NAV = [
   { href: "/nutri/agenda", label: "Agenda", icon: CalendarDays, exact: false },
   { href: "/nutri/retencao", label: "Retenção", icon: HeartHandshake, exact: false },
 ];
+
+const DEMO_NAV = ["/nutri/pacientes", "/nutri/alimentos", "/nutri/planos/novo"];
+const NUTRI_NAV = DEMO_MODE
+  ? ALL_NAV.filter((item) => DEMO_NAV.includes(item.href))
+  : ALL_NAV;
 
 export function NutritionistShell({
   title,
@@ -50,7 +57,7 @@ export function NutritionistShell({
             </div>
           </Link>
 
-          <WorkspaceSwitcher />
+          {!DEMO_MODE && <WorkspaceSwitcher />}
 
           <nav aria-label="Menu do Nutricionista" className="space-y-1.5">
             {NUTRI_NAV.map((item) => {
@@ -76,7 +83,10 @@ export function NutritionistShell({
           </nav>
         </div>
 
-        <div className="space-y-2 border-t border-white/[0.08] pt-3">
+        <div
+          hidden={DEMO_MODE}
+          className={DEMO_MODE ? undefined : "space-y-2 border-t border-white/[0.08] pt-3"}
+        >
           <Link className="block p-3 text-xs" href="/nutri/importar">Importar pacientes e planos</Link>
           <Link
             href="/nutri/consultoria"
@@ -101,9 +111,12 @@ export function NutritionistShell({
             </div>
             <div className="flex items-center gap-2">
               {action}
-              <div className="w-40 lg:hidden">
-                <WorkspaceSwitcher />
-              </div>
+              <ProNotificationBell />
+              {!DEMO_MODE && (
+                <div className="w-40 lg:hidden">
+                  <WorkspaceSwitcher />
+                </div>
+              )}
             </div>
           </div>
         </header>
@@ -116,7 +129,10 @@ export function NutritionistShell({
           aria-label="Navegação mobile do Nutricionista"
           className="safe-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-white/[0.08] bg-[#171717]/95 px-1.5 pt-2 backdrop-blur-md lg:hidden"
         >
-          <ul className="grid grid-cols-6 gap-1">
+          <ul
+            className="grid gap-1"
+            style={{ gridTemplateColumns: `repeat(${NUTRI_NAV.length}, minmax(0, 1fr))` }}
+          >
             {NUTRI_NAV.map((item) => {
               const isActive = item.exact
                 ? pathname === item.href

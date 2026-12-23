@@ -5,6 +5,10 @@ import { recordAuditLog } from "@/lib/audit";
 import { generateOpaqueToken, hashPassword } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { assertCanAddActiveStudent } from "@/modules/billing/entitlements";
+import {
+  getHealthDataAccess,
+  listStudentsSharingWeight,
+} from "@/modules/body-evolution/access";
 import { createNotification } from "@/modules/notifications/service";
 import { buildProtocolHistoryReport } from "@/modules/workouts/protocol-history";
 import {
@@ -264,7 +268,15 @@ export async function listTrainerStudentsFull(params: {
     orderBy: { createdAt: "desc" },
   });
 
-  return links.filter((l) => {
+  const sharingWeight = await listStudentsSharingWeight(
+    links.map((l) => l.studentId),
+    "TRAINER",
+    params.trainerId,
+  );
+
+  return links.map((l) =>
+    sharingWeight.has(l.studentId) ? l : { ...l, student: { ...l.student, weightKg: null } },
+  ).filter((l) => {
     if (!q) return true;
     return (
       l.student.user.name.toLowerCase().includes(q) ||
@@ -565,9 +577,16 @@ export async function getTrainerStudentComprehensive(params: {
     })),
   });
 
+  const { weight: canSeeWeight } = await getHealthDataAccess(
+    params.studentId,
+    "TRAINER",
+    params.trainerId,
+  );
+
   return {
     linkStatus: link.status,
-    student,
+    canSeeWeight,
+    student: canSeeWeight ? student : { ...student, weightKg: null },
     workoutStats: {
       completedCount: completedWorkoutsCount,
       partialCount: partialWorkoutsCount,
@@ -619,6 +638,13 @@ export async function updateTrainerStudentAndLink(params: {
     throw new HttpError(403, "FORBIDDEN_TENANT_RESOURCE", "Aluno não pertence ao seu ambiente.");
   }
 
+  // Sem autorização do aluno, o personal não vê nem sobrescreve o peso.
+  const { weight: canSeeWeight } = await getHealthDataAccess(
+    params.studentId,
+    "TRAINER",
+    params.trainerId,
+  );
+
   const updated = await db.$transaction(async (tx) => {
     if (params.name !== undefined) {
       await tx.user.update({
@@ -636,7 +662,7 @@ export async function updateTrainerStudentAndLink(params: {
             ? params.heightCm
             : existingLink.student.heightCm,
         weightKg:
-          params.weightKg !== undefined
+          canSeeWeight && params.weightKg !== undefined
             ? params.weightKg
             : existingLink.student.weightKg,
         notes: params.notes !== undefined ? params.notes : existingLink.student.notes,
@@ -684,7 +710,9 @@ export async function updateTrainerStudentAndLink(params: {
     ipAddress: params.ipAddress ?? null,
   });
 
-  return updated;
+  return canSeeWeight
+    ? updated
+    : { ...updated, profile: { ...updated.profile, weightKg: null } };
 }
 
 // ─── Construtor de Fichas (Rascunho, Publicação, Edição, Duplicação) ─

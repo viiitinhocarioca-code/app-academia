@@ -1,6 +1,7 @@
 "use client";
 
 import React, { use, useCallback, useEffect, useState } from "react";
+import { getForcaStartPath } from "@/components/forca/start";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -214,6 +215,11 @@ export default function WorkoutDayDetailPage({
       });
       const json = await res.json();
       if (!res.ok) {
+        const checkPath = getForcaStartPath(json.code, day.id);
+        if (checkPath) {
+          router.push(checkPath);
+          return;
+        }
         setActionError(json.error ?? "Erro ao iniciar sessão.");
         setStarting(false);
         return;

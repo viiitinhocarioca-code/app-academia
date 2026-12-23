@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-utils";
+import { HEALTH_DATA_CATEGORIES } from "@/modules/body-evolution/access";
 import {
   exportStudentBodyDataLgpd,
   getHealthDataPermissions,
@@ -12,7 +13,7 @@ const permSchema = z.object({
   targetType: z.enum(["TRAINER", "NUTRITIONIST"]),
   targetId: z.string().min(1),
   granted: z.boolean(),
-  allowedCategories: z.array(z.string()).max(10).optional(),
+  allowedCategories: z.array(z.enum(HEALTH_DATA_CATEGORIES)).max(HEALTH_DATA_CATEGORIES.length).optional(),
 });
 
 export async function GET(req: Request) {

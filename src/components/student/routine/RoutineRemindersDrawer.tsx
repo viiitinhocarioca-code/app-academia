@@ -86,6 +86,11 @@ const TYPE_META: Record<
     defaultTitle: "Check-in diário",
     defaultMsg: "Como você está hoje? Registre seu check-in.",
   },
+  MEDICATION: {
+    label: "Medicamento",
+    defaultTitle: "Lembrete do ApexFit",
+    defaultMsg: "Você tem um registro para fazer hoje.",
+  },
   HABIT: {
     label: "Atividade",
     defaultTitle: "Lembrete da rotina",

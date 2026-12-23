@@ -461,7 +461,13 @@ describe("Evolução Corporal — Persistência DB, Dedupe, Rotina, Isolamento &
       (err: { status?: number }) => err.status === 403,
     );
 
-    // 7. Personal e Nutricionista vinculados têm acesso até revogação LGPD
+    // 7. Personal e Nutricionista só têm acesso após autorização e até a revogação LGPD
+    for (const target of [
+      { targetType: "TRAINER" as const, targetId: trainerId },
+      { targetType: "NUTRITIONIST" as const, targetId: nutriId },
+    ]) {
+      await upsertHealthDataPermission(studentAId, { ...target, granted: true });
+    }
     const trView = await getBodyEvolutionForTrainer(actorTrainer, trainerId, studentAId);
     assert.equal(trView.summary.currentWeightKg, 88.2);
 

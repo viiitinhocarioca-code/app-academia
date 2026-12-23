@@ -14,6 +14,7 @@ import {
   normalizeTimezone,
 } from "@/lib/timezone";
 import { updateHydrationGoal } from "@/modules/hydration/service";
+import { getHealthDataAccess } from "@/modules/body-evolution/access";
 import { createNotification } from "@/modules/notifications/service";
 import { assertNutritionistOwnsPatient, HttpError } from "@/modules/tenant/guard";
 import {
@@ -196,13 +197,15 @@ export async function getNutritionistPatientDetail(
       }),
     ]);
 
+  const access = await getHealthDataAccess(studentId, "NUTRITIONIST", nutritionistId);
+
   return {
     student: {
       id: student.id,
       name: student.user.name,
       email: student.user.email,
       goal: student.goal,
-      weightKg: student.weightKg,
+      weightKg: access.weight ? student.weightKg : null,
       heightCm: student.heightCm,
       lastAccessAt: student.user.lastAccessAt?.toISOString() ?? null,
     },
@@ -214,7 +217,9 @@ export async function getNutritionistPatientDetail(
     recentMealLogs: logs,
     appointments,
     hydrationGoal,
-    bodyAssessments: assessments,
+    bodyAssessments: access.weight
+      ? assessments.map((a) => (access.composition ? a : { ...a, compositionJson: null }))
+      : [],
   };
 }
 

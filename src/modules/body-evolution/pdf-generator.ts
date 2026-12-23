@@ -49,7 +49,7 @@ function pdfEscape(text: string): string {
   return out;
 }
 
-function buildPdfFromStreams(pageStreams: string[]): Buffer {
+export function buildPdfFromStreams(pageStreams: string[]): Buffer {
   const objects: string[] = [];
   const addObj = (body: string) => {
     objects.push(body);
@@ -101,7 +101,7 @@ function buildPdfFromStreams(pageStreams: string[]): Buffer {
   return Buffer.from(pdf, "latin1");
 }
 
-function drawText(
+export function drawText(
   x: number,
   y: number,
   text: string,

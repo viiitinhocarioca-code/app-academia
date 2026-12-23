@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Bluetooth,
   CalendarClock,
+  Check,
   Cloud,
   Download,
+  Lock,
   RefreshCw,
   Shield,
   Smartphone,
@@ -37,12 +39,41 @@ const STATUS_META: Record<
 
 const WEEKDAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
+type ShareTarget = "TRAINER" | "NUTRITIONIST";
+
+/** `hideFor`: o profissional já é o autor desse dado, então não há o que liberar. */
+const SHARE_OPTIONS: Array<{ category: string; label: string; hideFor?: ShareTarget }> = [
+  { category: "WEIGHT", label: "Peso" },
+  { category: "COMPOSITION", label: "Composição" },
+  { category: "NUTRITION", label: "Alimentação", hideFor: "NUTRITIONIST" },
+  { category: "SLEEP", label: "Sono" },
+  { category: "TRAINING", label: "Treinos e corridas", hideFor: "TRAINER" },
+  { category: "SYMPTOMS", label: "Sintomas" },
+  { category: "MEDICATION", label: "Medicamento" },
+];
+
+function nextCategories(current: string[], category: string): string[] {
+  if (current.includes(category)) {
+    // Sem peso não há composição.
+    return current.filter(
+      (c) => c !== category && !(category === "WEIGHT" && c === "COMPOSITION"),
+    );
+  }
+  return [...new Set([...current, category, ...(category === "COMPOSITION" ? ["WEIGHT"] : [])])];
+}
+
 interface DevicesTabProps {
   data: BodyEvolutionOverviewPayload;
   onReload: () => Promise<void>;
 }
 
 export function DevicesTab({ data, onReload }: DevicesTabProps) {
+  useEffect(() => {
+    if (window.location.hash === "#privacidade") {
+      document.getElementById("privacidade")?.scrollIntoView();
+    }
+  }, []);
+
   const bleSupport = useMemo(() => detectWebBluetoothSupport(), []);
   const [bleStatus, setBleStatus] = useState<string | null>(null);
   const [bleBusy, setBleBusy] = useState(false);
@@ -191,23 +222,26 @@ export function DevicesTab({ data, onReload }: DevicesTabProps) {
     }
   }
 
-  async function handleTogglePermission(
+  async function savePermission(
     targetType: "TRAINER" | "NUTRITIONIST",
     targetId: string,
-    nextGranted: boolean,
+    categories: string[],
   ) {
     const res = await fetch("/api/student/body-evolution/permissions", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ targetType, targetId, granted: nextGranted }),
+      body: JSON.stringify({
+        targetType,
+        targetId,
+        granted: categories.length > 0,
+        allowedCategories: categories,
+      }),
     });
     if (res.ok) {
-      setMsg(
-        nextGranted
-          ? "Compartilhamento autorizado."
-          : "Compartilhamento revogado (LGPD).",
-      );
+      setMsg("Compartilhamento atualizado.");
       await onReload();
+    } else {
+      setErr("Não foi possível alterar o compartilhamento agora.");
     }
   }
 
@@ -539,11 +573,18 @@ export function DevicesTab({ data, onReload }: DevicesTabProps) {
       </form>
 
       {/* Privacidade LGPD */}
-      <div className="rounded-[18px] border border-[#2D302D] bg-[#181A19] p-4 space-y-3">
+      <div
+        id="privacidade"
+        className="scroll-mt-20 rounded-[18px] border border-[#2D302D] bg-[#181A19] p-4 space-y-3"
+      >
         <h3 className="flex items-center gap-2 text-sm font-bold text-[#F5F5F5]">
           <Shield className="h-4 w-4 text-[#CBEA77]" />
           Privacidade e compartilhamento (LGPD)
         </h3>
+        <p className="text-xs text-[#A1A1AA]">
+          Seus dados começam bloqueados. Toque para liberar ou bloquear quando quiser. Liberar a
+          composição também libera o peso. O sono só aparece nos check-ins que você compartilhar.
+        </p>
         {data.permissions.length === 0 ? (
           <p className="text-xs text-[#A1A1AA]">
             Nenhum personal ou nutricionista vinculado no momento.
@@ -553,7 +594,7 @@ export function DevicesTab({ data, onReload }: DevicesTabProps) {
             {data.permissions.map((p) => (
               <div
                 key={`${p.targetType}:${p.targetId}`}
-                className="flex items-center justify-between gap-2 rounded-[12px] bg-[#222422] px-3 py-2.5 text-xs"
+                className="space-y-2.5 rounded-[12px] bg-[#222422] px-3 py-2.5 text-xs"
               >
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-[#F5F5F5]">{p.name}</p>
@@ -561,19 +602,38 @@ export function DevicesTab({ data, onReload }: DevicesTabProps) {
                     {p.targetType === "TRAINER" ? "Personal Trainer" : "Nutricionista"}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void handleTogglePermission(p.targetType, p.targetId, !p.granted)
-                  }
-                  className={`shrink-0 rounded-full border px-3 py-1 text-[10px] font-semibold ${
-                    p.granted
-                      ? "border-[#CBEA77]/40 bg-[#CBEA77]/15 text-[#CBEA77]"
-                      : "border-red-400/30 bg-red-500/10 text-red-300"
-                  }`}
-                >
-                  {p.granted ? "Autorizado" : "Revogado"}
-                </button>
+                <div className="flex flex-wrap gap-1.5">
+                  {SHARE_OPTIONS.filter((opt) => opt.hideFor !== p.targetType).map((opt) => {
+                    const on = p.allowedCategories.includes(opt.category);
+                    return (
+                      <button
+                        key={opt.category}
+                        type="button"
+                        aria-pressed={on}
+                        aria-label={`${opt.label}: ${on ? "liberado" : "bloqueado"} para ${p.name}`}
+                        onClick={() =>
+                          void savePermission(
+                            p.targetType,
+                            p.targetId,
+                            nextCategories(p.allowedCategories, opt.category),
+                          )
+                        }
+                        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold ${
+                          on
+                            ? "border-[#CBEA77]/40 bg-[#CBEA77]/15 text-[#CBEA77]"
+                            : "border-white/15 bg-transparent text-[#A1A1AA]"
+                        }`}
+                      >
+                        {on ? (
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             ))}
           </div>

@@ -10,6 +10,11 @@ import {
   assertTrainerOwnsStudent,
   HttpError,
 } from "@/modules/tenant/guard";
+import {
+  assertHealthDataPermission,
+  type HealthDataAccess,
+  type HealthDataCategory,
+} from "./access";
 import { getCompatibilityMatrix } from "./compatibility-matrix";
 import { isWithingsConfigured, withingsConnector } from "./connectors/withings";
 import {
@@ -807,22 +812,10 @@ export async function getBodyAssessmentDetail(
     throw new HttpError(404, "ASSESSMENT_NOT_FOUND", "Registro corporal não encontrado.");
   }
 
-  if (actor.role === "STUDENT") {
-    if (actor.studentId !== row.studentId) {
-      throw new HttpError(403, "FORBIDDEN_STUDENT_RESOURCE", "Acesso negado.");
-    }
-  } else if (actor.role === "TRAINER" && actor.trainerId) {
-    await assertTrainerOwnsStudent(actor.trainerId, row.studentId, actor.id);
-    await assertHealthDataPermission(row.studentId, "TRAINER", actor.trainerId);
-  } else if (actor.role === "NUTRITIONIST" && actor.nutritionistId) {
-    await assertNutritionistOwnsPatient(actor.nutritionistId, row.studentId, actor.id);
-    await assertHealthDataPermission(row.studentId, "NUTRITIONIST", actor.nutritionistId);
-  } else if (actor.role !== "ADMIN") {
-    throw new HttpError(403, "FORBIDDEN_ROLE", "Sem permissão para dados corporais.");
-  }
+  const access = await assertBodyDataActor(actor, row.studentId);
 
   return {
-    assessment: serializeAssessment(row),
+    assessment: limitAssessment(serializeAssessment(row), access),
     auditLogs: row.auditLogs.map((l) => ({
       id: l.id,
       action: l.action,
@@ -852,11 +845,9 @@ export async function updateBodyAssessment(
   if (!existing || existing.deletedAt) {
     throw new HttpError(404, "ASSESSMENT_NOT_FOUND", "Registro corporal não encontrado.");
   }
-  if (actor.role === "STUDENT" && actor.studentId !== existing.studentId) {
-    throw new HttpError(403, "FORBIDDEN_STUDENT_RESOURCE", "Acesso negado.");
-  }
-  if (actor.role === "MERCHANT") {
-    throw new HttpError(403, "FORBIDDEN_ROLE", "Lojistas não têm acesso a dados corporais.");
+  const access = await assertBodyDataActor(actor, existing.studentId);
+  if (access && input.confirmMeasurement) {
+    throw new HttpError(403, "STUDENT_CONFIRMATION_REQUIRED", "Somente o aluno confirma esta medição.");
   }
 
   const before = serializeAssessment(existing);
@@ -921,7 +912,7 @@ export async function updateBodyAssessment(
       },
     });
 
-    if (input.measurements !== undefined) {
+    if (input.measurements !== undefined && (!access || access.composition)) {
       const cleanInputs = input.measurements.filter(
         (m) =>
           BODY_METRICS_BY_CODE.has(m.metricCode) &&
@@ -972,7 +963,7 @@ export async function updateBodyAssessment(
   });
 
   await syncProfileLatestWeight(existing.studentId);
-  return after;
+  return limitAssessment(after, access);
 }
 
 export async function deleteBodyAssessment(
@@ -986,11 +977,8 @@ export async function deleteBodyAssessment(
   if (!existing || existing.deletedAt) {
     throw new HttpError(404, "ASSESSMENT_NOT_FOUND", "Registro corporal não encontrado.");
   }
-  if (actor.role === "STUDENT" && actor.studentId !== existing.studentId) {
-    throw new HttpError(403, "FORBIDDEN_STUDENT_RESOURCE", "Acesso negado.");
-  }
-  if (actor.role === "MERCHANT") {
-    throw new HttpError(403, "FORBIDDEN_ROLE", "Lojistas não têm acesso a dados corporais.");
+  if (await assertBodyDataActor(actor, existing.studentId)) {
+    throw new HttpError(403, "FORBIDDEN_ROLE", "Somente o aluno pode excluir esta medição.");
   }
 
   await db.bodyAssessment.update({
@@ -1675,6 +1663,50 @@ export async function ingestHealthPlatformBatch(
 
 // ─── Permissões LGPD e Compartilhamento Profissional ─────────────
 
+export { assertHealthDataPermission };
+
+/** null = próprio aluno ou admin (acesso completo). */
+async function assertBodyDataActor(
+  actor: SessionUser,
+  studentId: string,
+): Promise<HealthDataAccess | null> {
+  if (actor.studentId === studentId || actor.role === "ADMIN") return null;
+  if (actor.role === "STUDENT") {
+    throw new HttpError(403, "FORBIDDEN_STUDENT_RESOURCE", "Acesso negado.");
+  }
+  if (actor.role === "TRAINER" && actor.trainerId) {
+    await assertTrainerOwnsStudent(actor.trainerId, studentId, actor.id);
+    return assertHealthDataPermission(studentId, "TRAINER", actor.trainerId);
+  }
+  if (actor.role === "NUTRITIONIST" && actor.nutritionistId) {
+    await assertNutritionistOwnsPatient(actor.nutritionistId, studentId, actor.id);
+    return assertHealthDataPermission(studentId, "NUTRITIONIST", actor.nutritionistId);
+  }
+  throw new HttpError(403, "FORBIDDEN_ROLE", "Sem permissão para dados corporais.");
+}
+
+function limitAssessment(dto: BodyAssessmentDTO, access: HealthDataAccess | null) {
+  return access && !access.composition ? { ...dto, measurements: [] } : dto;
+}
+
+type BodyOverview = Awaited<ReturnType<typeof getStudentBodyEvolutionOverview>>;
+
+/** Visão do profissional: respeita as categorias e omite dados internos do aluno. */
+function toProfessionalOverview(o: BodyOverview, access: HealthDataAccess): BodyOverview {
+  return {
+    ...o,
+    summary: { ...o.summary, pendingConfirmCount: 0 },
+    latestAssessment: o.latestAssessment && limitAssessment(o.latestAssessment, access),
+    initialAssessment: o.initialAssessment && limitAssessment(o.initialAssessment, access),
+    assessments: o.assessments.map((a) => limitAssessment(a, access)),
+    history: access.composition ? o.history : o.history.map((h) => ({ ...h, metricsCount: 0 })),
+    pendingConfirmations: [],
+    devices: [],
+    integrations: [],
+    permissions: [],
+  };
+}
+
 export async function getHealthDataPermissions(studentId: string) {
   const [trainerLinks, nutriLinks, saved] = await Promise.all([
     db.trainerStudent.findMany({
@@ -1708,8 +1740,8 @@ export async function getHealthDataPermissions(studentId: string) {
       targetType: "TRAINER",
       targetId: t.trainerId,
       name: t.trainer.user.name,
-      granted: perm ? perm.granted : true,
-      allowedCategories: perm?.allowedCategories ?? ["WEIGHT", "COMPOSITION"],
+      granted: Boolean(perm?.granted),
+      allowedCategories: perm?.granted ? perm.allowedCategories : [],
       revokedAt: perm?.revokedAt ? perm.revokedAt.toISOString() : null,
     });
   }
@@ -1719,32 +1751,13 @@ export async function getHealthDataPermissions(studentId: string) {
       targetType: "NUTRITIONIST",
       targetId: n.nutritionistId,
       name: n.nutritionist.user.name,
-      granted: perm ? perm.granted : true,
-      allowedCategories: perm?.allowedCategories ?? ["WEIGHT", "COMPOSITION"],
+      granted: Boolean(perm?.granted),
+      allowedCategories: perm?.granted ? perm.allowedCategories : [],
       revokedAt: perm?.revokedAt ? perm.revokedAt.toISOString() : null,
     });
   }
 
   return items;
-}
-
-export async function assertHealthDataPermission(
-  studentId: string,
-  targetType: "TRAINER" | "NUTRITIONIST",
-  targetId: string,
-) {
-  const perm = await db.healthDataPermission.findUnique({
-    where: {
-      studentId_targetType_targetId: { studentId, targetType, targetId },
-    },
-  });
-  if (perm && !perm.granted) {
-    throw new HttpError(
-      403,
-      "HEALTH_DATA_ACCESS_REVOKED",
-      "O aluno revogou o compartilhamento de dados corporais para este profissional (LGPD).",
-    );
-  }
 }
 
 export async function upsertHealthDataPermission(
@@ -1753,9 +1766,29 @@ export async function upsertHealthDataPermission(
     targetType: "TRAINER" | "NUTRITIONIST";
     targetId: string;
     granted: boolean;
-    allowedCategories?: string[];
+    allowedCategories?: HealthDataCategory[];
   },
 ) {
+  if (input.granted) {
+    const link =
+      input.targetType === "TRAINER"
+        ? await db.trainerStudent.findFirst({
+            where: { studentId, trainerId: input.targetId, status: { not: "ARCHIVED" } },
+          })
+        : await db.nutritionistPatient.findFirst({
+            where: { studentId, nutritionistId: input.targetId, status: { not: "ARCHIVED" } },
+          });
+    if (!link) {
+      throw new HttpError(404, "PROFESSIONAL_NOT_LINKED", "Profissional sem vínculo com você.");
+    }
+  }
+  const categories: HealthDataCategory[] = [
+    ...new Set(input.allowedCategories ?? (["WEIGHT", "COMPOSITION"] as const)),
+  ];
+  if (categories.includes("COMPOSITION") && !categories.includes("WEIGHT")) {
+    categories.push("WEIGHT");
+  }
+
   const row = await db.healthDataPermission.upsert({
     where: {
       studentId_targetType_targetId: {
@@ -1769,12 +1802,12 @@ export async function upsertHealthDataPermission(
       targetType: input.targetType,
       targetId: input.targetId,
       granted: input.granted,
-      allowedCategories: input.allowedCategories ?? ["WEIGHT", "COMPOSITION"],
+      allowedCategories: categories,
       revokedAt: input.granted ? null : new Date(),
     },
     update: {
       granted: input.granted,
-      allowedCategories: input.allowedCategories ?? ["WEIGHT", "COMPOSITION"],
+      allowedCategories: categories,
       revokedAt: input.granted ? null : new Date(),
     },
   });
@@ -1787,6 +1820,7 @@ export async function upsertHealthDataPermission(
       metadataJson: {
         targetType: input.targetType,
         targetId: input.targetId,
+        allowedCategories: input.granted ? categories : [],
       } as Prisma.InputJsonValue,
     },
   });
@@ -1800,7 +1834,7 @@ export async function getBodyEvolutionForTrainer(
   studentId: string,
 ) {
   await assertTrainerOwnsStudent(trainerId, studentId, actor.id);
-  await assertHealthDataPermission(studentId, "TRAINER", trainerId);
+  const access = await assertHealthDataPermission(studentId, "TRAINER", trainerId);
 
   await db.bodyAssessmentAuditLog.create({
     data: {
@@ -1812,7 +1846,10 @@ export async function getBodyEvolutionForTrainer(
     },
   });
 
-  return getStudentBodyEvolutionOverview(studentId, { period: "all" });
+  return toProfessionalOverview(
+    await getStudentBodyEvolutionOverview(studentId, { period: "all" }),
+    access,
+  );
 }
 
 export async function getBodyEvolutionForNutritionist(
@@ -1821,7 +1858,7 @@ export async function getBodyEvolutionForNutritionist(
   studentId: string,
 ) {
   await assertNutritionistOwnsPatient(nutritionistId, studentId, actor.id);
-  await assertHealthDataPermission(studentId, "NUTRITIONIST", nutritionistId);
+  const access = await assertHealthDataPermission(studentId, "NUTRITIONIST", nutritionistId);
 
   await db.bodyAssessmentAuditLog.create({
     data: {
@@ -1833,7 +1870,10 @@ export async function getBodyEvolutionForNutritionist(
     },
   });
 
-  return getStudentBodyEvolutionOverview(studentId, { period: "all" });
+  return toProfessionalOverview(
+    await getStudentBodyEvolutionOverview(studentId, { period: "all" }),
+    access,
+  );
 }
 
 export async function exportStudentBodyDataLgpd(studentId: string) {
@@ -1880,23 +1920,12 @@ export async function buildBodyEvolutionReport(
     professionalNotes?: string | null;
   },
 ) {
-  if (actor.role === "STUDENT") {
-    if (actor.studentId !== studentId) {
-      throw new HttpError(403, "FORBIDDEN_STUDENT_RESOURCE", "Acesso negado.");
-    }
-  } else if (actor.role === "TRAINER" && actor.trainerId) {
-    await assertTrainerOwnsStudent(actor.trainerId, studentId, actor.id);
-    await assertHealthDataPermission(studentId, "TRAINER", actor.trainerId);
-  } else if (actor.role === "NUTRITIONIST" && actor.nutritionistId) {
-    await assertNutritionistOwnsPatient(actor.nutritionistId, studentId, actor.id);
-    await assertHealthDataPermission(studentId, "NUTRITIONIST", actor.nutritionistId);
-  } else if (actor.role !== "ADMIN") {
-    throw new HttpError(403, "FORBIDDEN_ROLE", "Sem permissão.");
-  }
+  const access = await assertBodyDataActor(actor, studentId);
 
-  const overview = await getStudentBodyEvolutionOverview(studentId, {
+  const fullOverview = await getStudentBodyEvolutionOverview(studentId, {
     period: options?.period ?? "all",
   });
+  const overview = access ? toProfessionalOverview(fullOverview, access) : fullOverview;
 
   const confirmedAsc = [...overview.assessments].reverse();
   let comparison: BodyComparisonResult | null = null;

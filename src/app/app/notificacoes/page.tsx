@@ -4,17 +4,16 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  Bell,
   BellOff,
   Check,
   CheckCheck,
-  Info,
   SlidersHorizontal,
   VolumeX,
 } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { StudentAuthPrompt } from "@/components/student/StudentAuthGate";
-import { Badge, Button, Card, Input } from "@/components/ui/primitives";
+import { PushToggle } from "@/components/pwa/PushToggle";
+import { Button, Card, Input } from "@/components/ui/primitives";
 import type { NotificationEventType } from "@/generated/prisma/client";
 import type {
   NotificationItemDTO,
@@ -93,8 +92,6 @@ export default function NotificationsPage() {
   const [commercialCategories, setCommercialCategories] = useState<string[]>([]);
   const [commercialMaxPerWeek, setCommercialMaxPerWeek] = useState("3");
 
-  const [browserPushPermission, setBrowserPushPermission] = useState<string>("unknown");
-  const [swReady, setSwReady] = useState(false);
 
   const syncPrefs = useCallback((pref: NotificationPreferenceDTO) => {
     setInAppEnabled(pref.inAppEnabled);
@@ -136,14 +133,6 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     const id = window.setTimeout(() => {
-      if (typeof window !== "undefined" && "Notification" in window) {
-        setBrowserPushPermission(Notification.permission);
-      } else {
-        setBrowserPushPermission("unsupported");
-      }
-      setSwReady(
-        typeof navigator !== "undefined" && "serviceWorker" in navigator,
-      );
       void loadNotifications(filterUnread, filterCategory);
     }, 0);
     return () => window.clearTimeout(id);
@@ -210,24 +199,6 @@ export default function NotificationsPage() {
     }
   }
 
-  async function handleRequestBrowserPermission() {
-    if (typeof window === "undefined" || !("Notification" in window)) return;
-    try {
-      const perm = await Notification.requestPermission();
-      setBrowserPushPermission(perm);
-      if (perm === "granted") {
-        await fetch("/api/notifications/preferences", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pushEnabled: true }),
-        });
-        setFeedback("Permissão concedida no navegador.");
-      }
-    } catch {
-      // Usuário ou política bloqueou solicitação
-    }
-  }
-
   return (
     <StudentShell
       header={
@@ -276,55 +247,7 @@ export default function NotificationsPage() {
               </Card>
             )}
 
-            {/* Status honesto de Web Push */}
-            <Card className="space-y-2 border-white/10 bg-[#141414]">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#F5F5F5]">
-                  <Info className="h-4 w-4 text-[#CDFA48]" />
-                  Infraestrutura Push & Permissões
-                </div>
-                <Badge
-                  tone={
-                    browserPushPermission === "granted" && data.webPushStatus.vapidConfigured
-                      ? "success"
-                      : "neutral"
-                  }
-                >
-                  {browserPushPermission === "granted"
-                    ? "Browser: Permitido"
-                    : browserPushPermission === "denied"
-                      ? "Browser: Bloqueado"
-                      : browserPushPermission === "unsupported"
-                        ? "Sem API Web"
-                        : "Browser: Pendente"}
-                </Badge>
-              </div>
-              <p className="text-xs text-[#A1A1AA]">
-                {data.webPushStatus.note}{" "}
-                {swReady
-                  ? "Service Worker ativo para entrega no navegador."
-                  : "Service Worker indisponível neste navegador."}{" "}
-                No iOS Safari, notificações push exigem iOS 16.4+ com o PWA adicionado à Tela de Início.
-              </p>
-              <div className="flex flex-wrap gap-2 pt-1">
-                {browserPushPermission === "default" && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => void handleRequestBrowserPermission()}
-                  >
-                    <Bell className="h-4 w-4" />
-                    Permitir notificações neste dispositivo
-                  </Button>
-                )}
-                <Link
-                  href="/app/permissoes"
-                  className="inline-flex min-h-[44px] items-center rounded-[12px] border border-white/10 bg-[#1b1b1b] px-3 text-xs font-medium text-[#F5F5F5]"
-                >
-                  Central de Permissões
-                </Link>
-              </div>
-            </Card>
+            <PushToggle />
 
             {/* Preferências */}
             {showPrefs && (

@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import { DemoBar } from "@/components/demo/DemoBar";
+import { DEMO_MODE } from "@/lib/demo";
 import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
 import "./globals.css";
 
@@ -48,6 +50,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" className={inter.variable}>
       <body className="min-h-dvh bg-[#090909] text-[#F5F5F5] antialiased">
+        {DEMO_MODE && <DemoBar />}
         {children}
         <PwaRegistrar />
       </body>

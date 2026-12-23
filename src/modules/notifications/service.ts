@@ -5,6 +5,7 @@ import type {
 } from "@/generated/prisma/client";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { isPushConfigured, queuePush } from "@/modules/push/service";
 import {
   addDaysToLocalDate,
   formatLocalDate,
@@ -369,6 +370,14 @@ export async function createNotification(input: {
         metadataJson: (input.metadataJson ?? {}) as Prisma.InputJsonValue,
       },
     });
+    if (pref.pushEnabled) {
+      queuePush(input.userId, {
+        title: created.title,
+        body: created.body,
+        url: created.linkUrl ?? "/app/notificacoes",
+        tag: created.id,
+      });
+    }
     return {
       created: true,
       notification: {
@@ -770,7 +779,7 @@ export async function listUserNotifications(
     }),
   ]);
 
-  const vapidConfigured = Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY);
+  const vapidConfigured = isPushConfigured();
 
   return {
     notifications: rows.map((row) => ({

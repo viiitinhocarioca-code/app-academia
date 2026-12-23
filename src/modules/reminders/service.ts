@@ -11,6 +11,7 @@ import {
   getLocalDayOfWeek,
   normalizeTimezone,
 } from "@/lib/timezone";
+import { MIN_WEEKLY_GAP_DAYS } from "@/modules/forca/engine";
 import {
   createNotification,
   ensureNotificationPreference,
@@ -82,6 +83,12 @@ export const DEFAULT_REMINDER_TEMPLATES: Record<
     title: "Check-in diário",
     message: "Como você está hoje? Registre seu check-in.",
     linkUrl: "/app/rotina#checkin",
+  },
+  MEDICATION: {
+    // Texto neutro: aparece na tela bloqueada.
+    title: "Lembrete do ApexFit",
+    message: "Você tem um registro para fazer hoje.",
+    linkUrl: "/app/forca#aplicacao",
   },
   HABIT: {
     title: "Lembrete da rotina",
@@ -328,6 +335,8 @@ function mapReminderToNotificationEvent(type: RoutineReminderType): Notification
       return "MEAL_REMINDER";
     case "WORKOUT":
       return "WORKOUT_SCHEDULED";
+    case "MEDICATION":
+      return "MEDICATION_REMINDER";
     default:
       return "CONSULTATION_SCHEDULED";
   }
@@ -881,6 +890,24 @@ async function isReminderOccurrenceCompleted(
         select: { status: true },
       });
       return item?.status === "COMPLETED";
+    }
+    case "MEDICATION": {
+      // Semanal: se já aplicou há poucos dias, lembrar de novo poderia levar a uma dose repetida.
+      const treatment = await db.medicationTreatment.findFirst({
+        where: { studentId, active: true },
+        orderBy: { createdAt: "desc" },
+        select: { frequency: true },
+      });
+      const days = treatment?.frequency === "WEEKLY" ? MIN_WEEKLY_GAP_DAYS - 1 : 0;
+      const application = await db.medicationApplication.findFirst({
+        where: {
+          studentId,
+          localDate: { gte: addDaysToLocalDate(todayDate, -days), lte: todayDate },
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      return Boolean(application);
     }
     case "SLEEP":
     default:

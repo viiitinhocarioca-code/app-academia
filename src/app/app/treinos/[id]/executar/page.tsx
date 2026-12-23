@@ -1,6 +1,7 @@
 "use client";
 
 import React, { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getForcaStartPath } from "@/components/forca/start";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -216,6 +217,11 @@ export default function WorkoutExecutionPage({
           if (merged.sessionId !== id) {
             router.replace(`/app/treinos/${merged.sessionId}/executar`);
           }
+          return;
+        }
+        const checkPath = getForcaStartPath((await startRes.json().catch(() => ({}))).code, id);
+        if (checkPath) {
+          router.replace(checkPath);
           return;
         }
       }

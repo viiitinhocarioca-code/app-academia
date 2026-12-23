@@ -91,7 +91,7 @@ export function ProBodyEvolutionCard({
         <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-100">
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
           <p>
-            O compartilhamento de dados corporais foi revogado pelo aluno nas configurações de privacidade (LGPD).
+            O aluno ainda não liberou os dados corporais para você. Peça para ele abrir Evolução Corporal → Dispositivos → Privacidade e compartilhamento.
           </p>
         </div>
       ) : !data || data.summary.totalConfirmed === 0 ? (

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { DEMO_MODE } from "@/lib/demo";
 import { StudentBottomNav } from "@/components/layout/StudentBottomNav";
 import { WhatsAppFloatingButton } from "@/components/whatsapp/WhatsAppFloatingButton";
 
@@ -38,7 +39,7 @@ export function StudentShell({
           {children}
         </main>
 
-        {!hideBottomNav && <WhatsAppFloatingButton />}
+        {!hideBottomNav && !DEMO_MODE && <WhatsAppFloatingButton />}
         {!hideBottomNav && <StudentBottomNav />}
       </div>
     </div>
