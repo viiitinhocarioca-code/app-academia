@@ -1,17 +1,23 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
   Calendar,
+  HeartHandshake,
   ChevronRight,
+  HeartPulse,
   MapPin,
   MessageCircle,
   QrCode,
+  Scale,
   ShoppingCart,
   Users,
 } from "lucide-react";
 
 const EXPLORE_ITEMS = [
+  { href: "/app/evolucao-corporal", label: "Corporal", icon: Scale },
+  { href: "/app/forca", label: "Força", icon: HeartPulse },
   { href: "/app/produtos", label: "Produtos", icon: ShoppingCart },
   { href: "/app/academias", label: "Academias", icon: MapPin },
   { href: "/app/clube", label: "Clube & QR", icon: QrCode },
@@ -20,7 +26,29 @@ const EXPLORE_ITEMS = [
   { href: "/profissionais", label: "Profissionais", icon: Users },
 ] as const;
 
+/** Minha saúde aparece só quando o aluno mantém o módulo visível (padrão: visível). */
+function useHealthModuleVisible(): boolean {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/student/saude/modulo", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { enabled?: boolean } | null) => {
+        if (!cancelled) setVisible(Boolean(j?.enabled));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return visible;
+}
+
 export function ExploreGrid() {
+  const healthVisible = useHealthModuleVisible();
+  const items = healthVisible
+    ? [{ href: "/app/saude", label: "Minha saúde", icon: HeartHandshake }, ...EXPLORE_ITEMS]
+    : EXPLORE_ITEMS;
   return (
     <section aria-labelledby="explore-heading" className="space-y-3">
       <h2
@@ -31,7 +59,7 @@ export function ExploreGrid() {
       </h2>
 
       <div className="grid grid-cols-2 gap-2.5">
-        {EXPLORE_ITEMS.map((item) => {
+        {items.map((item) => {
           const Icon = item.icon;
           return (
             <Link

@@ -13,24 +13,30 @@ export default function StudentHistoryPage() {
 
   return (
     <StudentShell
-      surfaceClassName="bg-[#0E1110]"
+      surfaceClassName="bg-[#101211]"
       containerClassName="max-w-[540px] md:max-w-[700px]"
       header={
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <Link
-              href="/app/treinos?tab=historico"
+              href="/app/treinos"
               aria-label="Voltar para Treinos"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#303730] bg-[#1A1D1A] text-[#F4F5F1]"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#30352E] bg-[#1B1E1B] text-[#F4F5F0]"
             >
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             </Link>
-            <h1 className="truncate text-lg font-bold text-[#F4F5F1]">
-              Histórico de Treinos
-            </h1>
+            <div className="min-w-0">
+              <h1 className="truncate text-[24px] font-bold leading-tight text-[#F4F5F0]">
+                Histórico
+              </h1>
+              <p className="truncate text-[13px] text-[#A7ADA6]">Seus treinos registrados</p>
+            </div>
           </div>
-          <Link href="/app/evolucao" className="text-xs font-semibold text-[#CCEC7D]">
-            Ver evolução
+          <Link
+            href="/app/evolucao"
+            className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-[#30352E] bg-[#1B1E1B] px-4 text-[13px] font-semibold text-[#CEF07B]"
+          >
+            Ver evolução ›
           </Link>
         </div>
       }

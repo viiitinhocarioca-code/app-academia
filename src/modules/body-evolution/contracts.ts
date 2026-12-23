@@ -32,7 +32,9 @@ export type HealthIntegrationProvider =
   | "RENPHO"
   | "FITDAYS"
   | "EUFY"
-  | "BLE_GENERIC";
+  | "BLE_GENERIC"
+  | "STRAVA"
+  | "FITBIT";
 
 export type WeighingFrequency = "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "CUSTOM";
 

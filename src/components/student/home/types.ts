@@ -42,6 +42,24 @@ export interface StudentHomePayload {
     totalVolumeKg: number;
     completedSets: number;
   }>;
+  /** Fuso do aluno (datas da linha do tempo). */
+  timeZone?: string;
+  /** Os 4 treinos concluídos mais recentes, vindos do histórico real. */
+  recentCompleted?: Array<{
+    id: string;
+    dayLabel: string;
+    startedAt: string;
+    durationSeconds: number;
+    completedSets: number;
+    muscleGroups: string[];
+  }>;
+  /** Série real e comparável do módulo de evolução; null = dados insuficientes. */
+  evolutionPreview?: {
+    exerciseKey: string;
+    exerciseName: string;
+    equipment: string;
+    points: Array<{ date: string; maxLoadKg: number }>;
+  } | null;
   unreadNotificationsCount?: number;
   routineSummary?: {
     dateKey: string;

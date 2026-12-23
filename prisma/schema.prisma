@@ -392,6 +392,8 @@ model User {
   auditLogs              AuditLog[]              @relation("AuditActor")
   notifications          Notification[]
   scheduledNotifications ScheduledNotification[]
+  healthProfessionalProfiles HealthProfessionalProfile[]
+  healthCareLinksAsPro       HealthCareLink[]            @relation("HealthCareLinkPro")
   notificationPreference NotificationPreference?
   routineReminders       RoutineReminder[]
   productFavorites       ProductFavorite[]
@@ -567,6 +569,31 @@ model StudentProfile {
   integrationSyncLogs       IntegrationSyncLog[]
   weighingSchedule          WeighingSchedule?
   healthDataPermissions     HealthDataPermission[]
+  healthProfile                HealthProfile?
+  healthPrescriptionVersions   HealthPrescriptionVersion[]
+  healthInventoryLots          HealthInventoryLot[]
+  healthInventoryMovements     HealthInventoryMovement[]
+  healthCheckIns               HealthDailyCheckIn[]
+  healthSymptoms               HealthSymptomRecord[]
+  healthAppointments           HealthAppointment[]
+  healthNotificationPreference HealthNotificationPreference?
+  healthRevisions              HealthRecordRevision[]
+  healthConsentEvents          HealthConsentEvent[]
+  healthMealDifficulties       HealthMealDifficulty[]
+  healthDocuments              HealthDocument[]
+  healthExams                  HealthExam[]
+  healthExpenses               HealthExpense[]
+  healthTravelPlans            HealthTravelPlan[]
+  healthReportQuestions        HealthReportQuestion[]
+  healthReports                HealthReport[]
+  healthCareLinks              HealthCareLink[]
+  healthProFeedbackReviews     HealthProFeedbackReview[]
+  healthCarePrograms           HealthCareProgram[]
+  healthDataRecords            HealthDataRecord[]
+  healthDeviceTokens           HealthDeviceToken[]
+  healthCycleEntries           HealthCycleEntry[]
+  healthFemaleLogs             HealthFemaleLog[]
+  healthHabits                 HealthHabit[]
   bodyAssessmentAuditLogs   BodyAssessmentAuditLog[]
   strengthCareEnrollment    StrengthCareEnrollment?
   dailyWellness             DailyWellness[]
@@ -806,6 +833,8 @@ model WorkoutDay {
   orderIndex       Int
   notes            String?
   cardioConfigJson Json?
+  // ID estável do fundo escolhido pelo personal (catálogo em session-backgrounds.ts). Nulo = automático.
+  backgroundAssetId String?
 
   plan      WorkoutPlan       @relation(fields: [planId], references: [id], onDelete: Cascade)
   exercises WorkoutExercise[]
@@ -3271,6 +3300,8 @@ enum HealthIntegrationProvider {
   FITDAYS
   EUFY
   BLE_GENERIC
+  STRAVA
+  FITBIT
 }
 
 enum WeighingFrequency {
@@ -3549,6 +3580,20 @@ model MedicationTreatment {
   endedAt       DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+  // ── Minha Saúde (aditivo) ──
+  activeIngredient     String?
+  manufacturer         String?
+  presentation         String?
+  concentrationMgPerMl Decimal?  @db.Decimal(10, 3)
+  // Pausado = active=true com pausedAt preenchido. Encerrado = active=false/endedAt.
+  pausedAt             DateTime?
+  notes                String?
+  // Pós-tratamento: motivo e responsável pelo encerramento (registro, não recomendação).
+  endReason            String?
+  endedByUserId        String?
+
+  prescriptionVersions HealthPrescriptionVersion[]
+  healthInventoryLots  HealthInventoryLot[]
 
   student      StudentProfile          @relation(fields: [studentId], references: [id], onDelete: Cascade)
   applications MedicationApplication[]
@@ -3568,11 +3613,26 @@ model MedicationApplication {
   clientMutationId String?   @unique
   deletedAt        DateTime?
   createdAt        DateTime  @default(now())
+  // ── Minha Saúde (aditivo) ── mg e mL são campos separados e nunca convertidos entre si.
+  updatedAt             DateTime @default(now()) @updatedAt
+  doseMg                Decimal? @db.Decimal(10, 3)
+  volumeMl              Decimal? @db.Decimal(10, 3)
+  lotNumber             String?
+  expiresOn             String?
+  siteNotes             String?
+  // Divergência neutra entre o informado e a prescrição vigente (para conferir com o profissional).
+  divergenceNote        String?
+  prescriptionVersionId String?
+  inventoryLotId        String?
 
-  treatment MedicationTreatment @relation(fields: [treatmentId], references: [id], onDelete: Cascade)
-  student   StudentProfile      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  treatment           MedicationTreatment        @relation(fields: [treatmentId], references: [id], onDelete: Cascade)
+  student             StudentProfile             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  prescriptionVersion HealthPrescriptionVersion? @relation(fields: [prescriptionVersionId], references: [id], onDelete: SetNull)
+  inventoryLot        HealthInventoryLot?        @relation(fields: [inventoryLotId], references: [id], onDelete: SetNull)
+  inventoryMovements  HealthInventoryMovement[]
 
   @@index([studentId, localDate])
+  @@index([treatmentId, localDate])
 }
 
 model ChairStandTest {
@@ -3617,4 +3677,672 @@ model PushSubscription {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// MINHA SAÚDE — Fase 1 (aditivo). Estende MedicationTreatment/Application (módulo Força).
+// Registro e organização apenas: sem dose recomendada, sem conversão mg↔mL.
+// ═══════════════════════════════════════════════════════════════════
+
+model HealthProfile {
+  id                   String   @id @default(cuid())
+  studentId            String   @unique
+  // O aluno pode ocultar o módulo sem apagar registros.
+  moduleEnabled        Boolean  @default(true)
+  // Lembretes nunca mostram o nome do medicamento na tela bloqueada, salvo opt-in.
+  showMedicationOnLock Boolean  @default(false)
+  // Fase 5/6: IA e saúde feminina sempre opt-in.
+  aiConsentAt          DateTime?
+  femaleHealthEnabled  Boolean   @default(false)
+  // CYCLE | PERIMENOPAUSE | MENOPAUSE | OTHER
+  lifeStage            String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+// Cada alteração da prescrição cria uma nova versão; as anteriores ficam preservadas.
+model HealthPrescriptionVersion {
+  id                 String   @id @default(cuid())
+  treatmentId        String
+  studentId          String
+  version            Int
+  prescribedDoseMg   Decimal? @db.Decimal(10, 3)
+  prescribedVolumeMl Decimal? @db.Decimal(10, 3)
+  // WEEKLY | EVERY_N_DAYS | DAILY | CUSTOM
+  scheduleType       String   @default("WEEKLY")
+  intervalDays       Int?
+  weekday            Int?
+  timeOfDay          String   @default("09:00")
+  effectiveFrom      String
+  effectiveTo        String?
+  // USER_INFORMED (informada pelo paciente) | PROFESSIONAL_VALIDATED (reservado ao futuro painel médico)
+  source             String   @default("USER_INFORMED")
+  prescriberName     String?
+  documentId         String?
+  notes              String?
+  createdByUserId    String?
+  createdAt          DateTime @default(now())
+
+  treatment    MedicationTreatment     @relation(fields: [treatmentId], references: [id], onDelete: Cascade)
+  student      StudentProfile          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  applications MedicationApplication[]
+
+  @@unique([treatmentId, version])
+  @@index([studentId, treatmentId])
+}
+
+// Lote comprado (a unidade de estoque respeita a apresentação cadastrada).
+model HealthInventoryLot {
+  id                String    @id @default(cuid())
+  studentId         String
+  treatmentId       String?
+  medicationName    String
+  presentation      String?
+  stockUnit         String    @default("caixa")
+  quantityPurchased Decimal   @db.Decimal(10, 2)
+  boxes             Int?
+  devices           Int?
+  lotNumber         String?
+  expiresOn         String?
+  purchasedOn       String?
+  pricePaid         Decimal?  @db.Decimal(12, 2)
+  store             String?
+  receiptDocumentId String?
+  notes             String?
+  archivedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  student      StudentProfile            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  treatment    MedicationTreatment?      @relation(fields: [treatmentId], references: [id], onDelete: SetNull)
+  movements    HealthInventoryMovement[]
+  applications MedicationApplication[]
+
+  @@index([studentId, archivedAt])
+}
+
+// Saldo = soma das movimentações. Nunca presumir que 1 aplicação = 1 caneta.
+model HealthInventoryMovement {
+  id            String   @id @default(cuid())
+  lotId         String
+  studentId     String
+  // ENTRY | CONSUMPTION | ADJUSTMENT | DISCARD | CORRECTION
+  type          String
+  // Positivo entra, negativo sai (na unidade do lote).
+  quantity      Decimal  @db.Decimal(10, 2)
+  applicationId String?
+  reason        String?
+  actorUserId   String?
+  createdAt     DateTime @default(now())
+
+  lot         HealthInventoryLot     @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  student     StudentProfile         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  application MedicationApplication? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+
+  @@index([lotId, createdAt])
+  @@index([studentId, createdAt])
+}
+
+model HealthDailyCheckIn {
+  id                String   @id @default(cuid())
+  studentId         String
+  localDate         String
+  appetite          Int?
+  energy            Int?
+  sleep             Int?
+  wellbeing         Int?
+  satiety           Int?
+  trainingReadiness Int?
+  mealQuality       Int?
+  bowel             Int?
+  // true = o aluno marcou "Nenhum sintoma"; ausência de registro NÃO significa ausência de sintomas.
+  noSymptoms        Boolean  @default(false)
+  symptoms          String[] @default([])
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, localDate])
+  @@index([studentId, localDate])
+}
+
+model HealthSymptomRecord {
+  id               String    @id @default(cuid())
+  studentId        String
+  occurredAt       DateTime
+  localDate        String
+  symptomCode      String
+  customLabel      String?
+  // MILD | MODERATE | SEVERE
+  intensity        String
+  durationMinutes  Int?
+  impactActivities Boolean   @default(false)
+  impactEating     Boolean   @default(false)
+  notes            String?
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, localDate])
+}
+
+model HealthAppointment {
+  id               String   @id @default(cuid())
+  studentId        String
+  // MEDICAL | NUTRITION | ASSESSMENT | EXAM | CUSTOM
+  kind             String
+  title            String
+  localDate        String
+  localTime        String?
+  professionalName String?
+  location         String?
+  notes            String?
+  // SCHEDULED | DONE | CANCELED
+  status           String   @default("SCHEDULED")
+  // Fase 4: compromisso criado por profissional vinculado; presença confirmada pelo paciente.
+  createdByUserId  String?
+  confirmedAt      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, localDate])
+}
+
+model HealthNotificationPreference {
+  id                String   @id @default(cuid())
+  studentId         String   @unique
+  // Categorias: APPLICATION | APPOINTMENT | EXAM | CHECKIN | STOCK | EXPIRY | ASSESSMENT | TRAVEL | DOCUMENT
+  enabledCategories String[] @default([])
+  leadMinutes       Int      @default(60)
+  checkInTime       String   @default("20:00")
+  lowStockThreshold Int      @default(1)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+// Histórico de alterações de qualquer registro de saúde (antes/depois), para correção auditável.
+model HealthRecordRevision {
+  id          String   @id @default(cuid())
+  studentId   String
+  entityType  String
+  entityId    String
+  // CREATE | UPDATE | DELETE
+  action      String
+  actorUserId String?
+  beforeJson  Json?
+  afterJson   Json?
+  createdAt   DateTime @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([entityType, entityId])
+  @@index([studentId, createdAt])
+}
+
+// Trilha de consentimento de compartilhamento (usa CrossProfessionalShareGrant como concessão).
+model HealthConsentEvent {
+  id            String   @id @default(cuid())
+  studentId     String
+  grantId       String?
+  granteeUserId String
+  // GRANTED | UPDATED | REVOKED
+  action        String
+  categories    String[] @default([])
+  actorUserId   String?
+  createdAt     DateTime @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// MINHA SAÚDE — Fase 2 (aditivo). Dificuldade relatada numa refeição do plano existente.
+// Não altera o plano alimentar nem as quantidades prescritas.
+// ═══════════════════════════════════════════════════════════════════
+
+model HealthMealDifficulty {
+  id             String    @id @default(cuid())
+  studentId      String
+  localDate      String
+  mealPlanId     String?
+  mealPlanMealId String?
+  mealLogId      String?
+  mealTitle      String
+  // LOW_APPETITE | NAUSEA | EARLY_SATIETY | DISCOMFORT | NO_TIME | FOOD_UNAVAILABLE | OTHER
+  reasons        String[]  @default([])
+  notes          String?
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, localDate])
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// MINHA SAÚDE — Fase 3 (aditivo): exames, cofre, despesas, viagem, relatórios.
+// Integrações externas reutilizam IntegrationConnection/IntegrationSyncLog (body-evolution).
+// ═══════════════════════════════════════════════════════════════════
+
+model HealthDocument {
+  id           String    @id @default(cuid())
+  studentId    String
+  // PRESCRIPTION | EXAM | ASSESSMENT | REPORT | CONSULTATION | RECEIPT | OTHER
+  category     String
+  title        String
+  description  String?
+  documentDate String?
+  // Arquivo fora de public/ (data/private-health-docs); acesso só por URL temporária assinada.
+  storageKey   String    @unique
+  mimeType     String
+  sizeBytes    Int
+  sha256       String
+  treatmentId  String?
+  examId       String?
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  student    StudentProfile            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  accessLogs HealthDocumentAccessLog[]
+
+  @@index([studentId, category, deletedAt])
+}
+
+model HealthDocumentAccessLog {
+  id          String   @id @default(cuid())
+  documentId  String
+  studentId   String
+  actorUserId String?
+  // UPLOAD | VIEW | DOWNLOAD | RENAME | DELETE | DENIED
+  action      String
+  createdAt   DateTime @default(now())
+
+  document HealthDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, createdAt])
+  @@index([studentId, createdAt])
+}
+
+model HealthExam {
+  id          String    @id @default(cuid())
+  studentId   String
+  name        String
+  // LAB | IMAGING | ASSESSMENT | OTHER
+  category    String
+  performedOn String
+  laboratory  String?
+  requestedBy String?
+  notes       String?
+  documentId  String?
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  student StudentProfile     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  results HealthExamResult[]
+
+  @@index([studentId, performedOn])
+}
+
+model HealthExamResult {
+  id            String   @id @default(cuid())
+  examId        String
+  studentId     String
+  indicatorCode String
+  customName    String?
+  valueNumeric  Decimal? @db.Decimal(14, 4)
+  valueText     String?
+  unit          String?
+  // Intervalo de referência exatamente como informado pelo laboratório.
+  referenceText String?
+  // MANUAL | EXTRACTED_PENDING_REVIEW | EXTRACTED_CONFIRMED (extração futura sempre revisada)
+  source        String   @default("MANUAL")
+  createdAt     DateTime @default(now())
+
+  exam HealthExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, indicatorCode])
+}
+
+model HealthExpense {
+  id                String    @id @default(cuid())
+  studentId         String
+  description       String
+  // MEDICATION | CONSULTATION | EXAM | GYM | PERSONAL | NUTRITIONIST | RUNNING_COACH | SUPPLEMENT | EQUIPMENT | OTHER
+  category          String
+  amount            Decimal   @db.Decimal(12, 2)
+  paidOn            String
+  paymentMethod     String?
+  store             String?
+  receiptDocumentId String?
+  notes             String?
+  // MANUAL | INVENTORY_LOT (compra confirmada a partir do estoque; uma despesa por lote)
+  sourceType        String    @default("MANUAL")
+  sourceId          String?
+  deletedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceType, sourceId])
+  @@index([studentId, paidOn])
+}
+
+model HealthTravelPlan {
+  id                  String    @id @default(cuid())
+  studentId           String
+  startDate           String
+  endDate             String
+  destination         String?
+  destinationTimezone String?
+  notes               String?
+  deletedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  student StudentProfile             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  items   HealthTravelChecklistItem[]
+
+  @@index([studentId, startDate])
+}
+
+model HealthTravelChecklistItem {
+  id         String  @id @default(cuid())
+  planId     String
+  // PRESCRIPTION | MEDICATION | DOCUMENTS | CONTACTS | ACCESSORIES | OTHER
+  category   String
+  label      String
+  done       Boolean @default(false)
+  orderIndex Int     @default(0)
+
+  plan HealthTravelPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId, orderIndex])
+}
+
+model HealthReportQuestion {
+  id        String    @id @default(cuid())
+  studentId String
+  text      String
+  resolved  Boolean   @default(false)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, resolved])
+}
+
+model HealthReport {
+  id          String   @id @default(cuid())
+  studentId   String
+  fromDate    String
+  toDate      String
+  categories  String[] @default([])
+  generatedAt DateTime @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, generatedAt])
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// MINHA SAÚDE — Fases 4, 5 e 6 (aditivo)
+// ═══════════════════════════════════════════════════════════════════
+
+// Perfil profissional de saúde (médico, assessor de corrida, outro profissional habilitado).
+// Só APPROVED (verificação do registro pelo admin) pode atuar. Uma pessoa pode ter vários.
+model HealthProfessionalProfile {
+  id               String    @id @default(cuid())
+  userId           String
+  // DOCTOR | RUNNING_COACH | HEALTH_PRO
+  kind             String
+  registryType     String
+  registryNumber   String
+  registryState    String?
+  specialty        String?
+  // PENDING | APPROVED | SUSPENDED
+  status           String    @default("PENDING")
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind])
+  @@index([status])
+}
+
+// Vínculo profissional ↔ paciente. Começa INVITED e só vale após aceite do paciente.
+// Categorias liberadas começam vazias; revogação é imediata.
+model HealthCareLink {
+  id                 String    @id @default(cuid())
+  professionalUserId String
+  studentId          String
+  // DOCTOR | RUNNING_COACH | HEALTH_PRO | FAMILY
+  role               String
+  organizationId     String?
+  // INVITED | ACTIVE | DECLINED | REVOKED
+  status             String    @default("INVITED")
+  categories         String[]  @default([])
+  invitedByUserId    String
+  message            String?
+  createdAt          DateTime  @default(now())
+  acceptedAt         DateTime?
+  revokedAt          DateTime?
+  updatedAt          DateTime  @updatedAt
+
+  professional User           @relation("HealthCareLinkPro", fields: [professionalUserId], references: [id], onDelete: Cascade)
+  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([professionalUserId, studentId, role])
+  @@index([studentId, status])
+}
+
+// Revisão profissional de um feedback/registro do paciente (visto, nota, resposta, tarefa).
+model HealthProFeedbackReview {
+  id                 String    @id @default(cuid())
+  professionalUserId String
+  studentId          String
+  sourceType         String
+  sourceId           String
+  // SEEN | DONE
+  status             String    @default("SEEN")
+  note               String?
+  reply              String?
+  repliedAt          DateTime?
+  taskTitle          String?
+  taskDueDate        String?
+  taskDone           Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([professionalUserId, sourceType, sourceId])
+  @@index([studentId, repliedAt])
+}
+
+// Programa de acompanhamento (clínica, profissional ou o próprio usuário), incluindo manutenção.
+model HealthCareProgram {
+  id                     String    @id @default(cuid())
+  studentId              String?
+  organizationId         String?
+  ownerUserId            String
+  // MULTIDISCIPLINARY | NUTRITION | CONDITIONING | WEIGHT_SUPERVISED | WEIGHT_MAINTENANCE | MEDICATION_FOLLOWUP | QUALITY_OF_LIFE | SPORTS_PREP | MAINTENANCE | CUSTOM
+  kind                   String
+  name                   String
+  description            String?
+  durationDays           Int
+  startDate              String?
+  // DRAFT | ACTIVE | COMPLETED | ARCHIVED
+  status                 String    @default("DRAFT")
+  isTemplate             Boolean   @default(false)
+  responsibleUserIds     String[]  @default([])
+  goalsJson              Json      @default("[]")
+  plannedAppointments    Int?
+  plannedCheckinsPerWeek Int?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  student StudentProfile? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, status])
+  @@index([organizationId, isTemplate])
+}
+
+// Central de dados de saúde normalizados (dispositivos e importações). Sem valores calculados.
+model HealthDataRecord {
+  id               String    @id @default(cuid())
+  studentId        String
+  provider         String
+  externalId       String
+  dataType         String
+  valueNumeric     Decimal?  @db.Decimal(14, 4)
+  valueText        String?
+  unit             String?
+  measuredAt       DateTime
+  endedAt          DateTime?
+  syncedAt         DateTime  @default(now())
+  // DEVICE | APP | MANUAL | IMPORT
+  origin           String    @default("DEVICE")
+  // CONFIRMED | PENDING_CONFIRMATION | DUPLICATE | CONFLICT | REJECTED
+  validationStatus String    @default("CONFIRMED")
+  usagePermissions String[]  @default([])
+  metadataJson     Json?
+  payloadHash      String
+  linkedEntityType String?
+  linkedEntityId   String?
+  createdAt        DateTime  @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, provider, externalId])
+  @@index([studentId, dataType, measuredAt])
+}
+
+// Token de dispositivo para a ponte nativa (HealthKit / Health Connect). Só o hash é gravado.
+model HealthDeviceToken {
+  id         String    @id @default(cuid())
+  studentId  String
+  provider   String
+  tokenHash  String    @unique
+  label      String?
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+}
+
+// Consumo técnico de IA (sem conteúdo do usuário).
+model HealthAiUsage {
+  id           String   @id @default(cuid())
+  userId       String
+  feature      String
+  provider     String
+  model        String?
+  inputTokens  Int?
+  outputTokens Int?
+  // OK | ERROR | BLOCKED | DISABLED | RATE_LIMITED
+  status       String
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([feature, createdAt])
+}
+
+// Feature flags da plataforma (módulos que dependem de infraestrutura ou validação).
+model PlatformFeatureFlag {
+  id              String   @id @default(cuid())
+  key             String   @unique
+  enabled         Boolean  @default(false)
+  description     String?
+  scopeOrgIds     String[] @default([])
+  updatedByUserId String?
+  updatedAt       DateTime @updatedAt
+  createdAt       DateTime @default(now())
+}
+
+// Saúde feminina (opcional; nunca ativada pelo gênero). Privacidade própria (categoria FEMALE_HEALTH).
+model HealthCycleEntry {
+  id        String    @id @default(cuid())
+  studentId String
+  startDate String
+  endDate   String?
+  // LIGHT | MODERATE | HEAVY
+  flow      String?
+  notes     String?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, startDate])
+}
+
+model HealthFemaleLog {
+  id        String   @id @default(cuid())
+  studentId String
+  localDate String
+  symptoms  String[] @default([])
+  mood      Int?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, localDate])
+}
+
+// Hábitos pessoais: metas configuráveis, pausa e dia de descanso; sem penalização.
+model HealthHabit {
+  id            String    @id @default(cuid())
+  studentId     String
+  name          String
+  // CUSTOM | WALK | REST | SLEEP | MEALS | HYDRATION | ACTIVITY
+  kind          String    @default("CUSTOM")
+  targetPerWeek Int       @default(3)
+  pausedAt      DateTime?
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  student StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  logs    HealthHabitLog[]
+
+  @@index([studentId, archivedAt])
+}
+
+model HealthHabitLog {
+  id        String   @id @default(cuid())
+  habitId   String
+  studentId String
+  localDate String
+  // DONE | REST
+  status    String   @default("DONE")
+  createdAt DateTime @default(now())
+
+  habit HealthHabit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@unique([habitId, localDate])
 }

@@ -190,6 +190,65 @@ export async function GET() {
       chairTests,
     };
 
+    // Minha Saúde: dados do titular (arquivos do cofre vão como metadados; o conteúdo fica no cofre).
+    const byStudent = { where: { studentId } };
+    const [
+      healthProfile,
+      prescriptionVersions,
+      inventoryLots,
+      inventoryMovements,
+      healthCheckIns,
+      healthSymptoms,
+      healthAppointments,
+      healthMealDifficulties,
+      healthDocuments,
+      healthExams,
+      healthExpenses,
+      healthTravelPlans,
+      healthQuestions,
+      healthReports,
+      healthConsentEvents,
+      healthNotificationPreference,
+    ] = await Promise.all([
+      db.healthProfile.findUnique(byStudent),
+      db.healthPrescriptionVersion.findMany(byStudent),
+      db.healthInventoryLot.findMany(byStudent),
+      db.healthInventoryMovement.findMany(byStudent),
+      db.healthDailyCheckIn.findMany(byStudent),
+      db.healthSymptomRecord.findMany(byStudent),
+      db.healthAppointment.findMany(byStudent),
+      db.healthMealDifficulty.findMany(byStudent),
+      db.healthDocument.findMany({
+        where: { studentId },
+        select: { id: true, category: true, title: true, description: true, documentDate: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true, deletedAt: true },
+      }),
+      db.healthExam.findMany({ where: { studentId }, include: { results: true } }),
+      db.healthExpense.findMany(byStudent),
+      db.healthTravelPlan.findMany({ where: { studentId }, include: { items: true } }),
+      db.healthReportQuestion.findMany(byStudent),
+      db.healthReport.findMany(byStudent),
+      db.healthConsentEvent.findMany(byStudent),
+      db.healthNotificationPreference.findUnique(byStudent),
+    ]);
+    const minhaSaude = {
+      profile: healthProfile,
+      prescriptionVersions,
+      inventoryLots,
+      inventoryMovements,
+      checkIns: healthCheckIns,
+      symptoms: healthSymptoms,
+      appointments: healthAppointments,
+      mealDifficulties: healthMealDifficulties,
+      documentsMetadata: healthDocuments,
+      exams: healthExams,
+      expenses: healthExpenses,
+      travelPlans: healthTravelPlans,
+      questions: healthQuestions,
+      reports: healthReports,
+      consentEvents: healthConsentEvents,
+      notificationPreference: healthNotificationPreference,
+    };
+
     await recordAuditLog({
       actorUserId: user.id,
       action: "LGPD_DATA_EXPORTED",
@@ -225,6 +284,7 @@ export async function GET() {
       productFavorites,
       notificationPreference,
       strengthCare,
+      minhaSaude,
     };
 
     return new NextResponse(JSON.stringify(payload, null, 2), {

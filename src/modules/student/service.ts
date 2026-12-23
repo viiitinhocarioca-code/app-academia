@@ -12,6 +12,7 @@ import {
 } from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { db } from "@/lib/db";
+import { normalizeTimezone } from "@/lib/timezone";
 import type {
   ExecutionCommand,
   ExecutionExerciseState,
@@ -442,7 +443,15 @@ async function loadHomeFase2Summaries(studentId: string, userId: string) {
 // ─── Home do Aluno ───────────────────────────────────────────────
 
 export async function getStudentHomeData(studentId: string) {
-  const [student, activeLink, activePlans, inProgressSession, recentSessions] =
+  const [
+    student,
+    activeLink,
+    activePlans,
+    inProgressSession,
+    recentSessions,
+    recentCompleted,
+    evolution,
+  ] =
     await Promise.all([
       db.studentProfile.findUniqueOrThrow({
         where: { id: studentId },
@@ -499,7 +508,35 @@ export async function getStudentHomeData(studentId: string) {
           feedback: true,
         },
       }),
+      // Atividade recente da home: os 4 treinos CONCLUÍDOS mais recentes (histórico real).
+      db.workoutSession.findMany({
+        where: { studentId, status: "COMPLETED" },
+        orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+        take: 4,
+        select: {
+          id: true,
+          dayLabelSnapshot: true,
+          day: { select: { label: true, name: true } },
+          startedAt: true,
+          durationSeconds: true,
+          exercises: {
+            orderBy: { orderIndex: "asc" },
+            select: {
+              muscleGroupSnapshot: true,
+              _count: { select: { sets: { where: { completed: true } } } },
+            },
+          },
+        },
+      }),
+      // Mesma série do módulo de evolução (exercício mais acompanhado, carga máxima por sessão).
+      getStudentEvolution({ studentId, periodDays: 90 }),
     ]);
+
+  const evolutionSeries = evolution.selectedSeries;
+  const evolutionComparable =
+    evolutionSeries !== null &&
+    evolutionSeries.points.length >= 2 &&
+    evolutionSeries.points.every((pt) => pt.maxLoadKg > 0);
 
   const primaryPlan = activePlans[0] ?? null;
 
@@ -578,6 +615,35 @@ export async function getStudentHomeData(studentId: string) {
           ),
         }
       : null,
+    timeZone: normalizeTimezone(student.timezone),
+    recentCompleted: recentCompleted.map((s) => {
+      const muscleGroups: string[] = [];
+      for (const ex of s.exercises) {
+        if (ex.muscleGroupSnapshot && !muscleGroups.includes(ex.muscleGroupSnapshot)) {
+          muscleGroups.push(ex.muscleGroupSnapshot);
+        }
+      }
+      return {
+        id: s.id,
+        dayLabel:
+          s.dayLabelSnapshot ?? (s.day ? `${s.day.label} — ${s.day.name}` : "Treino"),
+        startedAt: s.startedAt,
+        durationSeconds: s.durationSeconds ?? 0,
+        completedSets: s.exercises.reduce((sum, ex) => sum + ex._count.sets, 0),
+        muscleGroups,
+      };
+    }),
+    evolutionPreview:
+      evolutionSeries && evolutionComparable
+        ? {
+            exerciseKey: evolutionSeries.exerciseKey,
+            exerciseName: evolutionSeries.exerciseName,
+            equipment: evolutionSeries.equipment,
+            points: evolutionSeries.points
+              .slice(-6)
+              .map((pt) => ({ date: pt.date, maxLoadKg: pt.maxLoadKg })),
+          }
+        : null,
     recentSessions: recentSessions.map((s) => ({
       id: s.id,
       planName: s.planNameSnapshot ?? s.plan?.name ?? "Treino",
@@ -1390,7 +1456,11 @@ export async function getStudentHistoryReport(
   studentId: string,
   filters?: ProtocolHistoryFilters,
 ) {
-  const [plans, sessions] = await Promise.all([
+  const [studentProfile, plans, sessions] = await Promise.all([
+    db.studentProfile.findUnique({
+      where: { id: studentId },
+      select: { timezone: true },
+    }),
     db.workoutPlan.findMany({
       where: { studentId, status: { in: ["PUBLISHED", "ARCHIVED"] } },
       orderBy: [{ isActive: "desc" }, { publishedAt: "desc" }],
@@ -1402,15 +1472,17 @@ export async function getStudentHistoryReport(
       },
     }),
     db.workoutSession.findMany({
+      // studentId sempre vem da sessão autenticada; o ID da sessão pedido pelo
+      // cliente só restringe dentro dos registros do próprio aluno.
       where: {
         studentId,
+        ...(filters?.sessionId ? { id: filters.sessionId } : {}),
         status: { in: ["COMPLETED", "PARTIALLY_COMPLETED", "IN_PROGRESS", "PAUSED"] },
       },
-      orderBy: { startedAt: "desc" },
-      take: 300,
+      orderBy: [{ startedAt: "desc" }, { id: "desc" }],
       include: {
         plan: { select: { id: true, name: true } },
-        day: { select: { id: true, label: true, name: true } },
+        day: { select: { id: true, label: true, name: true, backgroundAssetId: true } },
         exercises: {
           orderBy: { orderIndex: "asc" },
           include: {
@@ -1437,6 +1509,8 @@ export async function getStudentHistoryReport(
     })),
     sessions: sessions.map((s) => ({
       id: s.id,
+      dayId: s.dayId,
+      backgroundAssetId: s.day?.backgroundAssetId ?? null,
       planId: s.planId,
       planName: s.planNameSnapshot ?? s.plan?.name ?? "Ficha de Treino",
       planVersion: s.planVersion,
@@ -1474,12 +1548,14 @@ export async function getStudentHistoryReport(
           loadKg: st.loadKg,
           notes: st.notes,
           stageLabel: st.stageLabel,
+          durationSeconds: st.durationSeconds,
           completed: st.completed,
           completedAt: st.completedAt,
         })),
       })),
     })),
     filters,
+    timeZone: studentProfile?.timezone,
   });
 }
 

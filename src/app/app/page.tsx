@@ -250,9 +250,9 @@ export default function StudentHomePage() {
 
           <NextWorkoutCard suggestedDay={data.suggestedDay} />
 
-          <RecentActivity recentSessions={data.recentSessions} />
+          <RecentActivity sessions={data.recentCompleted ?? []} timeZone={data.timeZone} />
 
-          <EvolutionPreview recentSessions={data.recentSessions} />
+          <EvolutionPreview preview={data.evolutionPreview ?? null} />
 
           <BodyProgressHomeCard
             summary={data.bodyProgressSummary}

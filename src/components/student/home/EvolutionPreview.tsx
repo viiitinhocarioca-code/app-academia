@@ -1,104 +1,107 @@
 "use client";
 
+import { useId } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { StudentHomePayload } from "./types";
 
 interface EvolutionPreviewProps {
-  recentSessions: StudentHomePayload["recentSessions"];
+  /** Série real e comparável do módulo de evolução; null = dados insuficientes. */
+  preview: StudentHomePayload["evolutionPreview"];
 }
 
-export function EvolutionPreview({ recentSessions }: EvolutionPreviewProps) {
-  const chronological = [...recentSessions]
-    .slice(0, 6)
-    .reverse()
-    .map((s) => (s.totalVolumeKg > 0 ? s.totalVolumeKg : s.completedSets));
+const W = 160;
+const H = 64;
+const PAD_X = 8;
+const PAD_Y = 10;
 
-  const hasEnoughData = chronological.length >= 2;
+export function EvolutionPreview({ preview }: EvolutionPreviewProps) {
+  const gradId = useId().replace(/:/g, "");
+  const points = preview?.points ?? [];
+  const hasEnoughData = points.length >= 2;
 
-  let linePoints = "";
-  let areaPath = "";
   let coords: Array<{ x: number; y: number }> = [];
-
+  let areaPath = "";
   if (hasEnoughData) {
-    const width = 180;
-    const height = 42;
-    const padX = 8;
-    const padY = 8;
-    const min = Math.min(...chronological);
-    const max = Math.max(...chronological);
+    const values = points.map((p) => p.maxLoadKg);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
     const span = max - min || 1;
-
-    coords = chronological.map((val, idx) => {
-      const x =
-        padX + (idx / Math.max(1, chronological.length - 1)) * (width - padX * 2);
-      const y = height - padY - ((val - min) / span) * (height - padY * 2);
-      return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
-    });
-
-    linePoints = coords.map((p) => `${p.x},${p.y}`).join(" ");
-    const first = coords[0];
-    const last = coords[coords.length - 1];
-    areaPath = `M ${first.x} ${height} L ${coords
-      .map((p) => `${p.x} ${p.y}`)
-      .join(" L ")} L ${last.x} ${height} Z`;
+    coords = values.map((v, i) => ({
+      x: Number((PAD_X + (i / (values.length - 1)) * (W - PAD_X * 2)).toFixed(1)),
+      y: Number((H - PAD_Y - ((v - min) / span) * (H - PAD_Y * 2)).toFixed(1)),
+    }));
+    areaPath = `M ${coords[0].x} ${H} L ${coords.map((p) => `${p.x} ${p.y}`).join(" L ")} L ${
+      coords[coords.length - 1].x
+    } ${H} Z`;
   }
 
+  const first = points[0]?.maxLoadKg;
+  const last = points[points.length - 1]?.maxLoadKg;
+  const chartLabel = hasEnoughData
+    ? `Evolução de carga em ${preview?.exerciseName}: de ${first} kg a ${last} kg em ${points.length} sessões`
+    : "Dados insuficientes para o gráfico de evolução";
+
   return (
-    <section aria-label="Evolução">
+    <section aria-label="Evolução de cargas">
       <Link
         href="/app/evolucao"
-        className="flex min-h-[68px] items-center justify-between gap-3 rounded-[16px] border border-[#2D302D] bg-[#181A19] px-4 py-3 transition-colors hover:bg-[#222422]"
+        className="flex min-h-[88px] items-center gap-3 rounded-[16px] border border-[#2C322E] bg-[#191D1B] p-3 transition-colors hover:border-[#495249] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CDEF7F]"
       >
-        <div className="min-w-0 flex-1">
+        <div className="w-[46%] max-w-[190px] shrink-0 overflow-hidden rounded-[12px] bg-[#101211]">
           {hasEnoughData ? (
             <svg
-              viewBox="0 0 180 42"
-              className="h-10 w-full max-w-[190px]"
+              viewBox={`0 0 ${W} ${H}`}
+              className="block h-auto w-full"
               role="img"
-              aria-label="Minigráfico real dos últimos treinos"
+              aria-label={chartLabel}
             >
               <defs>
-                <linearGradient id="evoPreviewGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#CBEA77" stopOpacity="0.28" />
-                  <stop offset="100%" stopColor="#CBEA77" stopOpacity="0" />
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#CDEF7F" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#CDEF7F" stopOpacity="0" />
                 </linearGradient>
               </defs>
-              <path d={areaPath} fill="url(#evoPreviewGrad)" />
+              {[0.25, 0.5, 0.75].map((f) => (
+                <line
+                  key={f}
+                  x1="0"
+                  x2={W}
+                  y1={H * f}
+                  y2={H * f}
+                  stroke="#2C322E"
+                  strokeWidth="1"
+                  strokeDasharray="2 4"
+                />
+              ))}
+              <path d={areaPath} fill={`url(#${gradId})`} />
               <polyline
                 fill="none"
-                stroke="#CBEA77"
-                strokeWidth="2.2"
+                stroke="#CDEF7F"
+                strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                points={linePoints}
+                points={coords.map((p) => `${p.x},${p.y}`).join(" ")}
               />
-              {coords.map((p, idx) => (
-                <circle
-                  key={`${p.x}-${p.y}-${idx}`}
-                  cx={p.x}
-                  cy={p.y}
-                  r="3"
-                  fill="#CBEA77"
-                />
+              {coords.map((p, i) => (
+                <circle key={`${p.x}-${i}`} cx={p.x} cy={p.y} r="2.8" fill="#101211" stroke="#CDEF7F" strokeWidth="1.6" />
               ))}
             </svg>
           ) : (
-            <div className="flex flex-col gap-1.5">
-              <div className="h-px w-full max-w-[150px] border-t border-dashed border-[#3F433F]" />
-              <span className="truncate text-[11px] text-[#A1A1AA]">
-                Sem histórico suficiente
+            <div className="flex h-16 flex-col justify-center gap-1.5 px-3" role="img" aria-label={chartLabel}>
+              <div className="border-t border-dashed border-[#3A413C]" />
+              <span className="text-[11px] leading-tight text-[#A7ADA7]">
+                Dados insuficientes
               </span>
             </div>
           )}
         </div>
 
-        <span className="h-8 w-px shrink-0 bg-[#2D302D]" aria-hidden="true" />
-
-        <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[#F5F5F5]">
-          Ver evolução
-          <ChevronRight className="h-4 w-4 text-[#A1A1AA]" />
-        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[16px] font-bold leading-snug text-[#F3F5F1]">Evolução de cargas</p>
+          <p className="mt-0.5 text-[13px] text-[#A7ADA7]">Acompanhar progresso</p>
+        </div>
+        <ChevronRight className="h-5 w-5 shrink-0 text-[#A7ADA7]" aria-hidden="true" />
       </Link>
     </section>
   );

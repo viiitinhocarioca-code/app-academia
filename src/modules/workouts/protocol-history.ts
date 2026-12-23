@@ -1,3 +1,5 @@
+import { normalizeTimezone } from "@/lib/timezone";
+
 /**
  * Serviço compartilhado de histórico persistente por protocolo, semana dinâmica
  * e evolução de cargas por exercício (reutilizado pelo aluno e pelo personal).
@@ -29,6 +31,7 @@ export interface ProtocolSetInput {
   loadKg: number;
   notes?: string | null;
   stageLabel?: string | null;
+  durationSeconds?: number | null;
   completed?: boolean;
   completedAt?: Date | string | null;
 }
@@ -49,6 +52,9 @@ export interface ProtocolExerciseInput {
 
 export interface ProtocolSessionInput {
   id: string;
+  dayId?: string | null;
+  /** Fundo escolhido explicitamente pelo personal na divisão (opcional). */
+  backgroundAssetId?: string | null;
   planId?: string | null;
   planName: string;
   planVersion: number;
@@ -72,6 +78,7 @@ export interface ProtocolHistoryFilters {
   dayLabel?: string | null;
   exerciseId?: string | null;
   exerciseKey?: string | null;
+  sessionId?: string | null;
   week?: number | null;
   from?: string | null;
   to?: string | null;
@@ -100,6 +107,8 @@ export interface HistorySetDTO {
   loadKg: number;
   notes: string | null;
   stageLabel: string | null;
+  /** Presente em exercícios por tempo; null quando a série é por repetições. */
+  durationSeconds: number | null;
   completedAt: string | null;
 }
 
@@ -121,6 +130,12 @@ export interface HistoryExerciseDTO {
 
 export interface HistorySessionDTO {
   id: string;
+  dayId: string | null;
+  backgroundAssetId: string | null;
+  /** Grupos musculares reais dos exercícios, na ordem da sessão, sem repetição. */
+  muscleGroups: string[];
+  /** false quando o protocolo de origem não existe mais e a semana não pode ser atribuída. */
+  weekKnown: boolean;
   planId: string | null;
   planName: string;
   planVersion: number;
@@ -201,6 +216,8 @@ export interface PrescriptionVsExecutionDTO {
 }
 
 export interface ProtocolHistoryReport {
+  /** Fuso do aluno usado para agrupar datas. */
+  timeZone: string;
   activeProtocolId: string | null;
   protocols: ProtocolDTO[];
   sessions: HistorySessionDTO[];
@@ -242,7 +259,16 @@ function formatPtBrNumber(value: number): string {
 }
 
 function escapeCsvCell(value: string | number | null | undefined): string {
-  const str = value === null || value === undefined ? "" : String(value);
+  let str = value === null || value === undefined ? "" : String(value);
+  // Neutraliza injeção de fórmula em planilhas (=, +, -, @, tab, CR no início),
+  // preservando números legítimos (ex.: "-2,5").
+  if (
+    typeof value === "string" &&
+    /^[=+\-@\t\r]/.test(str) &&
+    !/^-?\d+([.,]\d+)?$/.test(str)
+  ) {
+    str = `'${str}`;
+  }
   if (/[;"\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -254,6 +280,7 @@ export function buildProtocolHistoryReport(params: {
   sessions: ProtocolSessionInput[];
   filters?: ProtocolHistoryFilters;
   now?: Date;
+  timeZone?: string | null;
 }): ProtocolHistoryReport {
   const now = params.now ?? new Date();
   const filters = params.filters ?? {};
@@ -411,6 +438,7 @@ export function buildProtocolHistoryReport(params: {
   for (const sess of params.sessions) {
     const planKey =
       sess.planId ?? `snapshot::${sess.planName}::v${sess.planVersion}`;
+    if (filters.sessionId && sess.id !== filters.sessionId) continue;
     if (filters.planId && planKey !== filters.planId && sess.planId !== filters.planId) {
       continue;
     }
@@ -452,6 +480,7 @@ export function buildProtocolHistoryReport(params: {
           loadKg: st.loadKg,
           notes: st.notes ?? null,
           stageLabel: st.stageLabel ?? null,
+          durationSeconds: st.durationSeconds ?? null,
           completedAt: toIso(st.completedAt),
         }));
       const allZeroLoad = validSets.length > 0 && validSets.every((s) => s.loadKg === 0);
@@ -518,8 +547,19 @@ export function buildProtocolHistoryReport(params: {
         .toFixed(2),
     );
 
+    const muscleGroups: string[] = [];
+    for (const ex of exercises) {
+      if (ex.muscleGroup && !muscleGroups.includes(ex.muscleGroup)) {
+        muscleGroups.push(ex.muscleGroup);
+      }
+    }
+
     enrichedSessions.push({
       id: sess.id,
+      dayId: sess.dayId ?? null,
+      backgroundAssetId: sess.backgroundAssetId ?? null,
+      muscleGroups,
+      weekKnown: Boolean(sess.planId && protocolMetaMap.get(sess.planId)),
       planId: sess.planId ?? null,
       planName: sess.planName,
       planVersion: sess.planVersion,
@@ -545,7 +585,9 @@ export function buildProtocolHistoryReport(params: {
   }
 
   enrichedSessions.sort(
-    (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime(),
+    (a, b) =>
+      new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime() ||
+      b.id.localeCompare(a.id),
   );
 
   // Evolução por exercício (ordem cronológica dentro de cada exercício, nunca mistura equipamentos)
@@ -725,6 +767,7 @@ export function buildProtocolHistoryReport(params: {
     .sort((a, b) => b.sessionsCount - a.sessionsCount || a.exerciseName.localeCompare(b.exerciseName));
 
   return {
+    timeZone: normalizeTimezone(params.timeZone),
     activeProtocolId,
     protocols,
     sessions: enrichedSessions,
