@@ -28,6 +28,10 @@ import {
 } from "@/modules/execution/engine";
 import { createNotification } from "@/modules/notifications/service";
 import { assertStudentOwnsSession, HttpError } from "@/modules/tenant/guard";
+import {
+  buildProtocolHistoryReport,
+  type ProtocolHistoryFilters,
+} from "@/modules/workouts/protocol-history";
 
 type SessionWithExercises = Prisma.WorkoutSessionGetPayload<{
   include: {
@@ -115,6 +119,11 @@ export function mapSessionToExecutionState(
     !Array.isArray(session.prescriptionSnapshot)
       ? (session.prescriptionSnapshot as {
           hybridCardio?: HybridCardioConfigDTO | null;
+          deferredExerciseIds?: string[];
+          lastLoadContextBySessionExerciseId?: Record<
+            string,
+            { setNumber: number; reps: number; date: string }
+          >;
           exercises?: Array<{
             exerciseId?: string;
             sessionExerciseId?: string;
@@ -122,6 +131,11 @@ export function mapSessionToExecutionState(
           }>;
         })
       : null;
+
+  const deferredSet = new Set(
+    Array.isArray(snapObj?.deferredExerciseIds) ? snapObj.deferredExerciseIds : [],
+  );
+  const lastLoadCtxMap = snapObj?.lastLoadContextBySessionExerciseId ?? {};
 
   const altByOriginalId = new Map<string, PrescribedAlternativeDTO[]>();
   for (const snapEx of snapObj?.exercises ?? []) {
@@ -145,15 +159,18 @@ export function mapSessionToExecutionState(
       prescribedReps: ex.prescribedReps,
       prescribedTargetLoadKg: ex.prescribedTargetLoadKg,
       lastLoadKg: ex.lastLoadKgSnapshot,
+      lastLoadContext: lastLoadCtxMap[ex.id] ?? null,
       prescribedRestSeconds: ex.prescribedRestSeconds,
-      instructions:
-        parseInstructions(ex.instructionsSnapshot).length > 0
-          ? parseInstructions(ex.instructionsSnapshot)
-          : ex.exercise?.instructionStepsPt?.length
-            ? ex.exercise.instructionStepsPt
-            : ex.exercise?.instructions
-              ? [ex.exercise.instructions]
-              : [],
+      instructions: (() => {
+        const dbSteps = ex.exercise?.instructionStepsPt ?? [];
+        const snapSteps = parseInstructions(ex.instructionsSnapshot);
+        if (dbSteps.length > snapSteps.length && dbSteps.length >= 2) {
+          return dbSteps;
+        }
+        if (snapSteps.length > 0) return snapSteps;
+        if (dbSteps.length > 0) return dbSteps;
+        return ex.exercise?.instructions ? [ex.exercise.instructions] : [];
+      })(),
       trainerNotes: ex.notesSnapshot ?? ex.notes,
       mediaUrl: ex.exercise?.media[0]?.url ?? null,
       mediaType: ex.exercise?.media[0]?.type ?? null,
@@ -171,6 +188,7 @@ export function mapSessionToExecutionState(
           : null,
       status:
         ex.status === "COMPLETED" ||
+        ex.status === "PARTIAL" ||
         ex.status === "IN_PROGRESS" ||
         ex.status === "SKIPPED"
           ? ex.status
@@ -179,6 +197,7 @@ export function mapSessionToExecutionState(
             : ex.sets.length > 0
               ? "IN_PROGRESS"
               : "PENDING",
+      deferred: deferredSet.has(ex.id),
       skippedReason: ex.skippedReason,
       completedAt: ex.completedAt ? ex.completedAt.toISOString() : null,
       sets: ex.sets.map((st) => ({
@@ -268,12 +287,14 @@ async function loadHomeFase2Summaries(studentId: string, userId: string) {
       { getStudentRoutine },
       { getStudentHydrationDashboard },
       { getStudentGamificationSummary },
+      { getStudentBodyHomeCard },
       unreadCount,
       runningAgg,
     ] = await Promise.all([
       import("@/modules/routine/service"),
       import("@/modules/hydration/service"),
       import("@/modules/gamification/service"),
+      import("@/modules/body-evolution/service"),
       db.notification.count({ where: { userId, readAt: null } }),
       db.runningPrescription.findFirst({
         where: { studentId, isActive: true },
@@ -282,10 +303,11 @@ async function loadHomeFase2Summaries(studentId: string, userId: string) {
       }),
     ]);
 
-    const [routine, hydration, gamification] = await Promise.all([
+    const [routine, hydration, gamification, bodyProgressSummary] = await Promise.all([
       getStudentRoutine(studentId).catch(() => null),
       getStudentHydrationDashboard(studentId).catch(() => null),
       getStudentGamificationSummary(studentId).catch(() => null),
+      getStudentBodyHomeCard(studentId).catch(() => null),
     ]);
 
     let runningSummary: {
@@ -308,6 +330,69 @@ async function loadHomeFase2Summaries(studentId: string, userId: string) {
 
     const nextPendingActivity =
       routine?.activities.find((a) => !a.completed && a.category !== "WORKOUT") ?? null;
+
+    // Resumo real de refeições do dia (calculado diretamente do plano ativo válido + MealLogs)
+    let nutritionSummary: {
+      hasActivePlan: boolean;
+      planName: string | null;
+      completedCount: number;
+      totalCount: number;
+      remainingCount: number;
+      percent: number;
+    } = {
+      hasActivePlan: false,
+      planName: null,
+      completedCount: 0,
+      totalCount: 0,
+      remainingCount: 0,
+      percent: 0,
+    };
+
+    if (routine?.mealPlanSection) {
+      const { planName, completedCount, totalCount } = routine.mealPlanSection;
+      const remainingCount = Math.max(0, totalCount - completedCount);
+      nutritionSummary = {
+        hasActivePlan: true,
+        planName,
+        completedCount,
+        totalCount,
+        remainingCount,
+        percent: totalCount > 0 ? Math.min(100, Math.round((completedCount / totalCount) * 100)) : 0,
+      };
+    } else if (hydration) {
+      const [activeMealPlan, todayMealLogs] = await Promise.all([
+        db.mealPlan.findFirst({
+          where: { studentId, status: "PUBLISHED" },
+          orderBy: { publishedAt: "desc" },
+          include: { meals: { select: { id: true } } },
+        }),
+        db.mealLog.findMany({
+          where: { studentId, localDate: hydration.todayDate, isPartial: false },
+          select: { mealPlanMealId: true },
+        }),
+      ]);
+      const validForToday =
+        Boolean(activeMealPlan) &&
+        activeMealPlan!.meals.length > 0 &&
+        (!activeMealPlan!.validFrom || hydration.todayDate >= activeMealPlan!.validFrom) &&
+        (!activeMealPlan!.validUntil || hydration.todayDate <= activeMealPlan!.validUntil);
+      if (validForToday && activeMealPlan) {
+        const loggedIds = new Set(
+          todayMealLogs.map((l) => l.mealPlanMealId).filter((v): v is string => Boolean(v)),
+        );
+        const totalCount = activeMealPlan.meals.length;
+        const completedCount = activeMealPlan.meals.filter((m) => loggedIds.has(m.id)).length;
+        const remainingCount = Math.max(0, totalCount - completedCount);
+        nutritionSummary = {
+          hasActivePlan: true,
+          planName: activeMealPlan.name,
+          completedCount,
+          totalCount,
+          remainingCount,
+          percent: totalCount > 0 ? Math.min(100, Math.round((completedCount / totalCount) * 100)) : 0,
+        };
+      }
+    }
 
     return {
       unreadNotificationsCount: unreadCount,
@@ -333,8 +418,10 @@ async function loadHomeFase2Summaries(studentId: string, userId: string) {
             remainingMl: hydration.remainingMl,
           }
         : null,
+      nutritionSummary,
       runningSummary,
       gamificationSummary: gamification,
+      bodyProgressSummary,
     };
   } catch (err) {
     console.warn("[HOME_FASE2_SUMMARY_WARNING]", err);
@@ -342,8 +429,10 @@ async function loadHomeFase2Summaries(studentId: string, userId: string) {
       unreadNotificationsCount: 0,
       routineSummary: null,
       hydrationSummary: null,
+      nutritionSummary: null,
       runningSummary: null,
       gamificationSummary: null,
+      bodyProgressSummary: null,
     };
   }
 }
@@ -525,6 +614,7 @@ export async function getStudentPlansData(studentId: string) {
                     equipment: true,
                     media: {
                       where: { isDistributable: true, reviewStatus: "APPROVED" },
+                      orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }],
                       take: 1,
                     },
                   },
@@ -696,9 +786,18 @@ export async function startOrResumeStudentSession(params: {
   });
 
   const lastLoadMap = new Map<string, number>();
+  const lastLoadContextByExId = new Map<
+    string,
+    { setNumber: number; reps: number; date: string }
+  >();
   for (const prev of previousExerciseSessions) {
     if (prev.exerciseId && !lastLoadMap.has(prev.exerciseId) && prev.sets[0]) {
       lastLoadMap.set(prev.exerciseId, prev.sets[0].loadKg);
+      lastLoadContextByExId.set(prev.exerciseId, {
+        setNumber: prev.sets[0].setNumber,
+        reps: prev.sets[0].reps,
+        date: (prev.sets[0].completedAt ?? new Date()).toISOString().slice(0, 10),
+      });
     }
   }
 
@@ -762,6 +861,17 @@ export async function startOrResumeStudentSession(params: {
       return [{...details,...m.prescribedConfig,lastLoadKg:m.lastLoadKg,authorizationType:"TRAINER_PRESCRIBED"}];
     });
   }));
+  const lastLoadContextBySessionExerciseId: Record<
+    string,
+    { setNumber: number; reps: number; date: string }
+  > = {};
+  day.exercises.forEach((item, index) => {
+    const ctx = lastLoadContextByExId.get(item.exerciseId);
+    if (ctx) {
+      lastLoadContextBySessionExerciseId[sessionExerciseIds[index]] = ctx;
+    }
+  });
+
   const snapshot = {
     gymId,
     planId: day.plan.id,
@@ -771,6 +881,8 @@ export async function startOrResumeStudentSession(params: {
     dayLabel: day.label,
     dayName: day.name,
     hybridCardio: day.cardioConfigJson ?? null,
+    deferredExerciseIds: [] as string[],
+    lastLoadContextBySessionExerciseId,
     capturedAt: new Date().toISOString(),
     exercises: day.exercises.map((item,index) => ({
       sessionExerciseId: sessionExerciseIds[index],
@@ -935,6 +1047,22 @@ export async function applyServerExecutionBatch(params: {
   else if (state.machineState === "PARTIALLY_COMPLETED") dbStatus = "PARTIALLY_COMPLETED";
   else if (state.machineState === "PAUSED") dbStatus = "PAUSED";
 
+  const baseSnapshot =
+    existing.prescriptionSnapshot &&
+    typeof existing.prescriptionSnapshot === "object" &&
+    !Array.isArray(existing.prescriptionSnapshot)
+      ? (existing.prescriptionSnapshot as Record<string, unknown>)
+      : {};
+  const deferredExerciseIds = state.exercises
+    .filter(
+      (ex) =>
+        ex.deferred &&
+        ex.status !== "COMPLETED" &&
+        ex.status !== "PARTIAL" &&
+        ex.status !== "SKIPPED",
+    )
+    .map((ex) => ex.id);
+
   await db.$transaction(async (tx) => {
     await tx.workoutSession.update({
       where: { id: state.sessionId, lastSyncedAt: existing.lastSyncedAt },
@@ -942,6 +1070,10 @@ export async function applyServerExecutionBatch(params: {
         status: dbStatus,
         machineState: state.machineState,
         currentExerciseIndex: state.currentExerciseIndex,
+        prescriptionSnapshot: {
+          ...baseSnapshot,
+          deferredExerciseIds,
+        } as unknown as Prisma.InputJsonValue,
         restStateJson: state.rest
           ? (state.rest as unknown as Prisma.InputJsonValue)
           : Prisma.DbNull,
@@ -1000,28 +1132,68 @@ export async function applyServerExecutionBatch(params: {
           authorizationType:ex.substitutionAuthType ?? "TRAINER_PRESCRIBED",
         }});
       }
-      // Substitui os sets desse exercício de maneira consistente com o estado reduzido
-      await tx.setLog.deleteMany({
+      // Upsert estável preservando SetLog.id quando a série já existe
+      const existingSets = await tx.setLog.findMany({
         where: { exerciseSessionId: ex.id },
       });
+      const existingByNumber = new Map(existingSets.map((s) => [s.setNumber, s]));
+      const existingByMutation = new Map(
+        existingSets
+          .filter((s) => Boolean(s.clientMutationId))
+          .map((s) => [s.clientMutationId as string, s]),
+      );
+      const keepIds = new Set<string>();
 
-      if (ex.sets.length > 0) {
-        await tx.setLog.createMany({
-          data: ex.sets.map((st) => ({
-            exerciseSessionId: ex.id,
-            setNumber: st.setNumber,
-            reps: st.reps,
-            loadKg: st.loadKg,
-            rir: st.rir ?? null,
-            subSetIndex: st.subSetIndex ?? 0,
-            stageLabel: st.stageLabel ?? null,
-            durationSeconds: st.durationSeconds ?? null,
-            completed: true,
-            restUsedSeconds: st.restUsedSeconds ?? null,
-            notes: st.notes ?? null,
-            clientMutationId: st.clientMutationId,
-            completedAt: new Date(st.completedAt),
-          })),
+      for (const st of ex.sets) {
+        const match =
+          existingByMutation.get(st.clientMutationId) ??
+          existingByNumber.get(st.setNumber);
+        if (match) {
+          keepIds.add(match.id);
+          await tx.setLog.update({
+            where: { id: match.id },
+            data: {
+              setNumber: st.setNumber,
+              reps: st.reps,
+              loadKg: st.loadKg,
+              rir: st.rir ?? null,
+              subSetIndex: st.subSetIndex ?? 0,
+              stageLabel: st.stageLabel ?? null,
+              durationSeconds: st.durationSeconds ?? null,
+              completed: true,
+              restUsedSeconds: st.restUsedSeconds ?? null,
+              notes: st.notes ?? null,
+              completedAt: new Date(st.completedAt),
+            },
+          });
+        } else {
+          const createdSet = await tx.setLog.create({
+            data: {
+              exerciseSessionId: ex.id,
+              setNumber: st.setNumber,
+              reps: st.reps,
+              loadKg: st.loadKg,
+              rir: st.rir ?? null,
+              subSetIndex: st.subSetIndex ?? 0,
+              stageLabel: st.stageLabel ?? null,
+              durationSeconds: st.durationSeconds ?? null,
+              completed: true,
+              restUsedSeconds: st.restUsedSeconds ?? null,
+              notes: st.notes ?? null,
+              clientMutationId: st.clientMutationId,
+              completedAt: new Date(st.completedAt),
+            },
+          });
+          keepIds.add(createdSet.id);
+        }
+      }
+
+      const toDeleteIds = existingSets
+        .filter((s) => !keepIds.has(s.id))
+        .map((s) => s.id);
+      if (toDeleteIds.length > 0) {
+        await tx.setLog.deleteMany({
+          where: { id: { in: toDeleteIds } },
         });
       }
     }
@@ -1193,64 +1365,109 @@ export async function saveStudentWorkoutFeedback(params: {
 
 // ─── Histórico Real do Aluno (Fase 07) ───────────────────────────
 
-export async function getStudentHistory(studentId: string) {
-  const sessions = await db.workoutSession.findMany({
-    where: {
-      studentId,
-      status: { in: ["COMPLETED", "PARTIALLY_COMPLETED", "IN_PROGRESS", "PAUSED"] },
-    },
-    orderBy: { startedAt: "desc" },
-    take: 60,
-    include: {
-      plan: { select: { id: true, name: true } },
-      day: { select: { id: true, label: true, name: true } },
-      exercises: {
-        orderBy: { orderIndex: "asc" },
-        include: {
-          sets: { orderBy: { setNumber: "asc" } },
+export async function getStudentHistoryReport(
+  studentId: string,
+  filters?: ProtocolHistoryFilters,
+) {
+  const [plans, sessions] = await Promise.all([
+    db.workoutPlan.findMany({
+      where: { studentId, status: { in: ["PUBLISHED", "ARCHIVED"] } },
+      orderBy: [{ isActive: "desc" }, { publishedAt: "desc" }],
+      include: {
+        days: {
+          orderBy: { orderIndex: "asc" },
+          select: { id: true, label: true, name: true },
         },
       },
-      feedback: true,
-    },
-  });
+    }),
+    db.workoutSession.findMany({
+      where: {
+        studentId,
+        status: { in: ["COMPLETED", "PARTIALLY_COMPLETED", "IN_PROGRESS", "PAUSED"] },
+      },
+      orderBy: { startedAt: "desc" },
+      take: 300,
+      include: {
+        plan: { select: { id: true, name: true } },
+        day: { select: { id: true, label: true, name: true } },
+        exercises: {
+          orderBy: { orderIndex: "asc" },
+          include: {
+            sets: { orderBy: { setNumber: "asc" } },
+          },
+        },
+        feedback: true,
+      },
+    }),
+  ]);
 
-  return sessions.map((s) => ({
-    id: s.id,
-    planName: s.planNameSnapshot ?? s.plan?.name ?? "Ficha de Treino",
-    planVersion: s.planVersion,
-    dayLabel:
-      s.dayLabelSnapshot ??
-      (s.day ? `${s.day.label} — ${s.day.name}` : "Treino"),
-    status: s.status,
-    startedAt: s.startedAt,
-    finishedAt: s.finishedAt,
-    durationSeconds: s.durationSeconds ?? 0,
-    totalVolumeKg: s.totalVolumeKg ?? 0,
-    feedback: s.feedback
-      ? {
-          difficultyRating: s.feedback.difficultyRating,
-          mood: s.feedback.mood,
-          comment: s.feedback.comment,
-          painReported: s.feedback.painReported,
-        }
-      : null,
-    exercises: s.exercises.map((ex) => ({
-      id: ex.id,
-      name: ex.exerciseNameSnapshot,
-      muscleGroup: ex.muscleGroupSnapshot,
-      equipment: ex.equipmentSnapshot,
-      status: ex.status,
-      prescribedSets: ex.prescribedSets,
-      prescribedReps: ex.prescribedReps,
-      skippedReason: ex.skippedReason,
-      sets: ex.sets.map((st) => ({
-        setNumber: st.setNumber,
-        reps: st.reps,
-        loadKg: st.loadKg,
-        completedAt: st.completedAt,
+  return buildProtocolHistoryReport({
+    plans: plans.map((p) => ({
+      id: p.id,
+      name: p.name,
+      goal: p.goal,
+      version: p.version,
+      status: p.status,
+      isActive: p.isActive,
+      startsAt: p.startsAt,
+      publishedAt: p.publishedAt,
+      endsAt: p.endsAt,
+      days: p.days,
+    })),
+    sessions: sessions.map((s) => ({
+      id: s.id,
+      planId: s.planId,
+      planName: s.planNameSnapshot ?? s.plan?.name ?? "Ficha de Treino",
+      planVersion: s.planVersion,
+      dayLabel:
+        s.dayLabelSnapshot ??
+        (s.day ? `${s.day.label} — ${s.day.name}` : "Treino"),
+      status: s.status,
+      startedAt: s.startedAt,
+      finishedAt: s.finishedAt,
+      durationSeconds: s.durationSeconds ?? 0,
+      totalVolumeKg: s.totalVolumeKg ?? 0,
+      feedback: s.feedback
+        ? {
+            difficultyRating: s.feedback.difficultyRating,
+            mood: s.feedback.mood,
+            comment: s.feedback.comment,
+            painReported: s.feedback.painReported,
+          }
+        : null,
+      exercises: s.exercises.map((ex) => ({
+        id: ex.id,
+        exerciseId: ex.exerciseId,
+        name: ex.exerciseNameSnapshot,
+        muscleGroup: ex.muscleGroupSnapshot,
+        equipment: ex.equipmentSnapshot,
+        status: ex.status,
+        prescribedSets: ex.prescribedSets,
+        prescribedReps: ex.prescribedReps,
+        prescribedTargetLoadKg: ex.prescribedTargetLoadKg,
+        skippedReason: ex.skippedReason,
+        sets: ex.sets.map((st) => ({
+          id: st.id,
+          setNumber: st.setNumber,
+          reps: st.reps,
+          loadKg: st.loadKg,
+          notes: st.notes,
+          stageLabel: st.stageLabel,
+          completed: st.completed,
+          completedAt: st.completedAt,
+        })),
       })),
     })),
-  }));
+    filters,
+  });
+}
+
+export async function getStudentHistory(
+  studentId: string,
+  filters?: ProtocolHistoryFilters,
+) {
+  const report = await getStudentHistoryReport(studentId, filters);
+  return report.sessions;
 }
 
 // ─── Evolução Real e Estrita do Aluno (Fase 07) ─────────────────

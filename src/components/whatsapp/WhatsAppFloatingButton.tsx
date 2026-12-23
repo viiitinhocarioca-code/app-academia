@@ -31,7 +31,7 @@ export function WhatsAppFloatingButton(){
       setStatus(data.trainer||data.nutritionist?"":"Nenhum profissional vinculado com WhatsApp habilitado.");
     }catch{setStatus("Não foi possível consultar os contatos. Confira a conexão.")}
   }
-  return <div className="fixed right-4 z-40 flex flex-col items-end gap-2" style={{bottom:"calc(5.5rem + env(safe-area-inset-bottom))"}}>
+  return <div className="fixed right-4 z-40 flex flex-col items-end gap-2" style={{bottom:"calc(6.75rem + env(safe-area-inset-bottom))"}}>
     {open&&<section aria-label="Contatos" className="max-h-[60dvh] w-80 max-w-[calc(100vw-2rem)] space-y-2 overflow-auto rounded-2xl border border-white/10 bg-neutral-900 p-4 text-sm shadow-xl">
       <h2>WhatsApp</h2>
       <p role="status">{status}</p>

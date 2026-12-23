@@ -1,10 +1,15 @@
-const CACHE_VERSION = "apexfit-shell-v3";
+const CACHE_VERSION = "apexfit-shell-v7";
+const IS_LOCAL_DEV =
+  self.location.hostname === "localhost" ||
+  self.location.hostname === "127.0.0.1" ||
+  self.location.hostname.startsWith("192.168.");
 const SHELL_ASSETS = [
   "/",
   "/app",
   "/app/rotina",
   "/app/hidratacao",
   "/app/corrida",
+  "/app/corrida/planejamento",
   "/app/notificacoes",
   "/app/permissoes",
   "/app/treinos",
@@ -21,6 +26,10 @@ const SHELL_ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
+  if (IS_LOCAL_DEV) {
+    event.waitUntil(self.skipWaiting());
+    return;
+  }
   event.waitUntil(
     caches
       .open(CACHE_VERSION)
@@ -36,7 +45,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== CACHE_VERSION)
+            .filter((k) => IS_LOCAL_DEV || k !== CACHE_VERSION)
             .map((oldKey) => caches.delete(oldKey)),
         ),
       )
@@ -61,6 +70,11 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // Em desenvolvimento local, nunca intercepta nem serve chunks antigos do Turbopack
+  if (IS_LOCAL_DEV || url.pathname.startsWith("/_next/webpack-hmr")) {
+    return;
+  }
 
   // Nunca cacheia rotas de API autenticadas ou healthcheck em cache estático
   if (url.pathname.startsWith("/api/")) {
@@ -97,6 +111,11 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/rotina-assets/") ||
+    url.pathname.startsWith("/treinos-assets/") ||
+    url.pathname.startsWith("/detalhes-treino-assets/") ||
+    url.pathname.startsWith("/corrida-v2-assets/") ||
+    url.pathname.startsWith("/assets/nutricao/") ||
     url.pathname.startsWith("/media/exercises/") ||
     url.pathname === "/manifest.webmanifest"
   ) {
@@ -120,13 +139,19 @@ self.addEventListener("fetch", (event) => {
 // Infraestrutura Web Push preparada (depende de VAPID e permissões do navegador)
 self.addEventListener("push", (event) => {
   if (!event.data) return;
-  let payload = { title: "ApexFit", body: "Nova atualização disponível", url: "/app/notificacoes" };
+  let payload = {
+    title: "ApexFit",
+    body: "Nova atualização disponível",
+    url: "/app/notificacoes",
+    tag: "apexfit-reminder",
+  };
   try {
     const parsed = event.data.json();
     payload = {
       title: parsed.title || payload.title,
       body: parsed.body || payload.body,
       url: parsed.url || payload.url,
+      tag: parsed.tag || payload.tag,
     };
   } catch {
     payload.body = event.data.text() || payload.body;
@@ -137,6 +162,9 @@ self.addEventListener("push", (event) => {
       body: payload.body,
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
+      tag: payload.tag,
+      renotify: true,
+      vibrate: [120, 60, 120],
       data: { url: payload.url },
     }),
   );

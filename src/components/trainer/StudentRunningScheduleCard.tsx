@@ -45,9 +45,12 @@ const WORKOUT_TYPE_OPTIONS: Array<{ value: RunningWorkoutType; label: string }> 
 const STAGE_LABELS: Record<RunningStageType, string> = {
   WARMUP: "Aquecimento",
   RUN: "Corrida",
+  SPRINT: "Tiro / Aceleração",
   INTERVAL: "Tiro",
   WALK: "Caminhada",
+  ACTIVE_RECOVERY: "Recuperação ativa",
   RECOVERY: "Recuperação",
+  REST: "Descanso",
   COOLDOWN: "Desaquecimento",
 };
 

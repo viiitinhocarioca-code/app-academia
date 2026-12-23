@@ -277,18 +277,20 @@ export default function WorkoutSummaryPage({
                     tone={
                       ex.status === "COMPLETED"
                         ? "success"
-                        : ex.status === "SKIPPED"
+                        : ex.status === "PARTIAL" || ex.status === "SKIPPED"
                           ? "warning"
                           : "neutral"
                     }
                   >
                     {ex.status === "COMPLETED"
                       ? "Feito"
-                      : ex.status === "SKIPPED"
-                        ? "Pulado"
-                        : ex.completedSets > 0
-                          ? "Parcial"
-                          : "Pendente"}
+                      : ex.status === "PARTIAL"
+                        ? "Parcial"
+                        : ex.status === "SKIPPED"
+                          ? "Pulado"
+                          : ex.completedSets > 0
+                            ? "Parcial"
+                            : "Pendente"}
                   </Badge>
                 </div>
               ))}
@@ -376,7 +378,7 @@ export default function WorkoutSummaryPage({
 
           <div className="grid grid-cols-2 gap-2.5">
             <Link
-              href="/app/historico"
+              href="/app/treinos?tab=historico"
               className="inline-flex min-h-[46px] items-center justify-center rounded-[14px] border border-white/10 bg-[#171717] text-sm font-medium text-[#F5F5F5]"
             >
               Ver histórico

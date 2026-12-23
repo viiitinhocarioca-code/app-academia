@@ -11,6 +11,7 @@ import {
   Send,
 } from "lucide-react";
 import { NutritionistShell } from "@/components/layout/NutritionistShell";
+import { ProBodyEvolutionCard } from "@/components/shared/ProBodyEvolutionCard";
 import { Badge, Button, Card, Input } from "@/components/ui/primitives";
 
 interface PatientDetailPayload {
@@ -339,6 +340,8 @@ export default function NutriPatientDetailPage() {
               </div>
             )}
           </Card>
+
+          <ProBodyEvolutionCard role="NUTRITIONIST" studentId={studentId} />
         </div>
       )}
     </NutritionistShell>

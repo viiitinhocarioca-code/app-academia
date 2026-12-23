@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Bell,
+  Bluetooth,
   Camera,
   FolderOpen,
   MapPin,
@@ -26,6 +27,7 @@ interface PermissionCheckResult {
   serviceWorkerActive: boolean;
   vibrationSupported: boolean;
   wakeLockSupported: boolean;
+  bluetoothSupported: boolean;
 }
 
 const INITIAL_STATE: PermissionCheckResult = {
@@ -37,6 +39,7 @@ const INITIAL_STATE: PermissionCheckResult = {
   serviceWorkerActive: false,
   vibrationSupported: false,
   wakeLockSupported: false,
+  bluetoothSupported: false,
 };
 
 function badgeToneFor(state: PermState): "success" | "danger" | "warning" | "neutral" {
@@ -119,6 +122,9 @@ export default function PermissionsCenterPage() {
       serviceWorkerActive,
       vibrationSupported: typeof navigator.vibrate === "function",
       wakeLockSupported: typeof navigator !== "undefined" && "wakeLock" in navigator,
+      bluetoothSupported:
+        typeof navigator !== "undefined" &&
+        "bluetooth" in navigator,
     });
   }, []);
 
@@ -281,6 +287,29 @@ export default function PermissionsCenterPage() {
           <p className="text-xs text-[#A1A1AA]">
             Em aplicativos web/PWA, o sistema operacional abre o seletor nativo sob demanda apenas no momento em que você seleciona uma imagem — sem acesso amplo à sua galeria.
           </p>
+        </Card>
+
+        {/* Bluetooth (Balanças Inteligentes) */}
+        <Card className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Bluetooth className="h-4 w-4 text-[#CDFA48]" />
+              <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                Bluetooth Low Energy (Balanças)
+              </h2>
+            </div>
+            <Badge tone={perms.bluetoothSupported ? "success" : "neutral"}>
+              {perms.bluetoothSupported ? "Suportado" : "Indisponível"}
+            </Badge>
+          </div>
+          <p className="text-xs text-[#A1A1AA]">
+            Utilizado opcionalmente na aba Dispositivos de Evolução Corporal para leitura direta de balanças compatíveis com os serviços GATT 0x181D e 0x181B.
+          </p>
+          {!perms.bluetoothSupported && (
+            <p className="rounded-xl bg-[#202020] p-2.5 text-[11px] text-[#D4D4D8]">
+              O Safari/PWA no iOS e o Firefox não suportam Web Bluetooth diretamente. Nesses dispositivos, utilize registro manual ou integrações em nuvem (quando habilitadas).
+            </p>
+          )}
         </Card>
 
         {/* Recursos do PWA */}

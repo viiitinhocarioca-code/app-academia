@@ -140,6 +140,10 @@ enum NotificationEventType {
   CLINIC_APPOINTMENT_REMINDER
   EXERCISE_SUBSTITUTION_ALERT
   SCHEDULED_PLAN_PUBLISHED
+  WEIGHING_SCHEDULED
+  BODY_ASSESSMENT_SYNCED
+  BODY_COMPARISON_AVAILABLE
+  SCALE_RECONNECT_NEEDED
 }
 
 enum ProfessionalApprovalStatus {
@@ -304,6 +308,11 @@ enum RunningWorkoutType {
   RUN_WALK
   TREADMILL
   HYBRID
+  EASY_RUN
+  SPRINTS
+  HILL_TRAINING
+  RACE_SIMULATION
+  CUSTOM
 }
 
 enum ActivityDataSource {
@@ -311,6 +320,50 @@ enum ActivityDataSource {
   APP_TIMER
   APP_GPS
   EXTERNAL_DEVICE
+  STRAVA
+  APPLE_WATCH
+  APPLE_HEALTH
+  GARMIN
+  GALAXY_WATCH
+  WEAR_OS
+  HEALTH_CONNECT
+}
+
+enum RunningDifficultyLevel {
+  VERY_EASY
+  EASY
+  MODERATE
+  HARD
+  VERY_HARD
+}
+
+enum RunningScheduledStatus {
+  SCHEDULED
+  LOCKED
+  COMPLETED
+  PARTIAL
+  MISSED
+  REST
+  RESCHEDULED
+}
+
+enum RunningAlertType {
+  VERY_HARD_RUN
+  REPEATED_HIGH_DIFFICULTY
+  PARTIAL_RUN
+  DISTANCE_DEVIATION
+  PACE_OUT_OF_RANGE
+  CONTACT_REQUESTED
+  DISCOMFORT_REPORTED
+  LOW_FREQUENCY
+  NO_ACTIVITY
+}
+
+enum RunningImportStatus {
+  LOCAL
+  IMPORTED
+  RECONCILED
+  DUPLICATE_IGNORED
 }
 
 // ─── Autenticação, Perfis e Multitenancy ─────────────────────────
@@ -337,6 +390,7 @@ model User {
   notifications          Notification[]
   scheduledNotifications ScheduledNotification[]
   notificationPreference NotificationPreference?
+  routineReminders       RoutineReminder[]
   productFavorites       ProductFavorite[]
   productReports         ProductReport[]
   subscriptions          Subscription[]
@@ -435,6 +489,11 @@ model TrainerProfile {
   physicalAssessments      PhysicalAssessment[]
   progressPhotos           ProgressPhoto[]
   runningTemplates         RunningWorkoutTemplate[]
+  runningGroups            RunningGroup[]
+  runningScheduledWorkouts RunningScheduledWorkout[]
+  runningRaceGoals         RunningRaceGoal[]
+  runningSessionFeedbacks  RunningSessionFeedback[]
+  runningAlerts            RunningAlert[]
   challenges               StudentChallenge[]
   substitutionLogs         ExerciseSubstitutionLog[]
   gymFacilities            GymFacility[]
@@ -465,7 +524,14 @@ model StudentProfile {
   hydrationLogs        HydrationLog[]
   runningPrescriptions RunningPrescription[]
   runningSessions      RunningSession[]
+  runningGroupMembers  RunningGroupMember[]
+  runningScheduled     RunningScheduledWorkout[]
+  runningRaceGoals     RunningRaceGoal[]
+  runningFeedbacks     RunningSessionFeedback[]
+  runningAlerts        RunningAlert[]
+  runningSyncAudits    RunningExternalSyncAudit[]
   routineItems         RoutineScheduledItem[]
+  routineReminders     RoutineReminder[]
   retentionFollowUps        RetentionFollowUp[]
   retentionAlertResolutions RetentionAlertResolution[]
   anamnesis                 StudentAnamnesis?
@@ -479,6 +545,7 @@ model StudentProfile {
   nutritionAnamnesis        NutritionAnamnesis?
   mealPlans                 MealPlan[]
   mealLogs                  MealLog[]
+  favoriteMeals             StudentFavoriteMeal[]
   shoppingLists             ShoppingList[]
   nutritionAppointments     NutritionAppointment[]
   nutritionistFollowUps     NutritionistFollowUp[]
@@ -490,6 +557,13 @@ model StudentProfile {
   professionalNotes         ProfessionalNote[]
   shareGrants               CrossProfessionalShareGrant[]
   periodizationPlans        PeriodizationPlan[]
+  bodyAssessments           BodyAssessment[]
+  connectedDevices          ConnectedDevice[]
+  integrationConnections    IntegrationConnection[]
+  integrationSyncLogs       IntegrationSyncLog[]
+  weighingSchedule          WeighingSchedule?
+  healthDataPermissions     HealthDataPermission[]
+  bodyAssessmentAuditLogs   BodyAssessmentAuditLog[]
 }
 
 model TrainerStudent {
@@ -949,15 +1023,22 @@ model RunningPrescription {
   intensityLabel        String?
   targetRpe             Int?
   stagesJson            Json               @default("[]")
+  kmTargetsJson         Json               @default("[]")
+  cycleName             String?
+  cycleStartDate        String?
+  cycleEndDate          String?
+  rescheduleAllowed     Boolean            @default(true)
+  releaseDaysAhead      Int                @default(0)
   version               Int                @default(1)
   allowMultipleSessions Boolean            @default(true)
   notes                 String?
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
 
-  trainer  TrainerProfile   @relation(fields: [trainerId], references: [id], onDelete: Cascade)
-  student  StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  sessions RunningSession[]
+  trainer           TrainerProfile            @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  student           StudentProfile            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  sessions          RunningSession[]
+  scheduledWorkouts RunningScheduledWorkout[]
 
   @@index([trainerId, studentId, isActive])
 }
@@ -990,18 +1071,206 @@ model RunningSession {
   dataQualityFlag       String               @default("COMPLETE")
   rpe                   Int?
   feedbackComment       String?
-  linkedWorkoutDayId    String?
-  externalActivityId    String?
-  notes                 String?
-  clientSessionUuid     String?              @unique
-  telemetryContractJson Json?
+  linkedWorkoutDayId     String?
+  scheduledWorkoutId     String?
+  movingDurationSeconds  Int?
+  pausedDurationSeconds  Int?
+  stageTimesJson         Json?
+  plannedVsActualJson    Json?
+  physiologicalJson      Json?
+  biomechanicsJson       Json?
+  routeMetaJson          Json?
+  dataReliabilityFlag    String               @default("VERIFIED")
+  anomalyReason          String?
+  correctedByUserId      String?
+  correctedAt            DateTime?
+  externalActivityId     String?
+  externalProvider       String?
+  externalDeviceName     String?
+  syncedAt               DateTime?
+  importStatus           RunningImportStatus  @default(LOCAL)
+  isEstimatedMetricsJson Json?
+  shareWithNutritionist  Boolean              @default(true)
+  notes                  String?
+  clientSessionUuid      String?              @unique
+  telemetryContractJson  Json?
 
-  trainer      TrainerProfile       @relation(fields: [trainerId], references: [id], onDelete: Cascade)
-  student      StudentProfile       @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  prescription RunningPrescription? @relation(fields: [prescriptionId], references: [id], onDelete: SetNull)
+  trainer          TrainerProfile           @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  student          StudentProfile           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  prescription     RunningPrescription?     @relation(fields: [prescriptionId], references: [id], onDelete: SetNull)
+  scheduledWorkout RunningScheduledWorkout? @relation(fields: [scheduledWorkoutId], references: [id], onDelete: SetNull)
+  runningFeedback  RunningSessionFeedback?
+  runningAlerts    RunningAlert[]
 
   @@index([studentId, localDate])
   @@index([trainerId, studentId, startedAt])
+  @@index([studentId, externalProvider, externalActivityId])
+  @@index([scheduledWorkoutId])
+}
+
+// ─── Running Pro: Grupos, Agendamento, Provas, Feedback, Alertas & Sync Audit ───
+
+model RunningGroup {
+  id              String   @id @default(cuid())
+  trainerId       String
+  name            String
+  description     String?
+  targetLevel     String?
+  defaultWeeklyKm Float?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  trainer           TrainerProfile            @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  members           RunningGroupMember[]
+  scheduledWorkouts RunningScheduledWorkout[]
+
+  @@index([trainerId])
+}
+
+model RunningGroupMember {
+  id        String   @id @default(cuid())
+  groupId   String
+  studentId String
+  joinedAt  DateTime @default(now())
+
+  group   RunningGroup   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, studentId])
+  @@index([studentId])
+}
+
+model RunningScheduledWorkout {
+  id                   String                 @id @default(cuid())
+  trainerId            String
+  studentId            String
+  groupId              String?
+  prescriptionId       String?
+  templateId           String?
+  cycleName            String?
+  title                String
+  goal                 String?
+  scheduledDate        String
+  releaseAt            DateTime?
+  lockedUntilDate      String?
+  rescheduleAllowed    Boolean                @default(true)
+  rescheduledFromDate  String?
+  workoutType          RunningWorkoutType     @default(CONTINUOUS)
+  allowedEnvironment   RunningEnvironment     @default(BOTH)
+  targetDistanceKm     Float?
+  estimatedDurationSec Int?
+  targetPaceSecPerKm   Int?
+  paceMinSecPerKm      Int?
+  paceMaxSecPerKm      Int?
+  intensityLabel       String?
+  targetRpe            Int?
+  stagesJson           Json                   @default("[]")
+  kmTargetsJson        Json                   @default("[]")
+  notes                String?
+  status               RunningScheduledStatus @default(SCHEDULED)
+  isRestDay            Boolean                @default(false)
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  trainer      TrainerProfile       @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  student      StudentProfile       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  group        RunningGroup?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  prescription RunningPrescription? @relation(fields: [prescriptionId], references: [id], onDelete: SetNull)
+  sessions     RunningSession[]
+
+  @@index([studentId, scheduledDate])
+  @@index([trainerId, scheduledDate])
+  @@index([trainerId, cycleName])
+}
+
+model RunningRaceGoal {
+  id                String   @id @default(cuid())
+  trainerId         String
+  studentId         String
+  raceName          String
+  raceDate          String
+  distanceKm        Float
+  category          String   @default("CUSTOM")
+  objective         String?
+  targetTimeSeconds Int?
+  paceStrategyJson  Json     @default("[]")
+  prepStartDate     String?
+  notes             String?
+  isActive          Boolean  @default(true)
+  approvedByTrainer Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, raceDate])
+  @@index([trainerId, raceDate])
+}
+
+model RunningSessionFeedback {
+  id                  String                 @id @default(cuid())
+  sessionId           String                 @unique
+  studentId           String
+  trainerId           String
+  difficultyLevel     RunningDifficultyLevel
+  rpe                 Int?
+  completedAsPlanned  Boolean?
+  neededExtraWalk     Boolean?
+  paceDifficulty      Boolean?
+  feltDiscomfort      Boolean?
+  wantsTrainerContact Boolean?
+  comment             String?
+  trainerReply        String?
+  trainerRepliedAt    DateTime?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  session RunningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  alerts  RunningAlert[]
+
+  @@index([trainerId, createdAt])
+  @@index([studentId, createdAt])
+}
+
+model RunningAlert {
+  id               String           @id @default(cuid())
+  trainerId        String
+  studentId        String
+  sessionId        String?
+  feedbackId       String?
+  alertType        RunningAlertType
+  severity         String           @default("WARNING")
+  reason           String
+  resolvedAt       DateTime?
+  resolvedByUserId String?
+  createdAt        DateTime         @default(now())
+
+  trainer  TrainerProfile          @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  student  StudentProfile          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  session  RunningSession?         @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  feedback RunningSessionFeedback? @relation(fields: [feedbackId], references: [id], onDelete: SetNull)
+
+  @@index([trainerId, resolvedAt, createdAt])
+  @@index([studentId, createdAt])
+}
+
+model RunningExternalSyncAudit {
+  id                 String   @id @default(cuid())
+  studentId          String
+  provider           String
+  externalActivityId String
+  matchedSessionId   String?
+  action             String
+  payloadSummaryJson Json?
+  isTestFixture      Boolean  @default(false)
+  createdAt          DateTime @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, provider, externalActivityId])
 }
 
 model RoutineScheduledItem {
@@ -1614,24 +1883,40 @@ model MealPlanMeal {
   @@index([mealPlanId, orderIndex])
 }
 
+enum MealLogStatus {
+  PENDING
+  BUILDING
+  PARTIAL
+  COMPLETED
+  SKIPPED
+}
+
 model MealLog {
-  id                String    @id @default(cuid())
-  studentId         String
-  mealPlanId        String?
-  mealPlanMealId    String?
-  planVersion       Int?
-  mealTitleSnapshot String
-  localDate         String
-  loggedTime        String?
-  selectedOption    String?
-  itemsJson         Json      @default("[]")
-  offPlanItemsJson  Json      @default("[]")
-  isPartial         Boolean   @default(false)
-  photoUrl          String?
-  notes             String?
-  clientMutationId  String?   @unique
-  loggedAt          DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id                   String        @id @default(cuid())
+  studentId            String
+  mealPlanId           String?
+  mealPlanMealId       String?
+  planVersion          Int?
+  mealTitleSnapshot    String
+  localDate            String
+  loggedTime           String?
+  selectedOption       String?
+  status               MealLogStatus @default(COMPLETED)
+  itemsJson            Json          @default("[]")
+  offPlanItemsJson     Json          @default("[]")
+  prescribedTotalsJson Json?
+  plannedTotalsJson    Json?
+  consumedTotalsJson   Json?
+  substitutionsJson    Json          @default("[]")
+  changeLogJson        Json          @default("[]")
+  repeatedFromLogId    String?
+  favoriteId           String?
+  isPartial            Boolean       @default(false)
+  photoUrl             String?
+  notes                String?
+  clientMutationId     String?       @unique
+  loggedAt             DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
   student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
   mealPlan     MealPlan?      @relation(fields: [mealPlanId], references: [id], onDelete: SetNull)
@@ -1639,6 +1924,28 @@ model MealLog {
 
   @@index([studentId, localDate])
   @@index([mealPlanId])
+}
+
+model StudentFavoriteMeal {
+  id                 String                   @id @default(cuid())
+  studentId          String
+  mealPlanId         String?
+  mealPlanMealId     String?
+  planVersion        Int?
+  slotType           MealSlotType
+  name               String
+  modality           MealPrescriptionModality @default(FIXED)
+  selectedOptionId   String?
+  selectedOptionName String?
+  selectionJson      Json                     @default("{}")
+  totalsSnapshotJson Json?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+  @@index([studentId, slotType])
 }
 
 model ShoppingList {
@@ -2851,4 +3158,312 @@ model ConsultingInvoice {
 
   @@index([contractId, status])
   @@index([dueDate, status])
+}
+
+enum RoutineReminderType {
+  WORKOUT
+  HYDRATION
+  MEAL
+  SLEEP
+  CHECK_IN
+  HABIT
+}
+
+model RoutineReminder {
+  id                    String              @id @default(cuid())
+  userId                String
+  studentId             String
+  activityType          RoutineReminderType
+  title                 String
+  message               String
+  enabled               Boolean             @default(true)
+  scheduleMode          String              @default("FIXED_TIMES")
+  timesJson             Json                @default("[]")
+  intervalMinutes       Int?
+  windowStartTime       String?
+  windowEndTime         String?
+  leadMinutes           Int                 @default(0)
+  daysOfWeek            Int[]               @default([0, 1, 2, 3, 4, 5, 6])
+  startDate             String?
+  recurrence            String              @default("WEEKLY")
+  suppressIfCompleted   Boolean             @default(true)
+  allowDuringQuietHours Boolean             @default(false)
+  snoozeUntil           DateTime?
+  targetRefType         String?
+  targetRefId           String?
+  targetLinkUrl         String?
+  timezone              String              @default("America/Sao_Paulo")
+  nextTriggerAt         DateTime?
+  lastTriggeredAt       DateTime?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, enabled])
+  @@index([userId, enabled, nextTriggerAt])
+  @@index([targetRefType, targetRefId])
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// MÓDULO EVOLUÇÃO CORPORAL, BIOIMPEDÂNCIA, BALANÇAS & INTEGRAÇÕES
+// ═══════════════════════════════════════════════════════════════════
+
+enum BodyDataSourceType {
+  MANUAL_SIMPLE
+  MANUAL_COMPLETE
+  PROFESSIONAL_ASSESSMENT
+  BLUETOOTH_SCALE
+  WITHINGS_API
+  APPLE_HEALTHKIT
+  ANDROID_HEALTH_CONNECT
+  GARMIN_API
+  OTHER_API
+}
+
+enum BodyMetricOrigin {
+  MEASURED
+  ESTIMATED
+  CALCULATED
+  MANUAL
+}
+
+enum DeviceConnectionType {
+  BLUETOOTH_BLE
+  CLOUD_API
+  HEALTH_PLATFORM
+}
+
+enum DeviceIntegrationStatus {
+  CONNECTED
+  DISCONNECTED
+  SYNCING
+  PERMISSION_PENDING
+  SYNC_ERROR
+  NOT_COMPATIBLE
+  IN_DEVELOPMENT
+}
+
+enum HealthIntegrationProvider {
+  WITHINGS
+  APPLE_HEALTHKIT
+  ANDROID_HEALTH_CONNECT
+  GARMIN
+  SAMSUNG_HEALTH
+  XIAOMI_ZEPP
+  RENPHO
+  FITDAYS
+  EUFY
+  BLE_GENERIC
+}
+
+enum WeighingFrequency {
+  DAILY
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+  CUSTOM
+}
+
+model BodyMetricDefinition {
+  id                        String   @id @default(cuid())
+  code                      String   @unique
+  namePt                    String
+  unit                      String
+  altUnit                   String?
+  category                  String
+  isEstimatedByDefault      Boolean  @default(false)
+  isProprietaryIndex        Boolean  @default(false)
+  isComparableAcrossVendors Boolean  @default(true)
+  descriptionPt             String?
+  sortOrder                 Int      @default(0)
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+}
+
+model BodyAssessment {
+  id                      String             @id @default(cuid())
+  studentId               String
+  recordedByUserId        String?
+  recordedByRole          String?
+  connectedDeviceId       String?
+  integrationConnectionId String?
+  physicalAssessmentId    String?
+  measuredAt              DateTime
+  localDate               String
+  syncedAt                DateTime?
+  weightKg                Float
+  heightCm                Float?
+  bmi                     Float?
+  sourceType              BodyDataSourceType
+  measurementOrigin       BodyMetricOrigin   @default(MANUAL)
+  deviceManufacturer      String?
+  deviceModel             String?
+  externalMeasurementId   String?
+  dedupeHash              String?
+  needsUserConfirmation   Boolean            @default(false)
+  confirmedAt             DateTime?
+  notes                   String?
+  deletedAt               DateTime?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+
+  student               StudentProfile           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  connectedDevice       ConnectedDevice?         @relation(fields: [connectedDeviceId], references: [id], onDelete: SetNull)
+  integrationConnection IntegrationConnection?   @relation(fields: [integrationConnectionId], references: [id], onDelete: SetNull)
+  measurements          BodyMeasurement[]
+  auditLogs             BodyAssessmentAuditLog[]
+
+  @@index([studentId, measuredAt])
+  @@index([studentId, localDate])
+  @@index([studentId, externalMeasurementId])
+  @@index([studentId, dedupeHash])
+}
+
+model BodyMeasurement {
+  id                     String           @id @default(cuid())
+  assessmentId           String
+  metricCode             String
+  value                  Float
+  unit                   String
+  origin                 BodyMetricOrigin
+  manufacturerScaleTag   String?
+  isProprietaryIndex     Boolean          @default(false)
+  rawPayloadKey          String?
+
+  assessment BodyAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, metricCode])
+  @@index([metricCode])
+}
+
+model ConnectedDevice {
+  id               String                  @id @default(cuid())
+  studentId        String
+  name             String
+  manufacturer     String
+  model            String?
+  connectionType   DeviceConnectionType
+  status           DeviceIntegrationStatus @default(DISCONNECTED)
+  supportedMetrics String[]                @default([])
+  externalDeviceId String?
+  bleDeviceId      String?
+  isSharedScale    Boolean                 @default(false)
+  lastSyncedAt     DateTime?
+  lastError        String?
+  metadataJson     Json                    @default("{}")
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  student     StudentProfile       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assessments BodyAssessment[]
+  syncLogs    IntegrationSyncLog[]
+
+  @@index([studentId, connectionType])
+}
+
+model IntegrationConnection {
+  id                    String                    @id @default(cuid())
+  studentId             String
+  provider              HealthIntegrationProvider
+  status                DeviceIntegrationStatus   @default(DISCONNECTED)
+  externalUserId        String?
+  accessTokenEncrypted  String?
+  refreshTokenEncrypted String?
+  tokenExpiresAt        DateTime?
+  scopes                String[]                  @default([])
+  selectedMetrics       String[]                  @default([])
+  webhookSubscriptionId String?
+  lastSyncedAt          DateTime?
+  lastError             String?
+  revokedAt             DateTime?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+
+  student     StudentProfile       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assessments BodyAssessment[]
+  syncLogs    IntegrationSyncLog[]
+
+  @@unique([studentId, provider])
+  @@index([provider, externalUserId])
+}
+
+model IntegrationSyncLog {
+  id                    String                    @id @default(cuid())
+  studentId             String
+  connectionId          String?
+  deviceId              String?
+  provider              HealthIntegrationProvider
+  direction             String                    @default("PULL")
+  status                String
+  recordsReceived       Int                       @default(0)
+  recordsCreated        Int                       @default(0)
+  recordsDeduplicated   Int                       @default(0)
+  recordsPendingConfirm Int                       @default(0)
+  errorMessage          String?
+  summaryJson           Json                      @default("{}")
+  startedAt             DateTime                  @default(now())
+  finishedAt            DateTime?
+
+  student    StudentProfile         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  connection IntegrationConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  device     ConnectedDevice?       @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, startedAt])
+  @@index([connectionId])
+}
+
+model WeighingSchedule {
+  id                  String            @id @default(cuid())
+  studentId           String            @unique
+  enabled             Boolean           @default(false)
+  frequency           WeighingFrequency @default(WEEKLY)
+  customIntervalDays  Int?
+  daysOfWeek          Int[]             @default([1])
+  timeOfDay           String            @default("07:30")
+  reminderEnabled     Boolean           @default(true)
+  showHomeCard        Boolean           @default(true)
+  homeCardMetricCodes String[]          @default(["body_fat_pct", "muscle_mass_kg"])
+  nextWeighingDate    String?
+  anchorDate          String?
+  updatedAt           DateTime          @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model HealthDataPermission {
+  id                String    @id @default(cuid())
+  studentId         String
+  targetType        String
+  targetId          String
+  allowedCategories String[]  @default(["WEIGHT", "COMPOSITION"])
+  granted           Boolean   @default(true)
+  grantedAt         DateTime  @default(now())
+  revokedAt         DateTime?
+  updatedAt         DateTime  @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, targetType, targetId])
+  @@index([studentId, granted])
+}
+
+model BodyAssessmentAuditLog {
+  id           String   @id @default(cuid())
+  assessmentId String?
+  studentId    String
+  actorUserId  String?
+  actorRole    String?
+  action       String
+  beforeJson   Json?
+  afterJson    Json?
+  metadataJson Json     @default("{}")
+  createdAt    DateTime @default(now())
+
+  student    StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assessment BodyAssessment? @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, createdAt])
+  @@index([assessmentId])
 }

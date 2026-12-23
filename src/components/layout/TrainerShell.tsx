@@ -7,6 +7,7 @@ import {
   ClipboardList,
   ClipboardPlus,
   Dumbbell,
+  Footprints,
   HeartHandshake,
   LayoutDashboard,
   Palette,
@@ -18,6 +19,7 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 const TRAINER_NAV = [
   { href: "/personal", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/personal/alunos", label: "Alunos", icon: Users, exact: false },
+  { href: "/personal/corrida", label: "Corrida Pro", icon: Footprints, exact: false },
   { href: "/personal/retencao", label: "Retenção", icon: HeartHandshake, exact: false },
   { href: "/personal/exercicios", label: "Exercícios", icon: Dumbbell, exact: false },
   { href: "/personal/modelos", label: "Modelos", icon: ClipboardList, exact: false },
@@ -196,7 +198,7 @@ export function TrainerShell({
           aria-label="Navegação mobile do Personal"
           className="safe-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-white/[0.08] bg-[#171717]/95 px-1.5 pt-2 backdrop-blur-md lg:hidden"
         >
-          <ul className="grid grid-cols-6 gap-1">
+          <ul className="grid grid-cols-7 gap-0.5">
             {TRAINER_NAV.map((item) => {
               const isActive = item.exact
                 ? pathname === item.href

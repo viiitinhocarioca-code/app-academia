@@ -12,10 +12,31 @@ export interface HouseholdMeasureSpec {
   validated: boolean;
 }
 
+export interface AuthorizedSubstitutionSpec {
+  foodItemId: string;
+  foodSlug?: string | null;
+  name: string;
+  equivalentGrams: number;
+  unitLabel?: string;
+  preparationState?: string;
+  imageUrl?: string | null;
+  imageKey?: string | null;
+  energyKcalPer100g?: number;
+  carbsPer100g?: number;
+  proteinPer100g?: number;
+  fatPer100g?: number;
+  fiberPer100g?: number;
+}
+
 export interface FlexibleFoodOptionSpec {
   foodItemId: string;
+  foodSlug?: string | null;
   name: string;
   equivalentPortionGrams: number;
+  unitLabel?: string;
+  preparationState?: string;
+  imageUrl?: string | null;
+  imageKey?: string | null;
   minProportionPct?: number;
   maxProportionPct?: number;
   householdMeasure?: HouseholdMeasureSpec | null;
@@ -28,6 +49,7 @@ export interface FlexibleFoodOptionSpec {
   carbsPer100g?: number;
   proteinPer100g?: number;
   fatPer100g?: number;
+  fiberPer100g?: number;
 }
 
 export interface FlexibleGroupSpec {
@@ -37,6 +59,7 @@ export interface FlexibleGroupSpec {
   allowCombination: boolean;
   maxChoices: number;
   allowedProportionsPct?: number[]; // Ex.: [100], [50, 50], [70, 30]
+  allowedSplits?: number[][]; // Ex.: [[50, 50], [25, 75], [75, 25]]
   roundingStepGrams?: number; // Ex.: 5g ou 1g
   minGramsPerItem?: number;
   maxGramsPerItem?: number;
@@ -51,6 +74,8 @@ export interface FlexibleSelectionItem {
 export interface CalculatedPortionItem {
   foodItemId: string;
   name: string;
+  unitLabel: string;
+  preparationState: string | null;
   proportionPct: number;
   equivalentPortionGrams: number;
   exactGrams: number;
@@ -62,6 +87,7 @@ export interface CalculatedPortionItem {
     carbsGrams: number;
     proteinGrams: number;
     fatGrams: number;
+    fiberGrams: number | null;
   } | null;
 }
 
@@ -76,6 +102,7 @@ export interface FlexibleCalculationResult {
     carbsGrams: number;
     proteinGrams: number;
     fatGrams: number;
+    fiberGrams: number | null;
   } | null;
 }
 
@@ -178,6 +205,33 @@ export function calculateFlexibleGroupPortions(
     };
   }
 
+  // Quando o nutricionista define splits autorizados explícitos (ex.: [50,50], [25,75], [75,25]),
+  // bloqueia proporções não autorizadas na combinação de múltiplos alimentos.
+  if (
+    selections.length > 1 &&
+    Array.isArray(group.allowedSplits) &&
+    group.allowedSplits.length > 0
+  ) {
+    const requestedSorted = [...selections]
+      .map((s) => Math.round(s.proportionPct))
+      .sort((a, b) => a - b);
+    const matchesAllowed = group.allowedSplits.some((split) => {
+      if (split.length !== requestedSorted.length) return false;
+      const allowedSorted = [...split].map((v) => Math.round(v)).sort((a, b) => a - b);
+      return allowedSorted.every((v, i) => v === requestedSorted[i]);
+    });
+    if (!matchesAllowed) {
+      return {
+        ok: false,
+        errorCode: "PROPORTION_NOT_AUTHORIZED",
+        errorMessage: `Proporção não autorizada em "${group.label}". Utilize apenas as divisões liberadas pelo nutricionista.`,
+        items: [],
+        totalGrams: 0,
+        totalMacros: null,
+      };
+    }
+  }
+
   const optionMap = new Map(group.options.map((o) => [o.foodItemId, o]));
   const step = group.roundingStepGrams && group.roundingStepGrams > 0 ? group.roundingStepGrams : 1;
 
@@ -186,7 +240,9 @@ export function calculateFlexibleGroupPortions(
   let sumCarbs = 0;
   let sumProtein = 0;
   let sumFat = 0;
+  let sumFiber = 0;
   let hasMacros = true;
+  let hasFiber = true;
 
   for (const sel of selections) {
     if (!Number.isFinite(sel.proportionPct) || sel.proportionPct <= 0 || sel.proportionPct > 100) {
@@ -288,11 +344,21 @@ export function calculateFlexibleGroupPortions(
       opt.fatPer100g !== undefined
     ) {
       const factor = roundedGrams / 100;
+      const fiberVal =
+        opt.fiberPer100g !== undefined && opt.fiberPer100g !== null
+          ? Number((opt.fiberPer100g * factor).toFixed(1))
+          : null;
+      if (fiberVal !== null) {
+        sumFiber += fiberVal;
+      } else {
+        hasFiber = false;
+      }
       macros = {
         energyKcal: Number((opt.energyKcalPer100g * factor).toFixed(1)),
         carbsGrams: Number((opt.carbsPer100g * factor).toFixed(1)),
         proteinGrams: Number((opt.proteinPer100g * factor).toFixed(1)),
         fatGrams: Number((opt.fatPer100g * factor).toFixed(1)),
+        fiberGrams: fiberVal,
       };
       sumKcal += macros.energyKcal;
       sumCarbs += macros.carbsGrams;
@@ -300,11 +366,14 @@ export function calculateFlexibleGroupPortions(
       sumFat += macros.fatGrams;
     } else {
       hasMacros = false;
+      hasFiber = false;
     }
 
     calculated.push({
       foodItemId: opt.foodItemId,
       name: opt.name,
+      unitLabel: opt.unitLabel ?? "g",
+      preparationState: opt.preparationState ?? null,
       proportionPct: Number(sel.proportionPct.toFixed(2)),
       equivalentPortionGrams: opt.equivalentPortionGrams,
       exactGrams,
@@ -329,6 +398,7 @@ export function calculateFlexibleGroupPortions(
           carbsGrams: Number(sumCarbs.toFixed(1)),
           proteinGrams: Number(sumProtein.toFixed(1)),
           fatGrams: Number(sumFat.toFixed(1)),
+          fiberGrams: hasFiber ? Number(sumFiber.toFixed(1)) : null,
         }
       : null,
   };
@@ -336,8 +406,13 @@ export function calculateFlexibleGroupPortions(
 
 export interface FixedFoodItemSpec {
   foodItemId: string;
+  foodSlug?: string | null;
   name: string;
   grams: number;
+  unitLabel?: string;
+  preparationState?: string;
+  imageUrl?: string | null;
+  imageKey?: string | null;
   householdMeasureLabel?: string | null;
   prepNotes?: string | null;
   shoppingCategory?: ShoppingCategoryKey;
@@ -349,11 +424,15 @@ export interface FixedFoodItemSpec {
   carbsPer100g?: number;
   proteinPer100g?: number;
   fatPer100g?: number;
+  fiberPer100g?: number;
+  substitutions?: AuthorizedSubstitutionSpec[];
 }
 
 export interface MealOptionSpec {
   id: string;
   name: string;
+  imageUrl?: string | null;
+  imageKey?: string | null;
   prepInstructions?: string | null;
   items: FixedFoodItemSpec[];
 }
@@ -634,4 +713,305 @@ export function buildShoppingListFromEntries(
       };
     })
     .sort((a, b) => order[a.category] - order[b.category] || a.name.localeCompare(b.name));
+}
+
+// ─── Nutrition V2: Prescrito vs Planejado vs Consumido & Validação ───
+
+/**
+ * Define se o aluno pode ajustar manualmente as gramas/quantidades da refeição.
+ * Regra de produto: permitido apenas para Almoço (LUNCH) e Jantar (DINNER).
+ * Nas demais refeições vale somente o que foi estipulado pelo nutricionista.
+ */
+export function allowsStudentGramAdjustment(
+  slotType?: string | null,
+  mealTitleFallback?: string | null,
+): boolean {
+  const normalizedSlot = slotType?.trim().toUpperCase();
+  if (normalizedSlot) {
+    return normalizedSlot === "LUNCH" || normalizedSlot === "DINNER";
+  }
+  if (!mealTitleFallback) return false;
+  const normalizedTitle = mealTitleFallback
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return (
+    normalizedTitle.includes("almoco") ||
+    normalizedTitle.includes("jantar") ||
+    normalizedTitle.includes("janta")
+  );
+}
+
+export interface NutritionTotals {
+  grams: number;
+  energyKcal: number;
+  carbsGrams: number;
+  proteinGrams: number;
+  fatGrams: number;
+  fiberGrams: number;
+  hasCompleteComposition: boolean;
+}
+
+export interface MealLogItemSpec {
+  foodItemId?: string;
+  foodSlug?: string | null;
+  imageKey?: string | null;
+  imageUrl?: string | null;
+  groupId?: string;
+  groupLabel?: string;
+  name: string;
+  unit?: string;
+  unitLabel?: string;
+  preparationState?: string | null;
+  grams: number; // mantido para retrocompatibilidade = consumedGrams
+  prescribedGrams?: number;
+  plannedGrams?: number;
+  consumedGrams?: number;
+  proportionPct?: number;
+  substitutedFrom?: string | null;
+  energyKcalPer100g?: number;
+  carbsPer100g?: number;
+  proteinPer100g?: number;
+  fatPer100g?: number;
+  fiberPer100g?: number;
+}
+
+export function computeNutritionTotals(
+  items: MealLogItemSpec[],
+  mode: "prescribed" | "planned" | "consumed",
+): NutritionTotals {
+  let grams = 0;
+  let energyKcal = 0;
+  let carbsGrams = 0;
+  let proteinGrams = 0;
+  let fatGrams = 0;
+  let fiberGrams = 0;
+  let hasCompleteComposition = items.length > 0;
+
+  for (const it of items) {
+    const g =
+      mode === "prescribed"
+        ? it.prescribedGrams ?? it.grams
+        : mode === "planned"
+          ? it.plannedGrams ?? it.prescribedGrams ?? it.grams
+          : it.consumedGrams ?? it.grams;
+    const safeG = Number.isFinite(g) && g > 0 ? g : 0;
+    grams += safeG;
+
+    if (
+      it.energyKcalPer100g !== undefined &&
+      it.carbsPer100g !== undefined &&
+      it.proteinPer100g !== undefined &&
+      it.fatPer100g !== undefined
+    ) {
+      const f = safeG / 100;
+      energyKcal += it.energyKcalPer100g * f;
+      carbsGrams += it.carbsPer100g * f;
+      proteinGrams += it.proteinPer100g * f;
+      fatGrams += it.fatPer100g * f;
+      if (it.fiberPer100g !== undefined) {
+        fiberGrams += it.fiberPer100g * f;
+      }
+    } else {
+      hasCompleteComposition = false;
+    }
+  }
+
+  return {
+    grams: Number(grams.toFixed(1)),
+    energyKcal: Number(energyKcal.toFixed(1)),
+    carbsGrams: Number(carbsGrams.toFixed(1)),
+    proteinGrams: Number(proteinGrams.toFixed(1)),
+    fatGrams: Number(fatGrams.toFixed(1)),
+    fiberGrams: Number(fiberGrams.toFixed(1)),
+    hasCompleteComposition,
+  };
+}
+
+export interface MealBuilderPlateResult {
+  ok: boolean;
+  errors: string[];
+  items: MealLogItemSpec[];
+  groupResults: Record<string, FlexibleCalculationResult>;
+  totals: NutritionTotals;
+}
+
+export function calculateMealBuilderPlate(
+  groups: FlexibleGroupSpec[],
+  selectionsByGroup: Record<string, FlexibleSelectionItem[]>,
+): MealBuilderPlateResult {
+  const errors: string[] = [];
+  const items: MealLogItemSpec[] = [];
+  const groupResults: Record<string, FlexibleCalculationResult> = {};
+
+  for (const grp of groups) {
+    const sels = selectionsByGroup[grp.id] ?? [];
+    const res = calculateFlexibleGroupPortions(grp, sels);
+    groupResults[grp.id] = res;
+    if (!res.ok) {
+      if (res.errorMessage) errors.push(res.errorMessage);
+      continue;
+    }
+    const optMap = new Map(grp.options.map((o) => [o.foodItemId, o]));
+    for (const calc of res.items) {
+      const opt = optMap.get(calc.foodItemId);
+      items.push({
+        foodItemId: calc.foodItemId,
+        groupId: grp.id,
+        groupLabel: grp.label,
+        name: calc.name,
+        unit: calc.unitLabel,
+        preparationState: calc.preparationState,
+        grams: calc.roundedGrams,
+        prescribedGrams: calc.roundedGrams,
+        plannedGrams: calc.roundedGrams,
+        consumedGrams: calc.roundedGrams,
+        proportionPct: calc.proportionPct,
+        energyKcalPer100g: opt?.energyKcalPer100g,
+        carbsPer100g: opt?.carbsPer100g,
+        proteinPer100g: opt?.proteinPer100g,
+        fatPer100g: opt?.fatPer100g,
+        fiberPer100g: opt?.fiberPer100g,
+      });
+    }
+  }
+
+  return {
+    ok: errors.length === 0,
+    errors,
+    items,
+    groupResults,
+    totals: computeNutritionTotals(items, "prescribed"),
+  };
+}
+
+export interface RepeatValidationResult {
+  valid: boolean;
+  versionChanged: boolean;
+  reasons: string[];
+}
+
+export function validatePlateAgainstActiveMeal(
+  saved: {
+    planVersion?: number | null;
+    modality?: string;
+    selectedOptionId?: string | null;
+    items: Array<{
+      foodItemId?: string;
+      groupId?: string;
+      name: string;
+      proportionPct?: number;
+      substitutedFrom?: string | null;
+    }>;
+  },
+  activeMeal: {
+    modality: "FIXED" | "MULTIPLE_OPTIONS" | "FLEXIBLE_GROUPS";
+    config: MealConfigSpec;
+  },
+  activePlanVersion: number,
+): RepeatValidationResult {
+  const reasons: string[] = [];
+  const versionChanged =
+    saved.planVersion !== undefined &&
+    saved.planVersion !== null &&
+    saved.planVersion !== activePlanVersion;
+
+  if (saved.modality && saved.modality !== activeMeal.modality) {
+    reasons.push("A modalidade desta refeição foi alterada no plano alimentar vigente.");
+    return { valid: false, versionChanged, reasons };
+  }
+
+  if (activeMeal.modality === "FIXED") {
+    const allowedItems = activeMeal.config.fixedItems ?? [];
+    for (const item of saved.items) {
+      const match = allowedItems.find(
+        (a) =>
+          (item.foodItemId && a.foodItemId === item.foodItemId) ||
+          normalizeToken(a.name) === normalizeToken(item.name) ||
+          a.substitutions?.some(
+            (sub) =>
+              (item.foodItemId && sub.foodItemId === item.foodItemId) ||
+              normalizeToken(sub.name) === normalizeToken(item.name),
+          ),
+      );
+      if (!match) {
+        reasons.push(`"${item.name}" não está mais autorizado nesta refeição.`);
+      }
+    }
+  } else if (activeMeal.modality === "MULTIPLE_OPTIONS") {
+    const options = activeMeal.config.options ?? [];
+    const matchedOption = saved.selectedOptionId
+      ? options.find((o) => o.id === saved.selectedOptionId)
+      : null;
+    const pool = matchedOption
+      ? matchedOption.items
+      : options.flatMap((o) => o.items);
+    if (saved.selectedOptionId && !matchedOption) {
+      reasons.push("A opção anteriormente escolhida não existe mais no plano vigente.");
+    } else {
+      for (const item of saved.items) {
+        const match = pool.find(
+          (a) =>
+            (item.foodItemId && a.foodItemId === item.foodItemId) ||
+            normalizeToken(a.name) === normalizeToken(item.name) ||
+            a.substitutions?.some(
+              (sub) =>
+                (item.foodItemId && sub.foodItemId === item.foodItemId) ||
+                normalizeToken(sub.name) === normalizeToken(item.name),
+            ),
+        );
+        if (!match) {
+          reasons.push(`"${item.name}" não está mais liberado nesta opção.`);
+        }
+      }
+    }
+  } else if (activeMeal.modality === "FLEXIBLE_GROUPS") {
+    const groups = activeMeal.config.groups ?? [];
+    const byGroup = new Map<string, FlexibleSelectionItem[]>();
+
+    for (const item of saved.items) {
+      const grp = item.groupId
+        ? groups.find((g) => g.id === item.groupId)
+        : groups.find((g) =>
+            g.options.some(
+              (o) =>
+                (item.foodItemId && o.foodItemId === item.foodItemId) ||
+                normalizeToken(o.name) === normalizeToken(item.name),
+            ),
+          );
+      if (!grp) {
+        reasons.push(`"${item.name}" não pertence a nenhum grupo liberado no plano atual.`);
+        continue;
+      }
+      const opt = grp.options.find(
+        (o) =>
+          (item.foodItemId && o.foodItemId === item.foodItemId) ||
+          normalizeToken(o.name) === normalizeToken(item.name),
+      );
+      if (!opt) {
+        reasons.push(`"${item.name}" não está mais autorizado no grupo "${grp.label}".`);
+        continue;
+      }
+      const list = byGroup.get(grp.id) ?? [];
+      list.push({
+        foodItemId: opt.foodItemId,
+        proportionPct: item.proportionPct ?? 100,
+      });
+      byGroup.set(grp.id, list);
+    }
+
+    for (const [grpId, sels] of byGroup.entries()) {
+      const grp = groups.find((g) => g.id === grpId)!;
+      const calc = calculateFlexibleGroupPortions(grp, sels);
+      if (!calc.ok && calc.errorMessage) {
+        reasons.push(calc.errorMessage);
+      }
+    }
+  }
+
+  return {
+    valid: reasons.length === 0,
+    versionChanged,
+    reasons,
+  };
 }

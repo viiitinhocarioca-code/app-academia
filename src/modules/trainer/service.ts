@@ -6,6 +6,7 @@ import { generateOpaqueToken, hashPassword } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { assertCanAddActiveStudent } from "@/modules/billing/entitlements";
 import { createNotification } from "@/modules/notifications/service";
+import { buildProtocolHistoryReport } from "@/modules/workouts/protocol-history";
 import {
   assertTrainerOwnsPlan,
   assertTrainerOwnsStudent,
@@ -435,7 +436,7 @@ export async function getTrainerStudentComprehensive(params: {
       workoutSessions: {
         where: { trainerId: params.trainerId },
         orderBy: { startedAt: "desc" },
-        take: 20,
+        take: 120,
         include: {
           day: { select: { label: true, name: true } },
           exercises: {
@@ -505,6 +506,65 @@ export async function getTrainerStudentComprehensive(params: {
     }
   }
 
+  const protocolReport = buildProtocolHistoryReport({
+    plans: student.workoutPlans.map((p) => ({
+      id: p.id,
+      name: p.name,
+      goal: p.goal,
+      version: p.version,
+      status: p.status,
+      isActive: p.isActive,
+      startsAt: p.startsAt,
+      publishedAt: p.publishedAt,
+      endsAt: p.endsAt,
+      days: p.days.map((d) => ({ id: d.id, label: d.label, name: d.name })),
+    })),
+    sessions: student.workoutSessions.map((s) => ({
+      id: s.id,
+      planId: s.planId,
+      planName: s.planNameSnapshot ?? "Ficha de Treino",
+      planVersion: s.planVersion,
+      dayLabel:
+        s.dayLabelSnapshot ??
+        (s.day ? `${s.day.label} — ${s.day.name}` : "Treino"),
+      status: s.status,
+      startedAt: s.startedAt,
+      finishedAt: s.finishedAt,
+      durationSeconds: s.durationSeconds ?? 0,
+      totalVolumeKg: s.totalVolumeKg ?? 0,
+      feedback: s.feedback
+        ? {
+            difficultyRating: s.feedback.difficultyRating,
+            mood: s.feedback.mood,
+            comment: s.feedback.comment,
+            painReported: s.feedback.painReported,
+          }
+        : null,
+      exercises: s.exercises.map((ex) => ({
+        id: ex.id,
+        exerciseId: ex.exerciseId,
+        name: ex.exerciseNameSnapshot,
+        muscleGroup: ex.muscleGroupSnapshot,
+        equipment: ex.equipmentSnapshot,
+        status: ex.status,
+        prescribedSets: ex.prescribedSets,
+        prescribedReps: ex.prescribedReps,
+        prescribedTargetLoadKg: ex.prescribedTargetLoadKg,
+        skippedReason: ex.skippedReason,
+        sets: ex.sets.map((st) => ({
+          id: st.id,
+          setNumber: st.setNumber,
+          reps: st.reps,
+          loadKg: st.loadKg,
+          notes: st.notes,
+          stageLabel: st.stageLabel,
+          completed: st.completed,
+          completedAt: st.completedAt,
+        })),
+      })),
+    })),
+  });
+
   return {
     linkStatus: link.status,
     student,
@@ -521,6 +581,7 @@ export async function getTrainerStudentComprehensive(params: {
         ...data,
       }),
     ),
+    protocolReport,
   };
 }
 

@@ -10,6 +10,7 @@ import {
   normalizeTimezone,
 } from "@/lib/timezone";
 import { ensureHydrationGoal } from "@/modules/hydration/service";
+import { isWeighingScheduledOnDate } from "@/modules/body-evolution/contracts";
 import { createNotification } from "@/modules/notifications/service";
 import { assertTrainerOwnsStudent, HttpError } from "@/modules/tenant/guard";
 
@@ -24,6 +25,7 @@ export type RoutineUnifiedCategory =
   | "PHYSICAL_ASSESSMENT"
   | "REASSESSMENT"
   | "CONSULTATION"
+  | "BODY_WEIGHING"
   | "HABIT"
   | "FUTURE_PLACEHOLDER";
 
@@ -59,6 +61,53 @@ export interface RoutineWeekDaySummary {
   hydrationMet: boolean;
   checkInDone: boolean;
   scheduledItemsCount: number;
+  mealsDoneCount: number;
+  mealsTotalCount: number;
+}
+
+export interface RoutineWorkoutCardDTO {
+  kind: "SESSION" | "PRESCRIBED" | "REST";
+  sessionId: string | null;
+  dayId: string | null;
+  dayLabel: string;
+  muscleGroups: string;
+  protocolName: string | null;
+  status: RoutineActivityStatus;
+  ctaLabel: string;
+  href: string;
+}
+
+export interface RoutineHydrationCardDTO {
+  todayMl: number;
+  targetMl: number;
+  remainingMl: number;
+  percent: number;
+  status: RoutineActivityStatus;
+}
+
+export interface RoutineMealCardDTO {
+  id: string;
+  slotType: string;
+  title: string;
+  scheduledTime: string | null;
+  modality: string;
+  notes: string | null;
+  status: RoutineActivityStatus;
+  completed: boolean;
+  isPartial: boolean;
+  loggedTime: string | null;
+  href: string;
+}
+
+export interface RoutineMealPlanSectionDTO {
+  planId: string;
+  planName: string;
+  planVersion: number;
+  validFrom: string | null;
+  validUntil: string | null;
+  completedCount: number;
+  totalCount: number;
+  meals: RoutineMealCardDTO[];
 }
 
 export interface DailyCheckInDTO {
@@ -96,6 +145,10 @@ export interface StudentRoutineDashboardData {
   todayCheckIn: DailyCheckInDTO | null;
   recentCheckIns: DailyCheckInDTO[];
   activities: RoutineUnifiedActivity[];
+  workoutCard: RoutineWorkoutCardDTO;
+  hydrationCard: RoutineHydrationCardDTO;
+  mealPlanSection: RoutineMealPlanSectionDTO | null;
+  activeRemindersCount: number;
   futureHabitPlaceholders: Array<{
     key: "nutrition" | "sleep";
     title: string;
@@ -214,12 +267,16 @@ export async function getStudentRoutine(
     workoutSessions,
     runningPrescription,
     runningSessions,
+    runningScheduledRows,
     scheduledItems,
     publishedAssessments,
     checkInRows,
     recentCheckInRows,
     activeMealPlan,
     mealLogs,
+    activeRemindersCount,
+    weighingSchedule,
+    bodyAssessmentsInRange,
   ] = await Promise.all([
     ensureHydrationGoal(studentId),
     db.hydrationLog.findMany({
@@ -256,6 +313,13 @@ export async function getStudentRoutine(
         status: { not: "CANCELLED" },
       },
       orderBy: { startedAt: "desc" },
+    }),
+    db.runningScheduledWorkout.findMany({
+      where: {
+        studentId,
+        scheduledDate: { gte: queryStart, lte: queryEnd },
+      },
+      orderBy: { scheduledDate: "asc" },
     }),
     db.routineScheduledItem.findMany({
       where: {
@@ -295,7 +359,24 @@ export async function getStudentRoutine(
       where: {
         studentId,
         localDate: { gte: queryStart, lte: queryEnd },
+        status: { notIn: ["SKIPPED", "BUILDING"] },
       },
+    }),
+    db.routineReminder.count({
+      where: { studentId, enabled: true },
+    }),
+    db.weighingSchedule.findUnique({
+      where: { studentId },
+    }),
+    db.bodyAssessment.findMany({
+      where: {
+        studentId,
+        deletedAt: null,
+        needsUserConfirmation: false,
+        localDate: { gte: queryStart, lte: queryEnd },
+      },
+      select: { id: true, localDate: true, weightKg: true },
+      orderBy: { measuredAt: "desc" },
     }),
   ]);
 
@@ -416,7 +497,12 @@ export async function getStudentRoutine(
     const activeRun = dayRuns.find(
       (r) => r.status === "IN_PROGRESS" || r.status === "PAUSED",
     );
-    const isRunDay = runningPrescription?.runDaysOfWeek.includes(dow) ?? false;
+    const scheduledRun = runningScheduledRows.find(
+      (w) => w.scheduledDate === dateStr && !w.isRestDay,
+    );
+    const isRunDay =
+      Boolean(scheduledRun) ||
+      (runningPrescription?.runDaysOfWeek.includes(dow) ?? false);
 
     if (activeRun) {
       items.push({
@@ -430,20 +516,24 @@ export async function getStudentRoutine(
         href: "/app/corrida",
       });
     } else if (isRunDay || completedRunKm > 0) {
-      const targetKm = runningPrescription?.dailyGoalKm ?? 0;
+      const targetKm =
+        scheduledRun?.targetDistanceKm ?? runningPrescription?.dailyGoalKm ?? 0;
       const goalMet = targetKm > 0 ? completedRunKm >= targetKm : completedRunKm > 0;
       const partialRun = !goalMet && completedRunKm > 0;
       items.push({
         id: `run-day-${dateStr}`,
         category: "RUNNING",
-        title:
-          targetKm > 0
+        title: scheduledRun
+          ? `Corrida: ${scheduledRun.title}`
+          : targetKm > 0
             ? `Corrida: meta de ${targetKm.toFixed(1)} km`
             : "Corrida registrada",
         subtitle:
           completedRunKm > 0
             ? `${completedRunKm.toFixed(2)} km concluídos${targetKm > 0 && !goalMet ? ` (faltam ${(targetKm - completedRunKm).toFixed(2)} km)` : ""}`
-            : "Pendente — registrar via cronômetro ou manual",
+            : scheduledRun?.isRestDay
+              ? "Dia de descanso"
+              : "Pendente — abrir Running Pro para iniciar",
         timeLabel: null,
         status: goalMet
           ? "COMPLETED"
@@ -495,35 +585,71 @@ export async function getStudentRoutine(
       href: "/app/rotina#checkin",
     });
 
-    // 4.5 Refeições do plano alimentar ativo (sincronizadas sem duplicidade)
-    if (activeMealPlan && activeMealPlan.meals.length > 0) {
-      const dayMealLogs = mealLogsByDate.get(dateStr) ?? [];
-      const loggedMealIds = new Set(
-        dayMealLogs.map((l) => l.mealPlanMealId).filter(Boolean),
-      );
-      const totalMeals = activeMealPlan.meals.length;
-      const doneMeals = activeMealPlan.meals.filter((m) =>
-        loggedMealIds.has(m.id),
-      ).length;
-      const allMealsDone = doneMeals >= totalMeals;
+    // 4.2 Pesagem corporal integrada à agenda e registros reais (zero duplicidade)
+    const dayWeighings = bodyAssessmentsInRange.filter((b) => b.localDate === dateStr);
+    const weighingDue = isWeighingScheduledOnDate(weighingSchedule, dateStr);
+    if (weighingDue || dayWeighings.length > 0) {
+      const doneWeighing = dayWeighings.length > 0;
+      const latestWeight = dayWeighings[0]?.weightKg;
       items.push({
-        id: `nutrition-plan-${activeMealPlan.id}-${dateStr}`,
-        category: "NUTRITION",
-        title: `Alimentação: ${doneMeals}/${totalMeals} refeições registradas`,
-        subtitle: allMealsDone
-          ? `Plano ${activeMealPlan.name} concluído hoje`
-          : `Plano ${activeMealPlan.name} — toque para registrar ou montar`,
-        timeLabel: activeMealPlan.meals[0]?.scheduledTime ?? null,
-        status: allMealsDone
+        id: `body-weighing-${dateStr}`,
+        category: "BODY_WEIGHING",
+        title: doneWeighing
+          ? `Pesagem corporal (${latestWeight!.toFixed(1).replace(".", ",")} kg)`
+          : "Pesagem corporal",
+        subtitle: doneWeighing
+          ? "Registrada na Evolução Corporal"
+          : "Programada na sua agenda de acompanhamento",
+        timeLabel: weighingSchedule?.timeOfDay ?? null,
+        status: doneWeighing ? "COMPLETED" : dateStr < todayDate ? "MISSED" : "PENDING",
+        completed: doneWeighing,
+        href: doneWeighing
+          ? "/app/evolucao-corporal"
+          : "/app/evolucao-corporal?action=weigh",
+      });
+    }
+
+    // 4.5 Refeições individuais do plano alimentar ativo e válido para dateStr (sincronizadas sem duplicidade)
+    const isPlanValidForDate =
+      Boolean(activeMealPlan) &&
+      activeMealPlan!.meals.length > 0 &&
+      (!activeMealPlan!.validFrom || dateStr >= activeMealPlan!.validFrom) &&
+      (!activeMealPlan!.validUntil || dateStr <= activeMealPlan!.validUntil);
+
+    if (isPlanValidForDate && activeMealPlan) {
+      const dayMealLogs = mealLogsByDate.get(dateStr) ?? [];
+      const returnTo = encodeURIComponent(`/app/rotina?date=${dateStr}`);
+
+      for (const meal of activeMealPlan.meals) {
+        const mealLogsForSlot = dayMealLogs.filter((l) => l.mealPlanMealId === meal.id);
+        const fullLog = mealLogsForSlot.find((l) => !l.isPartial);
+        const partialLog = !fullLog ? mealLogsForSlot.find((l) => l.isPartial) : undefined;
+        const mealStatus: RoutineActivityStatus = fullLog
           ? "COMPLETED"
-          : doneMeals > 0
+          : partialLog
             ? "PARTIALLY_COMPLETED"
             : dateStr < todayDate
               ? "MISSED"
-              : "PENDING",
-        completed: allMealsDone,
-        href: "/app/alimentacao",
-      });
+              : "PENDING";
+        const mealHref = `/app/alimentacao?planId=${encodeURIComponent(activeMealPlan.id)}&mealId=${encodeURIComponent(meal.id)}&date=${encodeURIComponent(dateStr)}&returnTo=${returnTo}`;
+
+        items.push({
+          id: `meal-${meal.id}-${dateStr}`,
+          category: "NUTRITION",
+          title: meal.title,
+          subtitle: fullLog
+            ? `Registrada${fullLog.loggedTime ? ` às ${fullLog.loggedTime}` : ""}`
+            : partialLog
+              ? "Registro parcial"
+              : meal.scheduledTime
+                ? `Prevista às ${meal.scheduledTime}`
+                : activeMealPlan.name,
+          timeLabel: meal.scheduledTime ?? null,
+          status: mealStatus,
+          completed: Boolean(fullLog),
+          href: mealHref,
+        });
+      }
     }
 
     // 5. Avaliações físicas publicadas naquela data (evita duplicidade se já houver scheduledItem)
@@ -581,6 +707,7 @@ export async function getStudentRoutine(
     const dayItems = buildDayActivities(dateStr);
     const completedCount = dayItems.filter((i) => i.completed).length;
     const totalCount = dayItems.length;
+    const mealItems = dayItems.filter((i) => i.category === "NUTRITION");
     return {
       localDate: dateStr,
       dayOfWeek: getLocalDayOfWeek(dateStr),
@@ -592,6 +719,8 @@ export async function getStudentRoutine(
       hydrationMet: dayItems.some((i) => i.category === "HYDRATION" && i.completed),
       checkInDone: dayItems.some((i) => i.category === "CHECK_IN" && i.completed),
       scheduledItemsCount: (scheduledByDate.get(dateStr) ?? []).length,
+      mealsDoneCount: mealItems.filter((i) => i.completed).length,
+      mealsTotalCount: mealItems.length,
     };
   };
 
@@ -619,6 +748,167 @@ export async function getStudentRoutine(
 
   const selectedCheckIn = checkInByDate.get(selectedDate) ?? null;
 
+  // Build structured workoutCard for selectedDate (100% real data)
+  const selectedDaySessions = workoutsByDate.get(selectedDate) ?? [];
+  const selCompletedWorkout = selectedDaySessions.find((s) => s.status === "COMPLETED");
+  const selPartialWorkout = selectedDaySessions.find((s) => s.status === "PARTIALLY_COMPLETED");
+  const selActiveWorkout = selectedDaySessions.find(
+    (s) => s.status === "IN_PROGRESS" || s.status === "PAUSED",
+  );
+  const selDow = getLocalDayOfWeek(selectedDate);
+  let workoutCard: RoutineWorkoutCardDTO;
+
+  if (selCompletedWorkout) {
+    workoutCard = {
+      kind: "SESSION",
+      sessionId: selCompletedWorkout.id,
+      dayId: selCompletedWorkout.dayId,
+      dayLabel: selCompletedWorkout.dayLabelSnapshot ?? "Treino concluído",
+      muscleGroups: `Volume total: ${Math.round(selCompletedWorkout.totalVolumeKg ?? 0)} kg`,
+      protocolName: activePlan ? `${activePlan.name} (v${activePlan.version})` : null,
+      status: "COMPLETED",
+      ctaLabel: "Ver histórico",
+      href: "/app/historico",
+    };
+  } else if (selPartialWorkout) {
+    workoutCard = {
+      kind: "SESSION",
+      sessionId: selPartialWorkout.id,
+      dayId: selPartialWorkout.dayId,
+      dayLabel: selPartialWorkout.dayLabelSnapshot ?? "Treino parcial",
+      muscleGroups: "Encerrado parcialmente — histórico salvo",
+      protocolName: activePlan ? `${activePlan.name} (v${activePlan.version})` : null,
+      status: "PARTIALLY_COMPLETED",
+      ctaLabel: "Ver histórico",
+      href: "/app/historico",
+    };
+  } else if (selActiveWorkout) {
+    const matchedPlanDay = activePlan?.days.find((d) => d.id === selActiveWorkout.dayId);
+    workoutCard = {
+      kind: "SESSION",
+      sessionId: selActiveWorkout.id,
+      dayId: selActiveWorkout.dayId,
+      dayLabel: matchedPlanDay?.label ?? selActiveWorkout.dayLabelSnapshot ?? "Treino",
+      muscleGroups: matchedPlanDay?.name ?? "Sessão em andamento",
+      protocolName: activePlan ? `${activePlan.name} (v${activePlan.version})` : null,
+      status: "IN_PROGRESS",
+      ctaLabel: "Retomar treino",
+      href: `/app/treinos/${selActiveWorkout.id}/executar`,
+    };
+  } else if (activePlan && activePlan.days.length > 0) {
+    const matchedDay =
+      activePlan.days.find((d) => mapWorkoutDayOfWeek(d.dayOfWeek) === selDow) ??
+      (selectedDate === todayDate ? activePlan.days[0] : null);
+    if (matchedDay) {
+      workoutCard = {
+        kind: "PRESCRIBED",
+        sessionId: null,
+        dayId: matchedDay.id,
+        dayLabel: matchedDay.label,
+        muscleGroups: matchedDay.name,
+        protocolName: `${activePlan.name} (v${activePlan.version})`,
+        status: selectedDate < todayDate ? "MISSED" : "PENDING",
+        ctaLabel: "Abrir treino",
+        href: `/app/treinos/${matchedDay.id}`,
+      };
+    } else {
+      workoutCard = {
+        kind: "REST",
+        sessionId: null,
+        dayId: null,
+        dayLabel: "Dia de descanso",
+        muscleGroups: "Nenhum treino de musculação prescrito para esta data",
+        protocolName: `${activePlan.name} (v${activePlan.version})`,
+        status: "PENDING",
+        ctaLabel: "Ver ficha completa",
+        href: "/app/treinos",
+      };
+    }
+  } else {
+    workoutCard = {
+      kind: "REST",
+      sessionId: null,
+      dayId: null,
+      dayLabel: "Sem ficha publicada",
+      muscleGroups: activeLink?.trainer.user.name
+        ? `Aguardando prescrição de ${activeLink.trainer.user.name}`
+        : "Vincule um personal trainer para receber treinos",
+      protocolName: null,
+      status: "PENDING",
+      ctaLabel: "Ver treinos",
+      href: "/app/treinos",
+    };
+  }
+
+  // Structured hydrationCard
+  const selHydroMl = hydrationByDate.get(selectedDate) ?? 0;
+  const hydroTarget = Math.max(1, hydrationGoal.dailyTargetMl);
+  const hydroRemaining = Math.max(0, hydroTarget - selHydroMl);
+  const hydroPercent = Math.min(100, Math.round((selHydroMl / hydroTarget) * 100));
+  const hydrationCard: RoutineHydrationCardDTO = {
+    todayMl: selHydroMl,
+    targetMl: hydrationGoal.dailyTargetMl,
+    remainingMl: hydroRemaining,
+    percent: hydroPercent,
+    status:
+      selHydroMl >= hydrationGoal.dailyTargetMl
+        ? "COMPLETED"
+        : selHydroMl > 0
+          ? "IN_PROGRESS"
+          : selectedDate < todayDate
+            ? "MISSED"
+            : "PENDING",
+  };
+
+  // Structured mealPlanSection (ONLY when active published plan is valid for selectedDate)
+  const selectedPlanValid =
+    Boolean(activeMealPlan) &&
+    activeMealPlan!.meals.length > 0 &&
+    (!activeMealPlan!.validFrom || selectedDate >= activeMealPlan!.validFrom) &&
+    (!activeMealPlan!.validUntil || selectedDate <= activeMealPlan!.validUntil);
+
+  let mealPlanSection: RoutineMealPlanSectionDTO | null = null;
+  if (selectedPlanValid && activeMealPlan) {
+    const selMealLogs = mealLogsByDate.get(selectedDate) ?? [];
+    const returnTo = encodeURIComponent(`/app/rotina?date=${selectedDate}`);
+    const meals: RoutineMealCardDTO[] = activeMealPlan.meals.map((meal) => {
+      const logsForMeal = selMealLogs.filter((l) => l.mealPlanMealId === meal.id);
+      const fullLog = logsForMeal.find((l) => !l.isPartial);
+      const partialLog = !fullLog ? logsForMeal.find((l) => l.isPartial) : undefined;
+      const status: RoutineActivityStatus = fullLog
+        ? "COMPLETED"
+        : partialLog
+          ? "PARTIALLY_COMPLETED"
+          : selectedDate < todayDate
+            ? "MISSED"
+            : "PENDING";
+      return {
+        id: meal.id,
+        slotType: meal.slotType,
+        title: meal.title,
+        scheduledTime: meal.scheduledTime,
+        modality: meal.modality,
+        notes: meal.notes,
+        status,
+        completed: Boolean(fullLog),
+        isPartial: Boolean(partialLog),
+        loggedTime: fullLog?.loggedTime ?? partialLog?.loggedTime ?? null,
+        href: `/app/alimentacao?planId=${encodeURIComponent(activeMealPlan.id)}&mealId=${encodeURIComponent(meal.id)}&date=${encodeURIComponent(selectedDate)}&returnTo=${returnTo}`,
+      };
+    });
+
+    mealPlanSection = {
+      planId: activeMealPlan.id,
+      planName: activeMealPlan.name,
+      planVersion: activeMealPlan.version,
+      validFrom: activeMealPlan.validFrom,
+      validUntil: activeMealPlan.validUntil,
+      completedCount: meals.filter((m) => m.completed).length,
+      totalCount: meals.length,
+      meals,
+    };
+  }
+
   return {
     todayDate,
     selectedDate,
@@ -639,6 +929,10 @@ export async function getStudentRoutine(
     todayCheckIn: selectedCheckIn ? serializeCheckIn(selectedCheckIn) : null,
     recentCheckIns: recentCheckInRows.map(serializeCheckIn),
     activities,
+    workoutCard,
+    hydrationCard,
+    mealPlanSection,
+    activeRemindersCount,
     futureHabitPlaceholders: [
       {
         key: "sleep",
@@ -955,6 +1249,68 @@ export async function getStudentCheckInsForTrainer(
     take: 30,
   });
   return rows.map(serializeCheckIn);
+}
+
+export async function updateRoutineScheduledItemDetails(
+  studentId: string,
+  itemId: string,
+  input: {
+    title: string;
+    description?: string | null;
+    scheduledDate: string;
+    scheduledTime?: string | null;
+  },
+) {
+  const existing = await db.routineScheduledItem.findUnique({ where: { id: itemId } });
+  if (!existing) {
+    throw new HttpError(404, "ROUTINE_ITEM_NOT_FOUND", "Item de rotina não encontrado.");
+  }
+  if (existing.studentId !== studentId) {
+    throw new HttpError(403, "TENANT_FORBIDDEN", "Acesso negado ao item de rotina.");
+  }
+  if (existing.trainerId !== null && existing.type !== "HABIT") {
+    throw new HttpError(
+      403,
+      "TRAINER_MANAGED_ITEM",
+      "Apenas o profissional responsável pode editar avaliações ou consultas agendadas.",
+    );
+  }
+  return db.routineScheduledItem.update({
+    where: { id: itemId },
+    data: {
+      title: input.title.trim().slice(0, 120),
+      description: input.description?.trim().slice(0, 400) || null,
+      scheduledDate: DATE_PATTERN.test(input.scheduledDate)
+        ? input.scheduledDate
+        : existing.scheduledDate,
+      scheduledTime: input.scheduledTime?.trim() || null,
+    },
+  });
+}
+
+export async function deleteRoutineScheduledItem(
+  studentId: string,
+  itemId: string,
+) {
+  const existing = await db.routineScheduledItem.findUnique({ where: { id: itemId } });
+  if (!existing) {
+    throw new HttpError(404, "ROUTINE_ITEM_NOT_FOUND", "Item de rotina não encontrado.");
+  }
+  if (existing.studentId !== studentId) {
+    throw new HttpError(403, "TENANT_FORBIDDEN", "Acesso negado ao item de rotina.");
+  }
+  if (existing.trainerId !== null && existing.type !== "HABIT") {
+    throw new HttpError(
+      403,
+      "TRAINER_MANAGED_ITEM",
+      "Apenas o profissional responsável pode remover avaliações ou consultas agendadas.",
+    );
+  }
+
+  const { reconcileHabitReminder } = await import("@/modules/reminders/service");
+  await reconcileHabitReminder(itemId, studentId);
+  await db.routineScheduledItem.delete({ where: { id: itemId } });
+  return { deleted: true, scheduledDate: existing.scheduledDate };
 }
 
 export async function shiftRoutineDateHelper(dateStr: string, delta: number) {

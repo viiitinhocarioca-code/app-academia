@@ -11,6 +11,17 @@ interface PatientOption {
   name: string;
 }
 
+interface OptionItemDraft {
+  name: string;
+  grams: number;
+  unitLabel: "g" | "ml" | "unidade" | "fatia";
+}
+
+interface MealOptionDraft {
+  name: string;
+  items: OptionItemDraft[];
+}
+
 interface MealDraft {
   slotType:
     | "BREAKFAST"
@@ -27,7 +38,25 @@ interface MealDraft {
   modality: "FIXED" | "MULTIPLE_OPTIONS" | "FLEXIBLE_GROUPS";
   notes: string;
   items: Array<{ name: string; grams: number; equivalentPortionGrams: number }>;
+  options: MealOptionDraft[];
 }
+
+const DEFAULT_OPTIONS: MealOptionDraft[] = [
+  {
+    name: "Opção 1",
+    items: [
+      { name: "Pão integral", grams: 2, unitLabel: "fatia" },
+      { name: "Ovos mexidos", grams: 2, unitLabel: "unidade" },
+    ],
+  },
+  {
+    name: "Opção 2",
+    items: [
+      { name: "Iogurte natural", grams: 170, unitLabel: "g" },
+      { name: "Banana", grams: 1, unitLabel: "unidade" },
+    ],
+  },
+];
 
 const DEFAULT_MEALS: MealDraft[] = [
   {
@@ -40,6 +69,7 @@ const DEFAULT_MEALS: MealDraft[] = [
       { name: "Arroz branco cozido", grams: 120, equivalentPortionGrams: 120 },
       { name: "Batata inglesa cozida", grams: 200, equivalentPortionGrams: 200 },
     ],
+    options: DEFAULT_OPTIONS,
   },
 ];
 
@@ -84,6 +114,12 @@ function NutriNewPlanContent() {
         modality: "FIXED",
         notes: "",
         items: [{ name: "Peito de frango grelhado", grams: 150, equivalentPortionGrams: 150 }],
+        options: [
+          {
+            name: "Opção 1",
+            items: [{ name: "Iogurte natural", grams: 170, unitLabel: "g" }],
+          },
+        ],
       },
     ]);
   }
@@ -114,16 +150,17 @@ function NutriNewPlanContent() {
     }
     if (m.modality === "MULTIPLE_OPTIONS") {
       return {
-        options: m.items.map((it, i) => ({
-          id: `opt-${String.fromCharCode(97 + i)}`,
-          name: `Opção ${String.fromCharCode(65 + i)}`,
-          items: [
-            {
-              foodItemId: `custom-${i}-${it.name.toLowerCase().replace(/\s+/g, "-")}`,
-              name: it.name,
-              grams: Number(it.grams) || 100,
-            },
-          ],
+        options: m.options.map((opt, optIdx) => ({
+          id: `opt-${optIdx + 1}`,
+          name: opt.name.trim() || `Opção ${optIdx + 1}`,
+          items: opt.items
+            .filter((it) => it.name.trim().length > 0)
+            .map((it, i) => ({
+              foodItemId: `custom-${optIdx}-${i}-${it.name.toLowerCase().replace(/\s+/g, "-")}`,
+              name: it.name.trim(),
+              grams: Number(it.grams) || 1,
+              unitLabel: it.unitLabel,
+            })),
         })),
       };
     }
@@ -321,72 +358,249 @@ function NutriNewPlanContent() {
                 </label>
               </div>
 
-              <div className="space-y-2">
-                {meal.items.map((it, itIdx) => (
-                  <div key={itIdx} className="grid gap-2 sm:grid-cols-3">
-                    <Input
-                      label="Alimento"
-                      value={it.name}
-                      onChange={(e) => {
-                        const copy = [...meal.items];
-                        copy[itIdx] = { ...copy[itIdx], name: e.target.value };
-                        updateMeal(idx, { items: copy });
-                      }}
-                    />
-                    <Input
-                      label={
-                        meal.modality === "FLEXIBLE_GROUPS"
-                          ? "Porção 100% equivalente (g)"
-                          : "Quantidade (g)"
-                      }
-                      type="number"
-                      value={String(
-                        meal.modality === "FLEXIBLE_GROUPS"
-                          ? it.equivalentPortionGrams
-                          : it.grams,
-                      )}
-                      onChange={(e) => {
-                        const val = Number(e.target.value) || 0;
-                        const copy = [...meal.items];
-                        copy[itIdx] = {
-                          ...copy[itIdx],
-                          grams: val,
-                          equivalentPortionGrams: val,
-                        };
-                        updateMeal(idx, { items: copy });
-                      }}
-                    />
-                    <div className="flex items-end">
-                      <Button
-                        variant="secondary"
-                        size="md"
-                        onClick={() => {
-                          updateMeal(idx, {
-                            items: meal.items.filter((_, j) => j !== itIdx),
-                          });
-                        }}
-                      >
-                        Remover item
-                      </Button>
+              {meal.modality === "MULTIPLE_OPTIONS" ? (
+                <div className="space-y-3">
+                  <p className="text-xs font-medium text-[#A1A1AA]">
+                    Opções completas da refeição (cada opção pode conter vários alimentos e unidades)
+                  </p>
+                  {meal.options.map((opt, optIdx) => (
+                    <div
+                      key={optIdx}
+                      className="space-y-3 rounded-[14px] border border-white/10 bg-[#1B1D1B] p-3"
+                    >
+                      <div className="flex flex-wrap items-end justify-between gap-2">
+                        <div className="min-w-[180px] flex-1">
+                          <Input
+                            label={`Nome da opção ${optIdx + 1}`}
+                            value={opt.name}
+                            onChange={(e) => {
+                              const nextOpts = meal.options.map((o, j) =>
+                                j === optIdx ? { ...o, name: e.target.value } : o,
+                              );
+                              updateMeal(idx, { options: nextOpts });
+                            }}
+                          />
+                        </div>
+                        {meal.options.length > 1 && (
+                          <Button
+                            variant="secondary"
+                            size="md"
+                            onClick={() =>
+                              updateMeal(idx, {
+                                options: meal.options.filter((_, j) => j !== optIdx),
+                              })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                            Remover opção
+                          </Button>
+                        )}
+                      </div>
+
+                      <div className="space-y-2">
+                        {opt.items.map((it, itIdx) => (
+                          <div key={itIdx} className="grid gap-2 sm:grid-cols-12">
+                            <div className="sm:col-span-5">
+                              <Input
+                                label="Alimento"
+                                value={it.name}
+                                onChange={(e) => {
+                                  const nextOpts = meal.options.map((o, j) =>
+                                    j === optIdx
+                                      ? {
+                                          ...o,
+                                          items: o.items.map((row, k) =>
+                                            k === itIdx ? { ...row, name: e.target.value } : row,
+                                          ),
+                                        }
+                                      : o,
+                                  );
+                                  updateMeal(idx, { options: nextOpts });
+                                }}
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <Input
+                                label="Qtd."
+                                type="number"
+                                value={String(it.grams)}
+                                onChange={(e) => {
+                                  const val = Number(e.target.value) || 0;
+                                  const nextOpts = meal.options.map((o, j) =>
+                                    j === optIdx
+                                      ? {
+                                          ...o,
+                                          items: o.items.map((row, k) =>
+                                            k === itIdx ? { ...row, grams: val } : row,
+                                          ),
+                                        }
+                                      : o,
+                                  );
+                                  updateMeal(idx, { options: nextOpts });
+                                }}
+                              />
+                            </div>
+                            <label className="block space-y-1.5 text-xs text-[#A1A1AA] sm:col-span-2">
+                              <span>Unidade</span>
+                              <select
+                                value={it.unitLabel}
+                                onChange={(e) => {
+                                  const unit = e.target.value as OptionItemDraft["unitLabel"];
+                                  const nextOpts = meal.options.map((o, j) =>
+                                    j === optIdx
+                                      ? {
+                                          ...o,
+                                          items: o.items.map((row, k) =>
+                                            k === itIdx ? { ...row, unitLabel: unit } : row,
+                                          ),
+                                        }
+                                      : o,
+                                  );
+                                  updateMeal(idx, { options: nextOpts });
+                                }}
+                                className="min-h-[46px] w-full rounded-[12px] border border-white/10 bg-[#242424] px-3 text-sm text-[#F5F5F5]"
+                              >
+                                <option value="g">g</option>
+                                <option value="ml">ml</option>
+                                <option value="unidade">unidade</option>
+                                <option value="fatia">fatia</option>
+                              </select>
+                            </label>
+                            <div className="flex items-end sm:col-span-3">
+                              <Button
+                                variant="secondary"
+                                size="md"
+                                disabled={opt.items.length <= 1}
+                                onClick={() => {
+                                  const nextOpts = meal.options.map((o, j) =>
+                                    j === optIdx
+                                      ? {
+                                          ...o,
+                                          items: o.items.filter((_, k) => k !== itIdx),
+                                        }
+                                      : o,
+                                  );
+                                  updateMeal(idx, { options: nextOpts });
+                                }}
+                              >
+                                Remover item
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+
+                        <Button
+                          variant="secondary"
+                          size="md"
+                          onClick={() => {
+                            const nextOpts = meal.options.map((o, j) =>
+                              j === optIdx
+                                ? {
+                                    ...o,
+                                    items: [
+                                      ...o.items,
+                                      { name: "Novo alimento", grams: 100, unitLabel: "g" as const },
+                                    ],
+                                  }
+                                : o,
+                            );
+                            updateMeal(idx, { options: nextOpts });
+                          }}
+                        >
+                          <Plus className="h-4 w-4" />
+                          Adicionar alimento à opção
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))}
-                <Button
-                  variant="secondary"
-                  size="md"
-                  onClick={() =>
-                    updateMeal(idx, {
-                      items: [
-                        ...meal.items,
-                        { name: "Novo alimento", grams: 100, equivalentPortionGrams: 100 },
-                      ],
-                    })
-                  }
-                >
-                  <Plus className="h-4 w-4" />
-                  Adicionar alimento
-                </Button>
-              </div>
+                  ))}
+
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() =>
+                      updateMeal(idx, {
+                        options: [
+                          ...meal.options,
+                          {
+                            name: `Opção ${meal.options.length + 1}`,
+                            items: [{ name: "Novo alimento", grams: 100, unitLabel: "g" }],
+                          },
+                        ],
+                      })
+                    }
+                  >
+                    <Plus className="h-4 w-4" />
+                    Adicionar opção completa
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {meal.items.map((it, itIdx) => (
+                    <div key={itIdx} className="grid gap-2 sm:grid-cols-3">
+                      <Input
+                        label="Alimento"
+                        value={it.name}
+                        onChange={(e) => {
+                          const copy = [...meal.items];
+                          copy[itIdx] = { ...copy[itIdx], name: e.target.value };
+                          updateMeal(idx, { items: copy });
+                        }}
+                      />
+                      <Input
+                        label={
+                          meal.modality === "FLEXIBLE_GROUPS"
+                            ? "Porção 100% equivalente (g)"
+                            : "Quantidade (g)"
+                        }
+                        type="number"
+                        value={String(
+                          meal.modality === "FLEXIBLE_GROUPS"
+                            ? it.equivalentPortionGrams
+                            : it.grams,
+                        )}
+                        onChange={(e) => {
+                          const val = Number(e.target.value) || 0;
+                          const copy = [...meal.items];
+                          copy[itIdx] = {
+                            ...copy[itIdx],
+                            grams: val,
+                            equivalentPortionGrams: val,
+                          };
+                          updateMeal(idx, { items: copy });
+                        }}
+                      />
+                      <div className="flex items-end">
+                        <Button
+                          variant="secondary"
+                          size="md"
+                          onClick={() => {
+                            updateMeal(idx, {
+                              items: meal.items.filter((_, j) => j !== itIdx),
+                            });
+                          }}
+                        >
+                          Remover item
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() =>
+                      updateMeal(idx, {
+                        items: [
+                          ...meal.items,
+                          { name: "Novo alimento", grams: 100, equivalentPortionGrams: 100 },
+                        ],
+                      })
+                    }
+                  >
+                    <Plus className="h-4 w-4" />
+                    Adicionar alimento
+                  </Button>
+                </div>
+              )}
 
               <Input
                 label="Orientações da refeição"

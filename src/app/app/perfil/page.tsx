@@ -10,6 +10,7 @@ import {
   Droplets,
   LogOut,
   Ruler,
+  Scale,
   Shield,
   ShieldCheck,
   TrendingUp,
@@ -297,6 +298,13 @@ export default function StudentProfilePage() {
               >
                 <Droplets className="h-4 w-4 text-sky-400" />
                 Hidratação
+              </Link>
+              <Link
+                href="/app/evolucao-corporal"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[#CDFA48]/30 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+              >
+                <Scale className="h-4 w-4 text-[#CDFA48]" />
+                Evolução Corporal
               </Link>
               <Link
                 href="/app/evolucao"

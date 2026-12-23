@@ -17,6 +17,7 @@ export type ExecutionMachineState =
 export type ExerciseExecutionStatus =
   | "PENDING"
   | "IN_PROGRESS"
+  | "PARTIAL"
   | "COMPLETED"
   | "SKIPPED";
 
@@ -82,6 +83,11 @@ export interface ExecutionExerciseState {
   prescribedReps: string;
   prescribedTargetLoadKg: number | null;
   lastLoadKg: number | null;
+  lastLoadContext?: {
+    setNumber: number;
+    reps: number;
+    date: string;
+  } | null;
   prescribedRestSeconds: number;
   instructions: string[];
   trainerNotes: string | null;
@@ -97,6 +103,7 @@ export interface ExecutionExerciseState {
   allowReorder?: boolean;
   methodConfig?: Record<string, unknown> | null;
   status: ExerciseExecutionStatus;
+  deferred?: boolean;
   skippedReason: string | null;
   completedAt: string | null;
   sets: ExecutionSetLog[];
@@ -183,6 +190,14 @@ export type ExecutionCommand =
   | {
       type: "NEXT_EXERCISE";
       clientMutationId: string;
+      fromExerciseSessionId?: string;
+      nowMs?: number;
+    }
+  | {
+      type: "FINISH_EXERCISE_EARLY";
+      clientMutationId: string;
+      exerciseSessionId: string;
+      reason?: string | null;
       nowMs?: number;
     }
   | {
@@ -242,6 +257,7 @@ export interface ExecutionSummary {
   durationSeconds: number;
   totalExercises: number;
   completedExercises: number;
+  partialExercises: number;
   skippedExercises: number;
   pendingExercises: number;
   totalSetsCompleted: number;

@@ -1,28 +1,25 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  Bell,
   CalendarDays,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Circle,
-  Clock,
-  Droplets,
-  Dumbbell,
+  Droplet,
   Footprints,
-  HeartPulse,
+  Heart,
   Moon,
+  Pencil,
   Plus,
+  Scale,
   Stethoscope,
+  Trash2,
   Utensils,
   WifiOff,
-  X,
 } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
-import { Badge, Button, Card, Input, ProgressBar } from "@/components/ui/primitives";
 import {
   enqueueRoutineMutation,
   flushRoutineMutations,
@@ -35,14 +32,32 @@ import type {
   RoutineUnifiedActivity,
   StudentRoutineDashboardData,
 } from "@/modules/routine/service";
+import { RoutineMascotBanner } from "@/components/student/routine/RoutineMascotBanner";
+import { RoutineCalendar } from "@/components/student/routine/RoutineCalendar";
+import { RoutineWorkoutCard } from "@/components/student/routine/RoutineWorkoutCard";
+import { RoutineActivityCard } from "@/components/student/routine/RoutineActivityCard";
+import { RoutineCheckInModal } from "@/components/student/routine/RoutineCheckInModal";
+import {
+  RoutineAddSheet,
+  type EditingHabitDraft,
+} from "@/components/student/routine/RoutineAddSheet";
+import {
+  RoutineRemindersDrawer,
+  type ReminderPresetTarget,
+} from "@/components/student/routine/RoutineRemindersDrawer";
+import { resolveMealBackdrop } from "@/components/student/routine/RoutineResponsiveImage";
 
-const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const SCROLL_STORAGE_KEY = "apexfit:rotina:scroll";
 
 function createClientMutationId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `${prefix}-${crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function formatMlPt(ml: number): string {
+  return Math.round(ml).toLocaleString("pt-BR");
 }
 
 function shiftIsoDate(dateStr: string, deltaDays: number): string {
@@ -52,104 +67,29 @@ function shiftIsoDate(dateStr: string, deltaDays: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
-function monthLabel(prefix: string): string {
-  const [y, m] = prefix.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, 15, 12, 0, 0));
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "UTC",
-    month: "long",
-    year: "numeric",
-  }).format(dt);
-}
+function StudentRoutineContent() {
+  const searchParams = useSearchParams();
+  const initialDateParam = searchParams.get("date") ?? undefined;
+  const openRemindersParam = searchParams.get("reminders") === "1";
 
-function categoryIcon(category: RoutineUnifiedActivity["category"]) {
-  switch (category) {
-    case "WORKOUT":
-      return <Dumbbell className="h-4 w-4 text-[#CDFA48]" />;
-    case "RUNNING":
-      return <Footprints className="h-4 w-4 text-[#CDFA48]" />;
-    case "HYDRATION":
-      return <Droplets className="h-4 w-4 text-sky-400" />;
-    case "CHECK_IN":
-      return <HeartPulse className="h-4 w-4 text-emerald-400" />;
-    case "PHYSICAL_ASSESSMENT":
-    case "REASSESSMENT":
-    case "CONSULTATION":
-      return <Stethoscope className="h-4 w-4 text-emerald-400" />;
-    default:
-      return <CalendarDays className="h-4 w-4 text-[#A1A1AA]" />;
-  }
-}
-
-function statusMeta(status: RoutineActivityStatus): { label: string; cls: string } {
-  switch (status) {
-    case "COMPLETED":
-      return { label: "Concluída", cls: "text-[#CDFA48]" };
-    case "IN_PROGRESS":
-      return { label: "Em andamento", cls: "text-sky-300" };
-    case "PARTIALLY_COMPLETED":
-      return { label: "Parcial", cls: "text-amber-300" };
-    case "MISSED":
-      return { label: "Não realizada", cls: "text-rose-300" };
-    case "RESCHEDULED":
-      return { label: "Reagendada", cls: "text-violet-300" };
-    default:
-      return { label: "Pendente", cls: "text-[#A1A1AA]" };
-  }
-}
-
-function ScaleSelector({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-[#F5F5F5]">{label}</span>
-        <span className="font-semibold tabular-nums text-[#CDFA48]">{value}/5</span>
-      </div>
-      <div className="grid grid-cols-5 gap-1.5">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button
-            key={n}
-            type="button"
-            onClick={() => onChange(n)}
-            className={`min-h-[38px] rounded-xl border text-xs font-bold transition-colors ${
-              value === n
-                ? "border-[#CDFA48] bg-[#CDFA48] text-[#090909]"
-                : "border-white/10 bg-[#242424] text-[#A1A1AA] hover:text-[#F5F5F5]"
-            }`}
-          >
-            {n}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export default function StudentRoutinePage() {
   const [routine, setRoutine] = useState<StudentRoutineDashboardData | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
+  const [selectedDate, setSelectedDate] = useState<string | undefined>(initialDateParam);
   const [viewMode, setViewMode] = useState<"daily" | "weekly" | "monthly">("daily");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [addingWater, setAddingWater] = useState(false);
   const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [activeRemindersCount, setActiveRemindersCount] = useState(0);
 
-  // Hábito personalizado
-  const [showHabitForm, setShowHabitForm] = useState(false);
-  const [habitTitle, setHabitTitle] = useState("");
-  const [habitDesc, setHabitDesc] = useState("");
-  const [habitTime, setHabitTime] = useState("");
+  // Modais
+  const [showAddSheet, setShowAddSheet] = useState(false);
+  const [editingHabit, setEditingHabit] = useState<EditingHabitDraft | null>(null);
+  const [showReminders, setShowReminders] = useState(openRemindersParam);
+  const [reminderPreset, setReminderPreset] = useState<ReminderPresetTarget | null>(null);
 
-  // Check-in diário & sono
+  // Check-in diário e sono
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [mood, setMood] = useState(4);
   const [energyLevel, setEnergyLevel] = useState(4);
@@ -162,58 +102,66 @@ export default function StudentRoutinePage() {
   const [shareWithTrainer, setShareWithTrainer] = useState(true);
   const [savingCheckIn, setSavingCheckIn] = useState(false);
 
-  const loadRoutine = useCallback(async (targetDate?: string) => {
-    setPendingOfflineCount(getPendingRoutineMutations().length);
-    try {
-      if (
-        typeof navigator !== "undefined" &&
-        navigator.onLine &&
-        getPendingRoutineMutations().length > 0
-      ) {
-        await flushRoutineMutations();
-        setPendingOfflineCount(getPendingRoutineMutations().length);
-      }
+  const restoredScrollRef = useRef(false);
 
-      const qs = targetDate ? `?date=${encodeURIComponent(targetDate)}` : "";
-      const res = await fetch(`/api/student/routine${qs}`, { cache: "no-store" });
-      if (res.status === 401 || res.status === 403) {
-        setError("Faça login como aluno para visualizar sua rotina.");
-        setLoading(false);
-        return;
-      }
-      if (!res.ok) throw new Error("Falha ao carregar rotina.");
-      const data = (await res.json()) as StudentRoutineDashboardData;
-      setError(null);
-      setRoutine(data);
-      saveRoutineSnapshot(data.selectedDate, data);
+  const applyRoutineData = useCallback((data: StudentRoutineDashboardData) => {
+    setRoutine(data);
+    setActiveRemindersCount(data.activeRemindersCount ?? 0);
+    saveRoutineSnapshot(data.selectedDate, data);
 
-      if (data.todayCheckIn) {
-        setMood(data.todayCheckIn.mood);
-        setEnergyLevel(data.todayCheckIn.energyLevel);
-        setSleepQuality(data.todayCheckIn.sleepQuality);
-        setSleepHours(
-          data.todayCheckIn.sleepHours !== null
-            ? String(data.todayCheckIn.sleepHours)
-            : "",
-        );
-        setFatigueLevel(data.todayCheckIn.fatigueLevel);
-        setMuscleRecovery(data.todayCheckIn.muscleRecovery);
-        setMotivationLevel(data.todayCheckIn.motivationLevel);
-        setCheckInNotes(data.todayCheckIn.notes ?? "");
-        setShareWithTrainer(data.todayCheckIn.shareWithTrainer);
-      }
-    } catch {
-      const cached = loadRoutineSnapshot<StudentRoutineDashboardData>(targetDate);
-      if (cached) {
-        setRoutine(cached);
-        setError("Modo offline: exibindo última rotina sincronizada.");
-      } else {
-        setError("Não foi possível carregar Minha Rotina.");
-      }
-    } finally {
-      setLoading(false);
+    if (data.todayCheckIn) {
+      setMood(data.todayCheckIn.mood);
+      setEnergyLevel(data.todayCheckIn.energyLevel);
+      setSleepQuality(data.todayCheckIn.sleepQuality);
+      setSleepHours(
+        data.todayCheckIn.sleepHours !== null ? String(data.todayCheckIn.sleepHours) : "",
+      );
+      setFatigueLevel(data.todayCheckIn.fatigueLevel);
+      setMuscleRecovery(data.todayCheckIn.muscleRecovery);
+      setMotivationLevel(data.todayCheckIn.motivationLevel);
+      setCheckInNotes(data.todayCheckIn.notes ?? "");
+      setShareWithTrainer(data.todayCheckIn.shareWithTrainer);
     }
   }, []);
+
+  const loadRoutine = useCallback(
+    async (targetDate?: string) => {
+      setPendingOfflineCount(getPendingRoutineMutations().length);
+      try {
+        if (
+          typeof navigator !== "undefined" &&
+          navigator.onLine &&
+          getPendingRoutineMutations().length > 0
+        ) {
+          await flushRoutineMutations();
+          setPendingOfflineCount(getPendingRoutineMutations().length);
+        }
+
+        const qs = targetDate ? `?date=${encodeURIComponent(targetDate)}` : "";
+        const res = await fetch(`/api/student/routine${qs}`, { cache: "no-store" });
+        if (res.status === 401 || res.status === 403) {
+          setError("Faça login como aluno para visualizar sua rotina.");
+          setLoading(false);
+          return;
+        }
+        if (!res.ok) throw new Error("Falha ao carregar rotina.");
+        const data = (await res.json()) as StudentRoutineDashboardData;
+        setError(null);
+        applyRoutineData(data);
+      } catch {
+        const cached = loadRoutineSnapshot<StudentRoutineDashboardData>(targetDate);
+        if (cached && cached.hydrationCard && cached.workoutCard) {
+          setRoutine(cached);
+          setError("Modo offline: exibindo última rotina sincronizada.");
+        } else {
+          setError("Não foi possível carregar Minha rotina.");
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applyRoutineData],
+  );
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -221,6 +169,113 @@ export default function StudentRoutinePage() {
     }, 0);
     return () => window.clearTimeout(id);
   }, [loadRoutine, selectedDate]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.location.hash === "#checkin") {
+      const id = window.setTimeout(() => setShowCheckIn(true), 0);
+      return () => window.clearTimeout(id);
+    }
+  }, []);
+
+  // Restore scroll position after returning from Nutrição
+  useEffect(() => {
+    if (!routine || restoredScrollRef.current || typeof window === "undefined") return;
+    restoredScrollRef.current = true;
+    const saved = window.sessionStorage.getItem(SCROLL_STORAGE_KEY);
+    if (saved) {
+      window.sessionStorage.removeItem(SCROLL_STORAGE_KEY);
+      const y = Number(saved);
+      if (Number.isFinite(y) && y > 0) {
+        window.requestAnimationFrame(() => window.scrollTo(0, y));
+      }
+    }
+  }, [routine]);
+
+  function rememberScrollPosition() {
+    if (typeof window !== "undefined") {
+      window.sessionStorage.setItem(SCROLL_STORAGE_KEY, String(Math.round(window.scrollY)));
+    }
+  }
+
+  function openRemindersWithPreset(preset?: ReminderPresetTarget) {
+    setReminderPreset(preset ?? null);
+    setShowReminders(true);
+  }
+
+  async function handleQuickWater250() {
+    if (!routine || addingWater) return;
+    setAddingWater(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/student/hydration", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          volumeMl: 250,
+          localDate: routine.selectedDate,
+          containerLabel: "Copo rápido (Rotina)",
+          clientMutationId: createClientMutationId("hyd-rot"),
+        }),
+      });
+      if (res.ok) {
+        await loadRoutine(routine.selectedDate);
+        setFeedback("+250 ml registrados na hidratação.");
+      }
+    } catch {
+      setError("Sem conexão para registrar água agora.");
+    } finally {
+      setAddingWater(false);
+    }
+  }
+
+  async function handleSaveHabit(payload: {
+    itemId?: string;
+    title: string;
+    description: string;
+    scheduledDate: string;
+    scheduledTime: string;
+  }) {
+    if (!routine) return;
+    try {
+      const res = await fetch("/api/student/routine", {
+        method: payload.itemId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(payload.itemId ? { itemId: payload.itemId } : {}),
+          title: payload.title,
+          description: payload.description || null,
+          scheduledDate: payload.scheduledDate,
+          scheduledTime: payload.scheduledTime || null,
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { routine: StudentRoutineDashboardData };
+        applyRoutineData(json.routine);
+        setFeedback(
+          payload.itemId
+            ? "Atividade atualizada."
+            : "Atividade adicionada à rotina.",
+        );
+      }
+    } catch {
+      if (!payload.itemId) {
+        enqueueRoutineMutation({
+          clientMutationId: createClientMutationId("hab"),
+          kind: "CREATE_HABIT",
+          payload: {
+            title: payload.title,
+            description: payload.description || null,
+            scheduledDate: payload.scheduledDate,
+            scheduledTime: payload.scheduledTime || null,
+          },
+          queuedAt: new Date().toISOString(),
+        });
+        setPendingOfflineCount(getPendingRoutineMutations().length);
+        setFeedback("Atividade enfileirada offline para sincronização.");
+      }
+    }
+  }
 
   async function handleUpdateStatus(
     activity: RoutineUnifiedActivity,
@@ -241,8 +296,7 @@ export default function StudentRoutinePage() {
       });
       if (res.ok) {
         const data = (await res.json()) as { routine: StudentRoutineDashboardData };
-        setRoutine(data.routine);
-        saveRoutineSnapshot(data.routine.selectedDate, data.routine);
+        applyRoutineData(data.routine);
       }
     } catch {
       enqueueRoutineMutation({
@@ -256,51 +310,27 @@ export default function StudentRoutinePage() {
         queuedAt: new Date().toISOString(),
       });
       setPendingOfflineCount(getPendingRoutineMutations().length);
-      setFeedback("Alteração salva offline. Será sincronizada quando voltar a conexão.");
+      setFeedback("Alteração salva offline. Será sincronizada ao reconectar.");
     } finally {
       setBusyId(null);
     }
   }
 
-  async function handleCreateHabit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!habitTitle.trim() || !routine) return;
-    const targetDate = routine.selectedDate;
+  async function handleDeleteHabit(itemId: string) {
+    if (!routine || busyId) return;
+    setBusyId(itemId);
     try {
-      const res = await fetch("/api/student/routine", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: habitTitle.trim(),
-          description: habitDesc.trim() || null,
-          scheduledDate: targetDate,
-          scheduledTime: habitTime.trim() || null,
-        }),
-      });
+      const res = await fetch(
+        `/api/student/routine?itemId=${encodeURIComponent(itemId)}&date=${encodeURIComponent(routine.selectedDate)}`,
+        { method: "DELETE" },
+      );
       if (res.ok) {
-        const json = (await res.json()) as { routine: StudentRoutineDashboardData };
-        setRoutine(json.routine);
-        setHabitTitle("");
-        setHabitDesc("");
-        setHabitTime("");
-        setShowHabitForm(false);
-        setFeedback("Hábito adicionado à rotina.");
+        const data = (await res.json()) as { routine: StudentRoutineDashboardData };
+        applyRoutineData(data.routine);
+        setFeedback("Atividade removida da rotina.");
       }
-    } catch {
-      enqueueRoutineMutation({
-        clientMutationId: createClientMutationId("hab"),
-        kind: "CREATE_HABIT",
-        payload: {
-          title: habitTitle.trim(),
-          description: habitDesc.trim() || null,
-          scheduledDate: targetDate,
-          scheduledTime: habitTime.trim() || null,
-        },
-        queuedAt: new Date().toISOString(),
-      });
-      setPendingOfflineCount(getPendingRoutineMutations().length);
-      setShowHabitForm(false);
-      setFeedback("Hábito enfileirado offline para sincronização.");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -330,8 +360,7 @@ export default function StudentRoutinePage() {
       });
       if (res.ok) {
         const json = (await res.json()) as { routine: StudentRoutineDashboardData };
-        setRoutine(json.routine);
-        saveRoutineSnapshot(json.routine.selectedDate, json.routine);
+        applyRoutineData(json.routine);
         setShowCheckIn(false);
         setFeedback("Check-in diário salvo!");
       }
@@ -350,504 +379,478 @@ export default function StudentRoutinePage() {
     }
   }
 
-  // Offset de primeiro dia da semana no calendário mensal
-  const monthFirstDow = routine
-    ? (routine.monthlyCalendar.days[0]?.dayOfWeek ?? 0)
-    : 0;
+  // Outras atividades (sem duplicar treino, hidratação, check-in nem refeições)
+  const extraActivities = routine
+    ? routine.activities.filter(
+        (a) =>
+          a.category !== "WORKOUT" &&
+          a.category !== "HYDRATION" &&
+          a.category !== "CHECK_IN" &&
+          a.category !== "NUTRITION",
+      )
+    : [];
 
   return (
     <StudentShell
       header={
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/app"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#171717] text-[#F5F5F5]"
               aria-label="Voltar ao início"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#2D302D] bg-[#181A19] text-[#F5F5F5] transition-colors hover:bg-[#222422]"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
-            <div>
-              <h1 className="text-base font-semibold text-[#F5F5F5]">
-                Minha Rotina
+            <div className="min-w-0">
+              <h1 className="truncate text-[17px] font-bold leading-tight text-[#F5F5F5]">
+                Minha rotina
               </h1>
-              <p className="text-xs text-[#A1A1AA]">
-                {routine
-                  ? `${routine.selectedDate}${routine.trainerName ? ` • Personal ${routine.trainerName}` : ""}`
-                  : "Calendário inteligente e check-in"}
+              <p className="truncate text-xs text-[#A1A1AA]">
+                {routine?.trainerName
+                  ? `Personal ${routine.trainerName}`
+                  : "Agenda diária e hábitos"}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowHabitForm((v) => !v)}
-            className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#CDFA48] text-[#090909]"
-            aria-label="Adicionar hábito personalizado"
-          >
-            <Plus className="h-5 w-5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openRemindersWithPreset()}
+              aria-label="Configurar lembretes da rotina"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#2D302D] bg-[#181A19] text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/50 hover:text-[#CBEA77]"
+            >
+              <Bell className="h-4 w-4" />
+              {activeRemindersCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#CBEA77] px-1 text-[9px] font-bold text-[#0D0F0F]">
+                  {activeRemindersCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingHabit(null);
+                setShowAddSheet(true);
+              }}
+              aria-label="Adicionar à rotina"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-[#CBEA77] text-[#0D0F0F] transition-colors hover:bg-[#d6f189]"
+            >
+              <Plus className="h-5 w-5" strokeWidth={2.4} />
+            </button>
+          </div>
         </div>
       }
     >
-      <div className="space-y-4 py-3">
-        {/* Seletor Diária / Semanal / Mensal */}
-        <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/8 bg-[#171717] p-1">
-          {[
-            { id: "daily" as const, label: "Diária" },
-            { id: "weekly" as const, label: "Semanal" },
-            { id: "monthly" as const, label: "Mensal" },
-          ].map((m) => (
+      <div className="space-y-4">
+        {/* Controle Diária / Semanal / Mensal */}
+        <div
+          role="tablist"
+          aria-label="Visualização do calendário"
+          className="grid grid-cols-3 gap-1 rounded-full border border-[#2D302D] bg-[#181A19] p-1"
+        >
+          {(
+            [
+              { id: "daily", label: "Diária" },
+              { id: "weekly", label: "Semanal" },
+              { id: "monthly", label: "Mensal" },
+            ] as const
+          ).map((tab) => (
             <button
-              key={m.id}
+              key={tab.id}
+              role="tab"
               type="button"
-              onClick={() => setViewMode(m.id)}
-              className={`min-h-[40px] rounded-xl text-xs font-semibold transition-colors ${
-                viewMode === m.id
-                  ? "bg-[#CDFA48] text-[#090909]"
+              aria-selected={viewMode === tab.id}
+              onClick={() => setViewMode(tab.id)}
+              className={`min-h-[38px] rounded-full text-xs font-bold transition-colors ${
+                viewMode === tab.id
+                  ? "bg-[#CBEA77] text-[#0D0F0F]"
                   : "text-[#A1A1AA] hover:text-[#F5F5F5]"
               }`}
             >
-              {m.label}
+              {tab.label}
             </button>
           ))}
         </div>
 
         {pendingOfflineCount > 0 && (
-          <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+          <div className="flex items-center gap-2 rounded-[14px] border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
             <WifiOff className="h-4 w-4 shrink-0" />
             {pendingOfflineCount} registro(s) aguardando sincronização offline.
           </div>
         )}
         {feedback && (
-          <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+          <div className="rounded-[14px] border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
             {feedback}
           </div>
         )}
         {error && (
-          <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+          <div className="rounded-[14px] border border-rose-400/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
             {error}
           </div>
         )}
 
         {loading && !routine ? (
-          <div className="space-y-3">
-            <div className="h-28 animate-pulse rounded-2xl bg-[#171717]" />
-            <div className="h-44 animate-pulse rounded-2xl bg-[#171717]" />
+          <div className="space-y-4">
+            <div className="h-32 animate-pulse rounded-[18px] bg-[#181A19]" />
+            <div className="h-24 animate-pulse rounded-[18px] bg-[#181A19]" />
+            <div className="h-44 animate-pulse rounded-[20px] bg-[#181A19]" />
+            <div className="h-24 animate-pulse rounded-[18px] bg-[#181A19]" />
           </div>
         ) : routine ? (
           <>
-            {/* Hero Progresso do Dia (inspirado na ref 1) */}
-            <Card className="border-[#CDFA48]/25 bg-gradient-to-br from-[#232b12] via-[#171717] to-[#121212] p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#CDFA48]">
-                    Progresso de {routine.selectedDate === routine.todayDate ? "Hoje" : routine.selectedDate}
-                  </span>
-                  <p className="mt-1 text-3xl font-extrabold tabular-nums text-[#F5F5F5]">
-                    {routine.dailyProgress.percent}%
-                  </p>
-                  <p className="text-xs text-[#A1A1AA]">
-                    {routine.dailyProgress.completedCount} de {routine.dailyProgress.totalCount} atividades concluídas
-                  </p>
-                </div>
+            {/* Banner com mascote ilustrado e progresso dinâmico */}
+            <RoutineMascotBanner
+              completedCount={routine.dailyProgress.completedCount}
+              totalCount={routine.dailyProgress.totalCount}
+              percent={routine.dailyProgress.percent}
+              isToday={routine.selectedDate === routine.todayDate}
+            />
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDate(shiftIsoDate(routine.selectedDate, -1))}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#242424] text-[#F5F5F5]"
-                    aria-label="Dia anterior"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDate(shiftIsoDate(routine.selectedDate, 1))}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#242424] text-[#F5F5F5]"
-                    aria-label="Próximo dia"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <div className="mt-3">
-                <ProgressBar value={routine.dailyProgress.percent} />
-              </div>
-            </Card>
+            {/* Calendário (Diária 7d / Semanal / Mensal) */}
+            <RoutineCalendar
+              viewMode={viewMode}
+              todayDate={routine.todayDate}
+              selectedDate={routine.selectedDate}
+              weeklyCalendar={routine.weeklyCalendar}
+              monthlyCalendar={routine.monthlyCalendar}
+              onSelectDate={(d) => setSelectedDate(d)}
+              onOpenDailyDate={(d) => {
+                setSelectedDate(d);
+                setViewMode("daily");
+              }}
+            />
 
-            {/* Formulário de Novo Hábito Personalizado */}
-            {showHabitForm && (
-              <Card className="space-y-3 border-[#CDFA48]/30 p-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-[#F5F5F5]">
-                    Novo hábito / meta pessoal
+            {viewMode === "daily" && (
+              <>
+                {/* Treino do dia (atleta fotográfico sobrepondo borda superior) */}
+                <RoutineWorkoutCard
+                  card={routine.workoutCard}
+                  isToday={routine.selectedDate === routine.todayDate}
+                  onConfigureReminder={() =>
+                    openRemindersWithPreset({
+                      activityType: "WORKOUT",
+                      title: routine.workoutCard.dayLabel,
+                      suggestedTime: "07:00",
+                    })
+                  }
+                />
+
+                {/* Outras atividades (componente reutilizável) */}
+                <section aria-labelledby="other-activities-heading" className="space-y-3 pt-1">
+                  <h2
+                    id="other-activities-heading"
+                    className="text-[17px] font-bold tracking-tight text-[#F5F5F5]"
+                  >
+                    Outras atividades
                   </h2>
-                  <button
-                    type="button"
-                    onClick={() => setShowHabitForm(false)}
-                    className="text-[#A1A1AA]"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-                <form onSubmit={handleCreateHabit} className="space-y-2.5">
-                  <Input
-                    value={habitTitle}
-                    onChange={(e) => setHabitTitle(e.target.value)}
-                    placeholder="Ex.: Alongamento 10 min ou Ler 15 páginas"
-                    required
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <Input
-                      value={habitTime}
-                      onChange={(e) => setHabitTime(e.target.value)}
-                      placeholder="Horário (ex.: 20:00)"
+
+                  <div className="space-y-3">
+                    {/* Hidratação */}
+                    <RoutineActivityCard
+                      icon={<Droplet className="h-5 w-5 text-sky-400" />}
+                      title="Hidratação"
+                      subtitle={`${formatMlPt(routine.hydrationCard.todayMl)} / ${formatMlPt(routine.hydrationCard.targetMl)} ml · ${
+                        routine.hydrationCard.remainingMl > 0
+                          ? `Faltam ${formatMlPt(routine.hydrationCard.remainingMl)} ml`
+                          : "Meta atingida!"
+                      }`}
+                      backdrop="hidratacao"
+                      progressPercent={routine.hydrationCard.percent}
+                      progressLabel={`${routine.hydrationCard.percent}%`}
+                      cardHref="/app/hidratacao"
+                      secondaryTopAction={{
+                        label: addingWater ? "..." : "+250 ml",
+                        disabled: addingWater,
+                        onClick: () => void handleQuickWater250(),
+                      }}
+                      onReminderClick={() =>
+                        openRemindersWithPreset({
+                          activityType: "HYDRATION",
+                          title: "Hidratação",
+                        })
+                      }
+                      reminderAriaLabel="Configurar lembrete de hidratação"
                     />
-                    <Input
-                      value={habitDesc}
-                      onChange={(e) => setHabitDesc(e.target.value)}
-                      placeholder="Observação opcional"
+
+                    {/* Check-in diário e sono (consolidado em um único card) */}
+                    <RoutineActivityCard
+                      icon={<Heart className="h-5 w-5 text-[#CBEA77]" />}
+                      title="Check-in diário e sono"
+                      subtitle={
+                        routine.todayCheckIn
+                          ? `Disposição ${routine.todayCheckIn.energyLevel}/5 · Sono ${routine.todayCheckIn.sleepHours ?? "—"}h (${routine.todayCheckIn.sleepQuality}/5)`
+                          : "Humor, sono, disposição e recuperação muscular"
+                      }
+                      backdrop="sono"
+                      primaryAction={{
+                        label: routine.todayCheckIn ? "Editar" : "Fazer",
+                        onClick: () => setShowCheckIn(true),
+                      }}
+                      onReminderClick={() =>
+                        openRemindersWithPreset({
+                          activityType: "SLEEP",
+                          title: "Hora de dormir",
+                          suggestedTime: "22:30",
+                        })
+                      }
+                      reminderAriaLabel="Configurar lembrete de hora de dormir"
                     />
+
+                    {/* Atividades adicionais (corrida, avaliações, consultas, hábitos personalizados) */}
+                    {extraActivities.map((activity) => {
+                      const icon =
+                        activity.category === "RUNNING" ? (
+                          <Footprints className="h-5 w-5 text-[#CBEA77]" />
+                        ) : activity.category === "BODY_WEIGHING" ? (
+                          <Scale className="h-5 w-5 text-[#CBEA77]" />
+                        ) : activity.category === "PHYSICAL_ASSESSMENT" ||
+                          activity.category === "REASSESSMENT" ||
+                          activity.category === "CONSULTATION" ? (
+                          <Stethoscope className="h-5 w-5 text-emerald-400" />
+                        ) : (
+                          <CalendarDays className="h-5 w-5 text-[#F5F5F5]" />
+                        );
+
+                      const isPersonalHabit =
+                        Boolean(activity.canToggle) && Boolean(activity.scheduledItemId);
+
+                      return (
+                        <RoutineActivityCard
+                          key={activity.id}
+                          icon={icon}
+                          title={activity.title}
+                          subtitle={activity.subtitle}
+                          status={activity.status}
+                          timeLabel={activity.timeLabel}
+                          primaryAction={
+                            isPersonalHabit
+                              ? {
+                                  label: activity.completed ? "Desfazer" : "Concluir",
+                                  disabled: busyId === activity.scheduledItemId,
+                                  onClick: () =>
+                                    void handleUpdateStatus(
+                                      activity,
+                                      activity.completed ? "PENDING" : "COMPLETED",
+                                    ),
+                                }
+                              : {
+                                  label: "Abrir",
+                                  href: activity.href,
+                                }
+                          }
+                          onReminderClick={
+                            isPersonalHabit && activity.scheduledItemId
+                              ? () =>
+                                  openRemindersWithPreset({
+                                    activityType: "HABIT",
+                                    targetRefType: "ROUTINE_HABIT",
+                                    targetRefId: activity.scheduledItemId,
+                                    title: activity.title,
+                                    suggestedTime: activity.timeLabel,
+                                  })
+                              : undefined
+                          }
+                          footerSlot={
+                            isPersonalHabit && activity.scheduledItemId ? (
+                              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#2D302D]/70 pt-2">
+                                {!activity.completed && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleUpdateStatus(
+                                        activity,
+                                        "RESCHEDULED",
+                                        shiftIsoDate(routine.selectedDate, 1),
+                                      )
+                                    }
+                                    className="rounded-full bg-[#222422] px-2.5 py-1 text-[10px] font-medium text-[#D4D4D8] hover:bg-[#2c2f2c]"
+                                  >
+                                    Adiar +1d
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingHabit({
+                                      id: activity.scheduledItemId!,
+                                      title: activity.title,
+                                      description:
+                                        activity.subtitle === "Compromisso agendado na rotina"
+                                          ? ""
+                                          : activity.subtitle,
+                                      scheduledDate: routine.selectedDate,
+                                      scheduledTime: activity.timeLabel ?? "",
+                                    });
+                                    setShowAddSheet(true);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-full bg-[#222422] px-2.5 py-1 text-[10px] font-medium text-[#D4D4D8] hover:bg-[#2c2f2c]"
+                                >
+                                  <Pencil className="h-2.5 w-2.5" />
+                                  Editar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteHabit(activity.scheduledItemId!)}
+                                  className="inline-flex items-center gap-1 rounded-full bg-rose-500/12 px-2.5 py-1 text-[10px] font-medium text-rose-300 hover:bg-rose-500/20"
+                                >
+                                  <Trash2 className="h-2.5 w-2.5" />
+                                  Excluir
+                                </button>
+                              </div>
+                            ) : undefined
+                          }
+                        />
+                      );
+                    })}
                   </div>
-                  <Button type="submit" fullWidth>
-                    Salvar hábito na rotina
-                  </Button>
-                </form>
-              </Card>
-            )}
+                </section>
 
-            {/* Visão Semanal */}
-            {(viewMode === "daily" || viewMode === "weekly") && (
-              <Card className="p-3">
-                <div className="grid grid-cols-7 gap-1.5">
-                  {routine.weeklyCalendar.map((day) => {
-                    const selected = day.localDate === routine.selectedDate;
-                    const dayNum = Number(day.localDate.slice(8, 10));
-                    return (
-                      <button
-                        key={day.localDate}
-                        type="button"
-                        onClick={() => setSelectedDate(day.localDate)}
-                        className={`flex min-h-[68px] flex-col items-center justify-between rounded-xl border py-2 transition-colors ${
-                          selected
-                            ? "border-[#CDFA48] bg-[#CDFA48]/14 text-[#F5F5F5]"
-                            : "border-white/6 bg-[#242424]/60 text-[#A1A1AA] hover:border-white/15"
-                        }`}
-                      >
-                        <span className="text-[10px] font-medium">
-                          {WEEKDAY_SHORT[day.dayOfWeek]}
-                        </span>
-                        <span className="text-sm font-bold tabular-nums text-[#F5F5F5]">
-                          {dayNum}
-                        </span>
-                        <div className="flex gap-1">
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              day.workoutDone ? "bg-[#CDFA48]" : "bg-white/15"
-                            }`}
-                          />
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              day.hydrationMet ? "bg-sky-400" : "bg-white/15"
-                            }`}
-                          />
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              day.checkInDone ? "bg-emerald-400" : "bg-white/15"
-                            }`}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </Card>
-            )}
-
-            {/* Visão Mensal com círculos de progresso (inspirado na ref 1) */}
-            {viewMode === "monthly" && (
-              <Card className="space-y-3 p-4">
-                <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDate(shiftIsoDate(routine.selectedDate, -30))}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#242424] text-[#F5F5F5]"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <div className="text-center">
-                    <h2 className="text-sm font-semibold capitalize text-[#F5F5F5]">
-                      {monthLabel(routine.monthlyCalendar.monthPrefix)}
-                    </h2>
-                    <p className="text-[11px] text-[#A1A1AA]">
-                      Média: {routine.monthlyCalendar.averageCompletionPercent}% • {routine.monthlyCalendar.activeDays} dia(s) ativos
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDate(shiftIsoDate(routine.selectedDate, 30))}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#242424] text-[#F5F5F5]"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-medium text-[#A1A1AA]">
-                  {WEEKDAY_SHORT.map((d) => (
-                    <span key={d}>{d}</span>
-                  ))}
-                </div>
-                <div className="grid grid-cols-7 gap-1.5">
-                  {Array.from({ length: monthFirstDow }).map((_, idx) => (
-                    <div key={`pad-${idx}`} />
-                  ))}
-                  {routine.monthlyCalendar.days.map((day) => {
-                    const dayNum = Number(day.localDate.slice(8, 10));
-                    const isSelected = day.localDate === routine.selectedDate;
-                    const bgClass =
-                      day.percent >= 80
-                        ? "bg-[#CDFA48] text-[#090909]"
-                        : day.percent >= 40
-                          ? "bg-[#CDFA48]/35 text-[#F5F5F5]"
-                          : day.completedCount > 0
-                            ? "bg-emerald-500/25 text-emerald-100"
-                            : "bg-[#242424] text-[#A1A1AA]";
-                    return (
-                      <button
-                        key={day.localDate}
-                        type="button"
-                        onClick={() => {
-                          setSelectedDate(day.localDate);
-                          setViewMode("daily");
-                        }}
-                        className={`flex h-10 w-full flex-col items-center justify-center rounded-full text-xs font-bold tabular-nums transition-transform hover:scale-105 ${bgClass} ${
-                          isSelected ? "ring-2 ring-white" : ""
-                        }`}
-                      >
-                        {dayNum}
-                      </button>
-                    );
-                  })}
-                </div>
-              </Card>
-            )}
-
-            {/* Lista de Atividades Unificadas */}
-            <section className="space-y-2.5">
-              <h2 className="text-sm font-semibold text-[#F5F5F5]">
-                Atividades do dia
-              </h2>
-              {routine.activities.map((activity) => {
-                const st = statusMeta(activity.status);
-                const isCheckInRow = activity.category === "CHECK_IN";
-                return (
-                  <Card
-                    key={activity.id}
-                    className="space-y-2.5 border-white/8 bg-[#171717] p-3.5"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#242424]">
-                          {categoryIcon(activity.category)}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[#F5F5F5]">
-                            {activity.title}
-                          </p>
-                          <p className="text-xs text-[#A1A1AA]">
-                            {activity.subtitle}
-                          </p>
-                          <div className="mt-1 flex items-center gap-2 text-[11px]">
-                            <span className={`font-medium ${st.cls}`}>
-                              {st.label}
-                            </span>
-                            {activity.timeLabel && (
-                              <span className="inline-flex items-center gap-1 text-[#A1A1AA]">
-                                <Clock className="h-3 w-3" /> {activity.timeLabel}
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                {/* Refeições do plano (somente quando existe plano ativo válido na data) */}
+                {routine.mealPlanSection && routine.mealPlanSection.meals.length > 0 && (
+                  <section aria-labelledby="meal-plan-heading" className="space-y-3 pt-1">
+                    <div className="flex items-end justify-between gap-2">
+                      <div>
+                        <h2
+                          id="meal-plan-heading"
+                          className="text-[17px] font-bold tracking-tight text-[#F5F5F5]"
+                        >
+                          Refeições do plano
+                        </h2>
+                        <p className="text-xs text-[#A1A1AA]">
+                          {routine.mealPlanSection.planName} · Plano nutricional ativo
+                        </p>
                       </div>
-
-                      {activity.canToggle && activity.scheduledItemId ? (
-                        <button
-                          type="button"
-                          disabled={busyId === activity.scheduledItemId}
-                          onClick={() =>
-                            void handleUpdateStatus(
-                              activity,
-                              activity.completed ? "PENDING" : "COMPLETED",
-                            )
-                          }
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#242424]"
-                          aria-label={
-                            activity.completed
-                              ? "Marcar como pendente"
-                              : "Marcar como concluída"
-                          }
-                        >
-                          {activity.completed ? (
-                            <CheckCircle2 className="h-5 w-5 text-[#CDFA48]" />
-                          ) : (
-                            <Circle className="h-5 w-5 text-[#A1A1AA]" />
-                          )}
-                        </button>
-                      ) : isCheckInRow ? (
-                        <button
-                          type="button"
-                          onClick={() => setShowCheckIn((v) => !v)}
-                          className="rounded-xl bg-[#CDFA48]/15 px-3 py-2 text-xs font-semibold text-[#CDFA48]"
-                        >
-                          {activity.completed ? "Editar" : "Fazer"}
-                        </button>
-                      ) : (
-                        <Link
-                          href={activity.href}
-                          className="rounded-xl border border-white/10 bg-[#242424] px-3 py-2 text-xs font-semibold text-[#F5F5F5]"
-                        >
-                          Abrir
-                        </Link>
-                      )}
+                      <span className="shrink-0 text-sm font-bold tabular-nums text-[#F5F5F5]">
+                        {routine.mealPlanSection.completedCount}/
+                        {routine.mealPlanSection.totalCount}
+                      </span>
                     </div>
 
-                    {/* Ações rápidas para itens agendados (6 status + reagendamento) */}
-                    {activity.canToggle && activity.scheduledItemId && !activity.completed && (
-                      <div className="flex flex-wrap gap-1.5 border-t border-white/6 pt-2">
-                        <button
-                          type="button"
-                          onClick={() => void handleUpdateStatus(activity, "IN_PROGRESS")}
-                          className="rounded-lg bg-sky-500/12 px-2.5 py-1 text-[11px] font-medium text-sky-200"
-                        >
-                          Em andamento
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleUpdateStatus(activity, "PARTIALLY_COMPLETED")
-                          }
-                          className="rounded-lg bg-amber-500/12 px-2.5 py-1 text-[11px] font-medium text-amber-200"
-                        >
-                          Parcial
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleUpdateStatus(
-                              activity,
-                              "RESCHEDULED",
-                              shiftIsoDate(routine.selectedDate, 1),
-                            )
-                          }
-                          className="rounded-lg bg-violet-500/12 px-2.5 py-1 text-[11px] font-medium text-violet-200"
-                        >
-                          Reagendar +1d
-                        </button>
-                      </div>
-                    )}
-                  </Card>
-                );
-              })}
-            </section>
-
-            {/* Check-in Diário e Sono */}
-            <section id="checkin" className="space-y-2.5">
-              <Card className="p-4">
-                <button
-                  type="button"
-                  onClick={() => setShowCheckIn((v) => !v)}
-                  className="flex w-full items-center justify-between text-left"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15">
-                      <HeartPulse className="h-4 w-4 text-emerald-400" />
+                    <div className="space-y-3">
+                      {routine.mealPlanSection.meals.map((meal) => {
+                        const mealBackdrop = resolveMealBackdrop(meal.slotType, meal.title);
+                        return (
+                          <RoutineActivityCard
+                            key={meal.id}
+                            icon={<Utensils className="h-5 w-5 text-[#F5F5F5]" />}
+                            title={meal.title}
+                            status={meal.status}
+                            timeLabel={
+                              meal.loggedTime
+                                ? `Registrada às ${meal.loggedTime}`
+                                : meal.scheduledTime
+                            }
+                            backdrop={mealBackdrop}
+                            cardHref={meal.href}
+                            onBeforeNavigate={rememberScrollPosition}
+                            primaryAction={{
+                              label: meal.completed ? "Ver registro" : "Registrar",
+                              href: meal.href,
+                            }}
+                            onReminderClick={() =>
+                              openRemindersWithPreset({
+                                activityType: "MEAL",
+                                targetRefType: "MEAL_PLAN_MEAL",
+                                targetRefId: meal.id,
+                                title: meal.title,
+                                suggestedTime: meal.scheduledTime,
+                              })
+                            }
+                            reminderAriaLabel={`Configurar lembrete para ${meal.title}`}
+                          />
+                        );
+                      })}
                     </div>
-                    <div>
-                      <h2 className="text-sm font-semibold text-[#F5F5F5]">
-                        Check-in diário & Sono
-                      </h2>
-                      <p className="text-xs text-[#A1A1AA]">
-                        {routine.todayCheckIn
-                          ? "Registrado — toque para atualizar"
-                          : "Registre disposição, sono e recuperação muscular"}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge tone={routine.todayCheckIn ? "accent" : "neutral"}>
-                    {routine.todayCheckIn ? "Feito" : "Pendente"}
-                  </Badge>
-                </button>
-
-                {showCheckIn && (
-                  <form onSubmit={handleSaveCheckIn} className="mt-4 space-y-3 border-t border-white/8 pt-4">
-                    <ScaleSelector label="Como está se sentindo (Humor)" value={mood} onChange={setMood} />
-                    <ScaleSelector label="Nível de disposição" value={energyLevel} onChange={setEnergyLevel} />
-                    <ScaleSelector label="Qualidade do sono" value={sleepQuality} onChange={setSleepQuality} />
-                    <div className="space-y-1">
-                      <label className="text-xs text-[#F5F5F5]">Horas dormidas</label>
-                      <Input
-                        type="number"
-                        step="0.5"
-                        min="0"
-                        max="24"
-                        value={sleepHours}
-                        onChange={(e) => setSleepHours(e.target.value)}
-                        placeholder="Ex.: 7.5"
-                      />
-                    </div>
-                    <ScaleSelector label="Nível de cansaço (1 baixo, 5 alto)" value={fatigueLevel} onChange={setFatigueLevel} />
-                    <ScaleSelector label="Recuperação muscular" value={muscleRecovery} onChange={setMuscleRecovery} />
-                    <ScaleSelector label="Motivação para treinar" value={motivationLevel} onChange={setMotivationLevel} />
-                    <Input
-                      value={checkInNotes}
-                      onChange={(e) => setCheckInNotes(e.target.value)}
-                      placeholder="Observações opcionais (não altera seus treinos automaticamente)"
-                    />
-                    <label className="flex items-center gap-2 text-xs text-[#A1A1AA]">
-                      <input
-                        type="checkbox"
-                        checked={shareWithTrainer}
-                        onChange={(e) => setShareWithTrainer(e.target.checked)}
-                        className="h-4 w-4 accent-[#CDFA48]"
-                      />
-                      Compartilhar este check-in com meu personal trainer
-                    </label>
-                    <Button type="submit" fullWidth disabled={savingCheckIn}>
-                      {savingCheckIn ? "Salvando..." : "Salvar check-in"}
-                    </Button>
-                  </form>
+                  </section>
                 )}
-              </Card>
-            </section>
 
-            {/* Extensões futuras */}
-            <Card className="space-y-2 border-dashed border-white/10 bg-[#121212] p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
-                Preparado para futuras fases
-              </p>
-              <div className="space-y-2">
-                {routine.futureHabitPlaceholders.map((p) => (
-                  <div
-                    key={p.key}
-                    className="flex items-start gap-2.5 text-xs text-[#A1A1AA]"
-                  >
-                    {p.key === "nutrition" ? (
-                      <Utensils className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#CDFA48]/70" />
-                    ) : (
-                      <Moon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400/70" />
-                    )}
-                    <div>
-                      <p className="font-medium text-[#F5F5F5]/90">{p.title}</p>
-                      <p>{p.description}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
+                {/* Nota discreta de sono */}
+                <p className="flex items-center justify-center gap-1.5 pt-2 text-[11px] text-[#A1A1AA]">
+                  <Moon className="h-3.5 w-3.5" />
+                  <span>Sono · Registro manual no check-in</span>
+                </p>
+              </>
+            )}
           </>
         ) : null}
       </div>
+
+      {/* Modais / Drawers */}
+      {routine && (
+        <>
+          <RoutineCheckInModal
+            open={showCheckIn}
+            selectedDate={routine.selectedDate}
+            mood={mood}
+            setMood={setMood}
+            energyLevel={energyLevel}
+            setEnergyLevel={setEnergyLevel}
+            sleepQuality={sleepQuality}
+            setSleepQuality={setSleepQuality}
+            sleepHours={sleepHours}
+            setSleepHours={setSleepHours}
+            fatigueLevel={fatigueLevel}
+            setFatigueLevel={setFatigueLevel}
+            muscleRecovery={muscleRecovery}
+            setMuscleRecovery={setMuscleRecovery}
+            motivationLevel={motivationLevel}
+            setMotivationLevel={setMotivationLevel}
+            checkInNotes={checkInNotes}
+            setCheckInNotes={setCheckInNotes}
+            shareWithTrainer={shareWithTrainer}
+            setShareWithTrainer={setShareWithTrainer}
+            saving={savingCheckIn}
+            onSubmit={handleSaveCheckIn}
+            onClose={() => setShowCheckIn(false)}
+          />
+
+          <RoutineAddSheet
+            key={`add-${showAddSheet}-${editingHabit?.id ?? "new"}-${routine.selectedDate}`}
+            open={showAddSheet}
+            defaultDate={routine.selectedDate}
+            hasActiveMealPlan={Boolean(routine.mealPlanSection)}
+            editingHabit={editingHabit}
+            onClose={() => {
+              setShowAddSheet(false);
+              setEditingHabit(null);
+            }}
+            onSaveHabit={handleSaveHabit}
+            onOpenReminders={() => openRemindersWithPreset()}
+          />
+        </>
+      )}
+
+      <RoutineRemindersDrawer
+        key={`rem-${showReminders}-${reminderPreset?.activityType ?? "none"}-${reminderPreset?.targetRefId ?? ""}`}
+        open={showReminders}
+        preset={reminderPreset}
+        onClose={() => {
+          setShowReminders(false);
+          setReminderPreset(null);
+        }}
+        onChanged={(count) => setActiveRemindersCount(count)}
+      />
     </StudentShell>
+  );
+}
+
+export default function StudentRoutinePage() {
+  return (
+    <Suspense
+      fallback={
+        <StudentShell>
+          <div className="space-y-4 py-2">
+            <div className="h-32 animate-pulse rounded-[18px] bg-[#181A19]" />
+            <div className="h-24 animate-pulse rounded-[18px] bg-[#181A19]" />
+            <div className="h-44 animate-pulse rounded-[20px] bg-[#181A19]" />
+          </div>
+        </StudentShell>
+      }
+    >
+      <StudentRoutineContent />
+    </Suspense>
   );
 }

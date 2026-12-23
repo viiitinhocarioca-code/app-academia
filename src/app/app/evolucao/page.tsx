@@ -239,11 +239,19 @@ export default function StudentEvolutionPage() {
   return (
     <StudentShell
       header={
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h1 className="text-lg font-bold text-[#F5F5F5]">Evolução Real</h1>
-          <Link href="/app/historico" className="text-xs font-medium text-[#CDFA48]">
-            Histórico
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/app/evolucao-corporal"
+              className="text-xs font-semibold text-[#CDFA48]"
+            >
+              Corporal
+            </Link>
+            <Link href="/app/historico" className="text-xs font-medium text-[#A1A1AA]">
+              Histórico
+            </Link>
+          </div>
         </div>
       }
     >

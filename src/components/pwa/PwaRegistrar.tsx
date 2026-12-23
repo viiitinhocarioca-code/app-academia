@@ -9,6 +9,44 @@ export function PwaRegistrar() {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
 
+    // Em desenvolvimento, remove qualquer SW antigo e limpa caches para evitar chunks obsoletos do Turbopack
+    if (process.env.NODE_ENV !== "production") {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      Promise.all([
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => Promise.all(regs.map((r) => r.unregister()))),
+        "caches" in window
+          ? window.caches
+              .keys()
+              .then((keys) =>
+                Promise.all(
+                  keys
+                    .filter((k) => k.startsWith("apexfit-shell-"))
+                    .map((k) => window.caches.delete(k)),
+                ),
+              )
+          : Promise.resolve([]),
+      ])
+        .then(() => {
+          if (hadController) {
+            const flagKey = "apexfit_dev_sw_cleared";
+            try {
+              if (!sessionStorage.getItem(flagKey)) {
+                sessionStorage.setItem(flagKey, "1");
+                window.location.reload();
+              }
+            } catch {
+              // noop
+            }
+          }
+        })
+        .catch(() => {
+          // noop
+        });
+      return;
+    }
+
     let cancelled = false;
 
     navigator.serviceWorker

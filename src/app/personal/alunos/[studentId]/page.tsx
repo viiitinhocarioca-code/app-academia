@@ -7,15 +7,21 @@ import {
   CheckCircle2,
   ClipboardPlus,
   Copy,
+  Download,
   Edit3,
   Send,
   TrendingUp,
 } from "lucide-react";
+import {
+  buildProtocolHistoryCsv,
+  type ProtocolHistoryReport,
+} from "@/modules/workouts/protocol-history";
 import { TrainerShell } from "@/components/layout/TrainerShell";
 import { TrainerAuthPrompt } from "@/components/trainer/TrainerAuthGate";
 import { StudentAssessmentManager } from "@/components/trainer/StudentAssessmentManager";
 import { StudentCheckInsAndHydrationCard } from "@/components/trainer/StudentCheckInsAndHydrationCard";
 import { StudentRunningScheduleCard } from "@/components/trainer/StudentRunningScheduleCard";
+import { ProBodyEvolutionCard } from "@/components/shared/ProBodyEvolutionCard";
 import { Badge, Button, Card, Input } from "@/components/ui/primitives";
 
 interface StudentDetailResponse {
@@ -64,6 +70,7 @@ interface StudentDetailResponse {
     exerciseName: string;
     points: Array<{ date: string; maxLoadKg: number; totalVolumeKg: number }>;
   }>;
+  protocolReport?: ProtocolHistoryReport;
 }
 
 export default function PersonalStudentDetailPage({
@@ -84,6 +91,7 @@ export default function PersonalStudentDetailPage({
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [selectedReportExKey, setSelectedReportExKey] = useState<string>("");
 
   const loadDetail = useCallback(async () => {
     const res = await fetch(`/api/trainer/students/${studentId}`, {
@@ -489,8 +497,133 @@ export default function PersonalStudentDetailPage({
               </div>
             </Card>
 
+            {detail.protocolReport && (
+              <Card padding="lg" className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-semibold text-[#F5F5F5]">
+                      Relatório de Cargas e Protocolo
+                    </h2>
+                    <p className="text-xs text-[#A1A1AA]">
+                      Prescrito × realizado, frequência semanal e evolução por série
+                    </p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() => {
+                      if (!detail.protocolReport) return;
+                      const csv = buildProtocolHistoryCsv(detail.protocolReport);
+                      const blob = new Blob([csv], {
+                        type: "text/csv;charset=utf-8;",
+                      });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `relatorio-cargas-${studentId}.csv`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      URL.revokeObjectURL(url);
+                    }}
+                  >
+                    <Download className="h-4 w-4" />
+                    Exportar CSV
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-xs">
+                  <div className="rounded-[12px] bg-[#242424] p-3">
+                    <p className="text-[#A1A1AA]">Sessões</p>
+                    <p className="mt-0.5 text-base font-bold tabular-nums text-[#F5F5F5]">
+                      {detail.protocolReport.prescriptionVsExecution.completedSessions} compl. /{" "}
+                      {detail.protocolReport.prescriptionVsExecution.partialSessions} parc.
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] bg-[#242424] p-3">
+                    <p className="text-[#A1A1AA]">Séries</p>
+                    <p className="mt-0.5 text-base font-bold tabular-nums text-[#CDFA48]">
+                      {detail.protocolReport.prescriptionVsExecution.completedSetsTotal}/
+                      {detail.protocolReport.prescriptionVsExecution.prescribedSetsTotal}
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] bg-[#242424] p-3">
+                    <p className="text-[#A1A1AA]">Ex. parciais/pulados</p>
+                    <p className="mt-0.5 text-base font-bold tabular-nums text-[#F5F5F5]">
+                      {detail.protocolReport.prescriptionVsExecution.partialExercisesTotal} /{" "}
+                      {detail.protocolReport.prescriptionVsExecution.skippedExercisesTotal}
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] bg-[#242424] p-3">
+                    <p className="text-[#A1A1AA]">Volume comparável</p>
+                    <p className="mt-0.5 text-base font-bold tabular-nums text-[#F5F5F5]">
+                      {Math.round(
+                        detail.protocolReport.prescriptionVsExecution.comparableVolumeKg,
+                      ).toLocaleString("pt-BR")}{" "}
+                      kg
+                    </p>
+                  </div>
+                </div>
+
+                {detail.protocolReport.exerciseProgressions.length > 0 && (() => {
+                  const progs = detail.protocolReport!.exerciseProgressions;
+                  const activeProg =
+                    progs.find((p) => p.exerciseKey === selectedReportExKey) ?? progs[0];
+                  return (
+                    <div className="space-y-2.5">
+                      <select
+                        value={activeProg.exerciseKey}
+                        onChange={(e) => setSelectedReportExKey(e.target.value)}
+                        className="min-h-[42px] w-full rounded-[12px] border border-white/10 bg-[#242424] px-3 text-xs text-[#F5F5F5]"
+                      >
+                        {progs.map((p) => (
+                          <option key={p.exerciseKey} value={p.exerciseKey}>
+                            {p.exerciseName} ({p.equipment}) — {p.sessionsCount} sessão(ões)
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="overflow-x-auto rounded-[12px] border border-white/10 bg-[#171717]">
+                        <table className="w-full text-left text-xs">
+                          <thead className="border-b border-white/10 text-[#A1A1AA]">
+                            <tr>
+                              <th className="px-3 py-2 font-medium">Sem.</th>
+                              <th className="px-3 py-2 font-medium">Data</th>
+                              <th className="px-2 py-2 text-right font-medium">Série</th>
+                              <th className="px-2 py-2 text-right font-medium">Carga</th>
+                              <th className="px-3 py-2 text-right font-medium">Reps</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/[0.06] tabular-nums text-[#F5F5F5]">
+                            {activeProg.sessions.flatMap((sess) =>
+                              sess.sets.map((st) => (
+                                <tr key={`${sess.sessionId}-${st.setNumber}`}>
+                                  <td className="px-3 py-2 text-[#A1A1AA]">{sess.weekNumber}</td>
+                                  <td className="px-3 py-2">
+                                    {sess.date.slice(8, 10)}/{sess.date.slice(5, 7)}
+                                  </td>
+                                  <td className="px-2 py-2 text-right text-[#A1A1AA]">
+                                    {st.setNumber}
+                                  </td>
+                                  <td className="px-2 py-2 text-right font-semibold text-[#CDFA48]">
+                                    {st.loadKg.toLocaleString("pt-BR")} kg
+                                  </td>
+                                  <td className="px-3 py-2 text-right">{st.reps}</td>
+                                </tr>
+                              )),
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </Card>
+            )}
+
             <StudentCheckInsAndHydrationCard studentId={studentId} />
             <StudentRunningScheduleCard studentId={studentId} />
+            <ProBodyEvolutionCard role="TRAINER" studentId={studentId} />
             <StudentAssessmentManager studentId={studentId} />
           </div>
         </div>

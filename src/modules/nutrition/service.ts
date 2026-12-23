@@ -17,13 +17,19 @@ import { updateHydrationGoal } from "@/modules/hydration/service";
 import { createNotification } from "@/modules/notifications/service";
 import { assertNutritionistOwnsPatient, HttpError } from "@/modules/tenant/guard";
 import {
+  allowsStudentGramAdjustment,
   buildShoppingListFromEntries,
   checkFoodSafetyWarnings,
+  computeNutritionTotals,
   validateMealPlanRules,
+  validatePlateAgainstActiveMeal,
   type MealConfigSpec,
+  type MealLogItemSpec,
+  type NutritionTotals,
   type ShoppingCategoryKey,
   type ShoppingListItemDTO,
 } from "./calculator";
+import { getMonthDateRange, getWeekDateRange } from "@/lib/timezone";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -483,6 +489,13 @@ export async function publishMealPlan(
     existing.publishedAt !== null,
   );
 
+  try {
+    const { reconcileMealPlanReminders } = await import("@/modules/reminders/service");
+    await reconcileMealPlanReminders(updated.studentId);
+  } catch (remErr) {
+    console.warn("[RECONCILE_MEAL_REMINDERS_WARNING]", remErr);
+  }
+
   await recordAuditLog({
     actorUserId,
     action: "MEAL_PLAN_PUBLISHED",
@@ -594,6 +607,176 @@ export async function createMealPlanTemplate(
 
 // ─── Área Alimentar do Aluno & Lista de Compras ──────────────────
 
+async function hydrateMealConfigWithFoodItems(config: MealConfigSpec): Promise<MealConfigSpec> {
+  const ids = new Set<string>();
+  for (const it of config.fixedItems ?? []) {
+    if (it.foodItemId) ids.add(it.foodItemId);
+    for (const sub of it.substitutions ?? []) {
+      if (sub.foodItemId) ids.add(sub.foodItemId);
+    }
+  }
+  for (const opt of config.options ?? []) {
+    for (const it of opt.items) {
+      if (it.foodItemId) ids.add(it.foodItemId);
+      for (const sub of it.substitutions ?? []) {
+        if (sub.foodItemId) ids.add(sub.foodItemId);
+      }
+    }
+  }
+  for (const grp of config.groups ?? []) {
+    for (const opt of grp.options) {
+      if (opt.foodItemId) ids.add(opt.foodItemId);
+    }
+  }
+
+  if (ids.size === 0) return config;
+
+  const foods = await db.foodItem.findMany({
+    where: { id: { in: Array.from(ids) } },
+  });
+  if (foods.length === 0) return config;
+
+  const map = new Map(foods.map((f) => [f.id, f]));
+
+  const enrichFixed = <
+    T extends {
+      foodItemId?: string;
+      foodSlug?: string | null;
+      energyKcalPer100g?: number;
+      carbsPer100g?: number;
+      proteinPer100g?: number;
+      fatPer100g?: number;
+      fiberPer100g?: number;
+      preparationState?: string;
+      imageUrl?: string | null;
+      substitutions?: Array<{
+        foodItemId: string;
+        foodSlug?: string | null;
+        name: string;
+        equivalentGrams: number;
+        unitLabel?: string;
+        preparationState?: string;
+        imageUrl?: string | null;
+        imageKey?: string | null;
+        energyKcalPer100g?: number;
+        carbsPer100g?: number;
+        proteinPer100g?: number;
+        fatPer100g?: number;
+        fiberPer100g?: number;
+      }>;
+    },
+  >(
+    it: T,
+  ): T => {
+    const f = it.foodItemId ? map.get(it.foodItemId) : undefined;
+    const enrichedSubs = it.substitutions?.map((sub) => {
+      const sf = map.get(sub.foodItemId);
+      if (!sf) return sub;
+      return {
+        ...sub,
+        foodSlug: sub.foodSlug ?? sf.slug,
+        preparationState: sub.preparationState ?? sf.preparationState,
+        imageUrl: sub.imageUrl ?? sf.imageUrl,
+        energyKcalPer100g: sub.energyKcalPer100g ?? sf.energyKcal,
+        carbsPer100g: sub.carbsPer100g ?? sf.carbsGrams,
+        proteinPer100g: sub.proteinPer100g ?? sf.proteinGrams,
+        fatPer100g: sub.fatPer100g ?? sf.fatGrams,
+        fiberPer100g: sub.fiberPer100g ?? (sf.fiberGrams ?? undefined),
+      };
+    });
+    return {
+      ...it,
+      foodSlug: it.foodSlug ?? f?.slug ?? null,
+      preparationState: it.preparationState ?? f?.preparationState,
+      imageUrl: it.imageUrl ?? f?.imageUrl,
+      energyKcalPer100g: it.energyKcalPer100g ?? f?.energyKcal,
+      carbsPer100g: it.carbsPer100g ?? f?.carbsGrams,
+      proteinPer100g: it.proteinPer100g ?? f?.proteinGrams,
+      fatPer100g: it.fatPer100g ?? f?.fatGrams,
+      fiberPer100g: it.fiberPer100g ?? (f?.fiberGrams ?? undefined),
+      substitutions: enrichedSubs,
+    };
+  };
+
+  return {
+    ...config,
+    fixedItems: config.fixedItems?.map(enrichFixed),
+    options: config.options?.map((opt) => ({
+      ...opt,
+      items: opt.items.map(enrichFixed),
+    })),
+    groups: config.groups?.map((grp) => ({
+      ...grp,
+      options: grp.options.map((opt) => {
+        const f = map.get(opt.foodItemId);
+        if (!f) return opt;
+        return {
+          ...opt,
+          foodSlug: opt.foodSlug ?? f.slug,
+          preparationState: opt.preparationState ?? f.preparationState,
+          imageUrl: opt.imageUrl ?? f.imageUrl,
+          energyKcalPer100g: opt.energyKcalPer100g ?? f.energyKcal,
+          carbsPer100g: opt.carbsPer100g ?? f.carbsGrams,
+          proteinPer100g: opt.proteinPer100g ?? f.proteinGrams,
+          fatPer100g: opt.fatPer100g ?? f.fatGrams,
+          fiberPer100g: opt.fiberPer100g ?? (f.fiberGrams ?? undefined),
+        };
+      }),
+    })),
+  };
+}
+
+function sumMealLogTotals(
+  logs: Array<{
+    status?: string | null;
+    consumedTotalsJson?: unknown;
+    itemsJson?: unknown;
+  }>,
+): NutritionTotals {
+  let grams = 0;
+  let energyKcal = 0;
+  let carbsGrams = 0;
+  let proteinGrams = 0;
+  let fatGrams = 0;
+  let fiberGrams = 0;
+  let hasCompleteComposition = false;
+
+  for (const log of logs) {
+    if (log.status === "SKIPPED" || log.status === "BUILDING" || log.status === "PENDING") {
+      continue;
+    }
+    const stored = log.consumedTotalsJson as NutritionTotals | null | undefined;
+    if (stored && typeof stored.grams === "number") {
+      grams += stored.grams;
+      energyKcal += stored.energyKcal || 0;
+      carbsGrams += stored.carbsGrams || 0;
+      proteinGrams += stored.proteinGrams || 0;
+      fatGrams += stored.fatGrams || 0;
+      fiberGrams += stored.fiberGrams || 0;
+      if (stored.hasCompleteComposition) hasCompleteComposition = true;
+    } else if (Array.isArray(log.itemsJson)) {
+      const calc = computeNutritionTotals(log.itemsJson as MealLogItemSpec[], "consumed");
+      grams += calc.grams;
+      energyKcal += calc.energyKcal;
+      carbsGrams += calc.carbsGrams;
+      proteinGrams += calc.proteinGrams;
+      fatGrams += calc.fatGrams;
+      fiberGrams += calc.fiberGrams;
+      if (calc.hasCompleteComposition) hasCompleteComposition = true;
+    }
+  }
+
+  return {
+    grams: Number(grams.toFixed(1)),
+    energyKcal: Number(energyKcal.toFixed(1)),
+    carbsGrams: Number(carbsGrams.toFixed(1)),
+    proteinGrams: Number(proteinGrams.toFixed(1)),
+    fatGrams: Number(fatGrams.toFixed(1)),
+    fiberGrams: Number(fiberGrams.toFixed(1)),
+    hasCompleteComposition,
+  };
+}
+
 export async function getStudentNutritionOverview(
   studentId: string,
   selectedDateParam?: string,
@@ -609,45 +792,89 @@ export async function getStudentNutritionOverview(
       ? selectedDateParam
       : todayDate;
 
-  const [activeLink, activePlan, dayLogs, recentLogs, shoppingLists, appointments] =
-    await Promise.all([
-      db.nutritionistPatient.findFirst({
-        where: { studentId, status: "ACTIVE" },
-        include: {
-          nutritionist: {
-            include: { user: { select: { name: true } } },
-          },
+  const [
+    activeLink,
+    activePlan,
+    dayLogs,
+    recentLogs,
+    favorites,
+    shoppingLists,
+    appointments,
+  ] = await Promise.all([
+    db.nutritionistPatient.findFirst({
+      where: { studentId, status: "ACTIVE" },
+      include: {
+        nutritionist: {
+          include: { user: { select: { name: true } } },
         },
-      }),
-      db.mealPlan.findFirst({
-        where: { studentId, status: "PUBLISHED" },
-        orderBy: { publishedAt: "desc" },
-        include: { meals: { orderBy: { orderIndex: "asc" } } },
-      }),
-      db.mealLog.findMany({
-        where: { studentId, localDate: selectedDate },
-        orderBy: { loggedAt: "asc" },
-      }),
-      db.mealLog.findMany({
-        where: { studentId },
-        orderBy: { loggedAt: "desc" },
-        take: 40,
-      }),
-      db.shoppingList.findMany({
-        where: { studentId },
-        orderBy: { updatedAt: "desc" },
-        take: 5,
-      }),
-      db.nutritionAppointment.findMany({
-        where: {
-          studentId,
-          scheduledDate: { gte: todayDate },
-          status: "SCHEDULED",
-        },
-        orderBy: [{ scheduledDate: "asc" }, { scheduledTime: "asc" }],
-        take: 5,
-      }),
-    ]);
+      },
+    }),
+    db.mealPlan.findFirst({
+      where: { studentId, status: "PUBLISHED" },
+      orderBy: { publishedAt: "desc" },
+      include: { meals: { orderBy: { orderIndex: "asc" } } },
+    }),
+    db.mealLog.findMany({
+      where: { studentId, localDate: selectedDate },
+      orderBy: { loggedAt: "asc" },
+    }),
+    db.mealLog.findMany({
+      where: { studentId },
+      orderBy: [{ localDate: "desc" }, { loggedAt: "desc" }],
+      take: 40,
+    }),
+    db.studentFavoriteMeal.findMany({
+      where: { studentId },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
+    db.shoppingList.findMany({
+      where: { studentId },
+      orderBy: { updatedAt: "desc" },
+      take: 5,
+    }),
+    db.nutritionAppointment.findMany({
+      where: {
+        studentId,
+        scheduledDate: { gte: todayDate },
+        status: "SCHEDULED",
+      },
+      orderBy: [{ scheduledDate: "asc" }, { scheduledTime: "asc" }],
+      take: 5,
+    }),
+  ]);
+
+  const hydratedMeals = activePlan
+    ? await Promise.all(
+        activePlan.meals.map(async (m) => ({
+          id: m.id,
+          slotType: m.slotType,
+          title: m.title,
+          scheduledTime: m.scheduledTime,
+          modality: m.modality,
+          notes: m.notes,
+          config: await hydrateMealConfigWithFoodItems((m.configJson ?? {}) as MealConfigSpec),
+        })),
+      )
+    : [];
+
+  const consumedTotals = sumMealLogTotals(dayLogs);
+  const rawTargets = (activePlan?.targetsJson ?? {}) as Record<string, unknown>;
+  const targets =
+    rawTargets && typeof rawTargets === "object"
+      ? {
+          energyKcal:
+            typeof rawTargets.energyKcal === "number" ? rawTargets.energyKcal : null,
+          proteinGrams:
+            typeof rawTargets.proteinGrams === "number" ? rawTargets.proteinGrams : null,
+          carbsGrams:
+            typeof rawTargets.carbsGrams === "number" ? rawTargets.carbsGrams : null,
+          fatGrams:
+            typeof rawTargets.fatGrams === "number" ? rawTargets.fatGrams : null,
+          fiberGrams:
+            typeof rawTargets.fiberGrams === "number" ? rawTargets.fiberGrams : null,
+        }
+      : null;
 
   return {
     todayDate,
@@ -671,19 +898,14 @@ export async function getStudentNutritionOverview(
           generalGuidelines: activePlan.generalGuidelines,
           showCaloriesToStudent: activePlan.showCaloriesToStudent,
           showMacrosToStudent: activePlan.showMacrosToStudent,
-          meals: activePlan.meals.map((m) => ({
-            id: m.id,
-            slotType: m.slotType,
-            title: m.title,
-            scheduledTime: m.scheduledTime,
-            modality: m.modality,
-            notes: m.notes,
-            config: (m.configJson ?? {}) as MealConfigSpec,
-          })),
+          targets,
+          meals: hydratedMeals,
         }
       : null,
+    consumedTotals,
     dayLogs,
     recentLogs,
+    favorites,
     shoppingLists,
     upcomingAppointments: appointments.map((a) => ({
       id: a.id,
@@ -704,10 +926,22 @@ export async function logStudentMeal(
     localDate?: string;
     loggedTime?: string | null;
     selectedOption?: string | null;
-    items: Array<{ foodItemId?: string; name: string; grams: number }>;
+    status?: "PENDING" | "BUILDING" | "PARTIAL" | "COMPLETED" | "SKIPPED";
+    items: MealLogItemSpec[];
     offPlanItems?: Array<{ name: string; grams?: number; notes?: string }>;
+    substitutions?: Array<{
+      fromName: string;
+      toName: string;
+      fromFoodItemId?: string;
+      toFoodItemId?: string;
+      grams?: number;
+      reason?: string;
+    }>;
     isPartial?: boolean;
     notes?: string | null;
+    repeatedFromLogId?: string | null;
+    favoriteId?: string | null;
+    replaceExistingForSlot?: boolean;
     clientMutationId?: string | null;
   },
 ) {
@@ -766,6 +1000,97 @@ export async function logStudentMeal(
     }
   }
 
+  // Reidrata composição real do banco quando ausente (nunca inventa macros)
+  const foodIds = Array.from(
+    new Set(input.items.map((i) => i.foodItemId).filter((id): id is string => Boolean(id))),
+  );
+  const dbFoods =
+    foodIds.length > 0
+      ? await db.foodItem.findMany({ where: { id: { in: foodIds } } })
+      : [];
+  const foodMap = new Map(dbFoods.map((f) => [f.id, f]));
+
+  const normalizedItems: MealLogItemSpec[] = input.items.map((i) => {
+    const f = i.foodItemId ? foodMap.get(i.foodItemId) : undefined;
+    const consumedG = i.consumedGrams ?? i.grams;
+    return {
+      ...i,
+      grams: consumedG,
+      prescribedGrams: i.prescribedGrams ?? consumedG,
+      plannedGrams: i.plannedGrams ?? i.prescribedGrams ?? consumedG,
+      consumedGrams: consumedG,
+      preparationState: i.preparationState ?? f?.preparationState ?? null,
+      energyKcalPer100g: i.energyKcalPer100g ?? f?.energyKcal,
+      carbsPer100g: i.carbsPer100g ?? f?.carbsGrams,
+      proteinPer100g: i.proteinPer100g ?? f?.proteinGrams,
+      fatPer100g: i.fatPer100g ?? f?.fatGrams,
+      fiberPer100g: i.fiberPer100g ?? (f?.fiberGrams ?? undefined),
+    };
+  });
+
+  const resolvedStatus =
+    input.status ?? (input.isPartial ? "PARTIAL" : "COMPLETED");
+  const isPartial = resolvedStatus === "PARTIAL" || Boolean(input.isPartial);
+
+  const prescribedTotals = computeNutritionTotals(normalizedItems, "prescribed");
+  const plannedTotals = computeNutritionTotals(normalizedItems, "planned");
+  const consumedTotals =
+    resolvedStatus === "SKIPPED"
+      ? {
+          grams: 0,
+          energyKcal: 0,
+          carbsGrams: 0,
+          proteinGrams: 0,
+          fatGrams: 0,
+          fiberGrams: 0,
+          hasCompleteComposition: false,
+        }
+      : computeNutritionTotals(normalizedItems, "consumed");
+
+  // Evita duplicidades ao atualizar o mesmo slot na mesma data quando solicitado
+  if (input.replaceExistingForSlot && input.mealPlanMealId) {
+    const existingForSlot = await db.mealLog.findFirst({
+      where: {
+        studentId,
+        mealPlanMealId: input.mealPlanMealId,
+        localDate: safeDate,
+      },
+      orderBy: { loggedAt: "desc" },
+    });
+    if (existingForSlot) {
+      const prevChanges = Array.isArray(existingForSlot.changeLogJson)
+        ? (existingForSlot.changeLogJson as Array<Record<string, unknown>>)
+        : [];
+      return db.mealLog.update({
+        where: { id: existingForSlot.id },
+        data: {
+          planVersion,
+          mealTitleSnapshot: input.mealTitleSnapshot.trim().slice(0, 120),
+          loggedTime: input.loggedTime?.trim() || existingForSlot.loggedTime,
+          selectedOption: input.selectedOption?.trim() || null,
+          status: resolvedStatus,
+          itemsJson: normalizedItems as unknown as Prisma.InputJsonValue,
+          offPlanItemsJson: (input.offPlanItems ?? []) as unknown as Prisma.InputJsonValue,
+          prescribedTotalsJson: prescribedTotals as unknown as Prisma.InputJsonValue,
+          plannedTotalsJson: plannedTotals as unknown as Prisma.InputJsonValue,
+          consumedTotalsJson: consumedTotals as unknown as Prisma.InputJsonValue,
+          substitutionsJson: (input.substitutions ?? []) as unknown as Prisma.InputJsonValue,
+          isPartial,
+          notes: input.notes?.trim().slice(0, 400) || null,
+          changeLogJson: [
+            ...prevChanges,
+            {
+              at: new Date().toISOString(),
+              action: "REPLACED_SLOT_LOG",
+              previousStatus: existingForSlot.status,
+              newStatus: resolvedStatus,
+            },
+          ] as unknown as Prisma.InputJsonValue,
+        },
+      });
+    }
+  }
+
   return db.mealLog.create({
     data: {
       studentId,
@@ -776,13 +1101,368 @@ export async function logStudentMeal(
       localDate: safeDate,
       loggedTime: input.loggedTime?.trim() || null,
       selectedOption: input.selectedOption?.trim() || null,
-      itemsJson: input.items as unknown as Prisma.InputJsonValue,
+      status: resolvedStatus,
+      itemsJson: normalizedItems as unknown as Prisma.InputJsonValue,
       offPlanItemsJson: (input.offPlanItems ?? []) as unknown as Prisma.InputJsonValue,
-      isPartial: Boolean(input.isPartial),
+      prescribedTotalsJson: prescribedTotals as unknown as Prisma.InputJsonValue,
+      plannedTotalsJson: plannedTotals as unknown as Prisma.InputJsonValue,
+      consumedTotalsJson: consumedTotals as unknown as Prisma.InputJsonValue,
+      substitutionsJson: (input.substitutions ?? []) as unknown as Prisma.InputJsonValue,
+      changeLogJson: [
+        {
+          at: new Date().toISOString(),
+          action: "CREATED",
+          status: resolvedStatus,
+        },
+      ] as unknown as Prisma.InputJsonValue,
+      repeatedFromLogId: input.repeatedFromLogId ?? null,
+      favoriteId: input.favoriteId ?? null,
+      isPartial,
       notes: input.notes?.trim().slice(0, 400) || null,
       clientMutationId: input.clientMutationId ?? null,
     },
   });
+}
+
+export async function updateStudentMealLog(
+  studentId: string,
+  logId: string,
+  input: {
+    status?: "PENDING" | "BUILDING" | "PARTIAL" | "COMPLETED" | "SKIPPED";
+    items?: MealLogItemSpec[];
+    notes?: string | null;
+    reason?: string | null;
+  },
+) {
+  const existing = await db.mealLog.findUnique({ where: { id: logId } });
+  if (!existing || existing.studentId !== studentId) {
+    throw new HttpError(404, "MEAL_LOG_NOT_FOUND", "Registro alimentar não encontrado.");
+  }
+
+  if (input.items !== undefined) {
+    const slotType = existing.mealPlanMealId
+      ? (
+          await db.mealPlanMeal.findUnique({
+            where: { id: existing.mealPlanMealId },
+            select: { slotType: true },
+          })
+        )?.slotType
+      : null;
+    if (!allowsStudentGramAdjustment(slotType, existing.mealTitleSnapshot)) {
+      throw new HttpError(
+        400,
+        "GRAM_ADJUSTMENT_NOT_ALLOWED",
+        "O ajuste de gramas é permitido apenas para Almoço e Jantar. Nas demais refeições, utilize a porção estipulada pelo nutricionista.",
+      );
+    }
+  }
+
+  const prevItems = Array.isArray(existing.itemsJson)
+    ? (existing.itemsJson as unknown as MealLogItemSpec[])
+    : [];
+  const rawNextItems = input.items ?? prevItems;
+
+  const foodIds = Array.from(
+    new Set(
+      rawNextItems
+        .map((i) => i.foodItemId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+  const dbFoods =
+    foodIds.length > 0
+      ? await db.foodItem.findMany({ where: { id: { in: foodIds } } })
+      : [];
+  const foodMap = new Map(dbFoods.map((f) => [f.id, f]));
+
+  const nextItems: MealLogItemSpec[] = rawNextItems.map((i, idx) => {
+    const prev =
+      (i.foodItemId ? prevItems.find((p) => p.foodItemId === i.foodItemId) : undefined) ??
+      prevItems[idx];
+    const f = i.foodItemId ? foodMap.get(i.foodItemId) : undefined;
+    const consumedG = i.consumedGrams ?? i.grams;
+    return {
+      ...prev,
+      ...i,
+      grams: consumedG,
+      prescribedGrams: i.prescribedGrams ?? prev?.prescribedGrams ?? consumedG,
+      plannedGrams: i.plannedGrams ?? prev?.plannedGrams ?? i.prescribedGrams ?? consumedG,
+      consumedGrams: consumedG,
+      preparationState: i.preparationState ?? prev?.preparationState ?? f?.preparationState ?? null,
+      energyKcalPer100g: i.energyKcalPer100g ?? prev?.energyKcalPer100g ?? f?.energyKcal,
+      carbsPer100g: i.carbsPer100g ?? prev?.carbsPer100g ?? f?.carbsGrams,
+      proteinPer100g: i.proteinPer100g ?? prev?.proteinPer100g ?? f?.proteinGrams,
+      fatPer100g: i.fatPer100g ?? prev?.fatPer100g ?? f?.fatGrams,
+      fiberPer100g: i.fiberPer100g ?? prev?.fiberPer100g ?? (f?.fiberGrams ?? undefined),
+    };
+  });
+
+  const nextStatus = input.status ?? existing.status;
+  const nextPrescribed = computeNutritionTotals(nextItems, "prescribed");
+  const nextPlanned = computeNutritionTotals(nextItems, "planned");
+  const nextConsumed =
+    nextStatus === "SKIPPED"
+      ? {
+          grams: 0,
+          energyKcal: 0,
+          carbsGrams: 0,
+          proteinGrams: 0,
+          fatGrams: 0,
+          fiberGrams: 0,
+          hasCompleteComposition: false,
+        }
+      : computeNutritionTotals(nextItems, "consumed");
+
+  const prevChanges = Array.isArray(existing.changeLogJson)
+    ? (existing.changeLogJson as Array<Record<string, unknown>>)
+    : [];
+
+  return db.mealLog.update({
+    where: { id: logId },
+    data: {
+      status: nextStatus,
+      isPartial: nextStatus === "PARTIAL",
+      itemsJson: nextItems as unknown as Prisma.InputJsonValue,
+      prescribedTotalsJson: nextPrescribed as unknown as Prisma.InputJsonValue,
+      plannedTotalsJson: nextPlanned as unknown as Prisma.InputJsonValue,
+      consumedTotalsJson: nextConsumed as unknown as Prisma.InputJsonValue,
+      notes:
+        input.notes !== undefined
+          ? input.notes?.trim().slice(0, 400) || null
+          : existing.notes,
+      changeLogJson: [
+        ...prevChanges,
+        {
+          at: new Date().toISOString(),
+          action: "CORRECTED",
+          reason: input.reason?.trim() || "Correção pelo aluno",
+          previousStatus: existing.status,
+          newStatus: nextStatus,
+          previousTotals: existing.consumedTotalsJson,
+        },
+      ] as unknown as Prisma.InputJsonValue,
+    },
+  });
+}
+
+export async function deleteStudentMealLog(studentId: string, logId: string) {
+  const existing = await db.mealLog.findUnique({ where: { id: logId } });
+  if (!existing || existing.studentId !== studentId) {
+    throw new HttpError(404, "MEAL_LOG_NOT_FOUND", "Registro alimentar não encontrado.");
+  }
+  await db.mealLog.delete({ where: { id: logId } });
+  return { deleted: true, id: logId };
+}
+
+export async function listStudentNutritionHistory(
+  studentId: string,
+  params: { period?: "day" | "week" | "month"; anchorDate?: string },
+) {
+  const profile = await db.studentProfile.findUnique({
+    where: { id: studentId },
+    select: { timezone: true },
+  });
+  const tz = normalizeTimezone(profile?.timezone);
+  const anchor =
+    params.anchorDate && DATE_PATTERN.test(params.anchorDate)
+      ? params.anchorDate
+      : formatLocalDate(new Date(), tz);
+  const period = params.period ?? "week";
+
+  const range =
+    period === "day"
+      ? { startDate: anchor, endDate: anchor }
+      : period === "month"
+        ? getMonthDateRange(anchor)
+        : getWeekDateRange(anchor);
+
+  const logs = await db.mealLog.findMany({
+    where: {
+      studentId,
+      localDate: { gte: range.startDate, lte: range.endDate },
+    },
+    orderBy: [{ localDate: "desc" }, { loggedAt: "desc" }],
+  });
+
+  const mealIds = Array.from(
+    new Set(logs.map((l) => l.mealPlanMealId).filter((id): id is string => Boolean(id))),
+  );
+  const slotRows =
+    mealIds.length > 0
+      ? await db.mealPlanMeal.findMany({
+          where: { id: { in: mealIds } },
+          select: { id: true, slotType: true },
+        })
+      : [];
+  const slotMap = new Map(slotRows.map((r) => [r.id, r.slotType]));
+
+  const totals = sumMealLogTotals(logs);
+  const substitutionsCount = logs.reduce(
+    (sum, l) => sum + (Array.isArray(l.substitutionsJson) ? l.substitutionsJson.length : 0),
+    0,
+  );
+
+  return {
+    period,
+    startDate: range.startDate,
+    endDate: range.endDate,
+    totalLogs: logs.length,
+    substitutionsCount,
+    totals,
+    logs: logs.map((l) => ({
+      ...l,
+      slotType: l.mealPlanMealId ? (slotMap.get(l.mealPlanMealId) ?? null) : null,
+    })),
+  };
+}
+
+export async function listStudentFavoriteMeals(studentId: string) {
+  return db.studentFavoriteMeal.findMany({
+    where: { studentId },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+}
+
+export async function createStudentFavoriteMeal(
+  studentId: string,
+  input: {
+    mealPlanId?: string | null;
+    mealPlanMealId?: string | null;
+    slotType: MealSlotType;
+    name: string;
+    modality: MealPrescriptionModality;
+    selectedOptionId?: string | null;
+    selectedOptionName?: string | null;
+    selectionJson: Record<string, unknown>;
+    totalsSnapshotJson?: NutritionTotals | null;
+  },
+) {
+  let planVersion: number | null = null;
+  if (input.mealPlanId) {
+    const plan = await db.mealPlan.findUnique({
+      where: { id: input.mealPlanId },
+      select: { studentId: true, version: true },
+    });
+    if (!plan || plan.studentId !== studentId) {
+      throw new HttpError(403, "FORBIDDEN_MEAL_PLAN", "Plano alimentar inválido.");
+    }
+    planVersion = plan.version;
+  }
+
+  return db.studentFavoriteMeal.create({
+    data: {
+      studentId,
+      mealPlanId: input.mealPlanId ?? null,
+      mealPlanMealId: input.mealPlanMealId ?? null,
+      planVersion,
+      slotType: input.slotType,
+      name: input.name.trim().slice(0, 100),
+      modality: input.modality,
+      selectedOptionId: input.selectedOptionId ?? null,
+      selectedOptionName: input.selectedOptionName ?? null,
+      selectionJson: input.selectionJson as unknown as Prisma.InputJsonValue,
+      totalsSnapshotJson: input.totalsSnapshotJson
+        ? (input.totalsSnapshotJson as unknown as Prisma.InputJsonValue)
+        : undefined,
+    },
+  });
+}
+
+export async function deleteStudentFavoriteMeal(studentId: string, favoriteId: string) {
+  const existing = await db.studentFavoriteMeal.findUnique({
+    where: { id: favoriteId },
+  });
+  if (!existing || existing.studentId !== studentId) {
+    throw new HttpError(404, "FAVORITE_NOT_FOUND", "Favorito não encontrado.");
+  }
+  await db.studentFavoriteMeal.delete({ where: { id: favoriteId } });
+  return { deleted: true, id: favoriteId };
+}
+
+export async function validateRepeatOrFavorite(
+  studentId: string,
+  input: { favoriteId?: string; logId?: string; targetMealPlanMealId?: string },
+) {
+  const activePlan = await db.mealPlan.findFirst({
+    where: { studentId, status: "PUBLISHED" },
+    orderBy: { publishedAt: "desc" },
+    include: { meals: true },
+  });
+
+  if (!activePlan) {
+    return {
+      valid: false,
+      versionChanged: false,
+      reasons: ["Não há um plano alimentar ativo publicado no momento."],
+    };
+  }
+
+  let saved: {
+    mealPlanMealId: string | null;
+    planVersion: number | null;
+    modality?: string;
+    selectedOptionId?: string | null;
+    items: MealLogItemSpec[];
+  } | null = null;
+
+  if (input.favoriteId) {
+    const fav = await db.studentFavoriteMeal.findUnique({
+      where: { id: input.favoriteId },
+    });
+    if (!fav || fav.studentId !== studentId) {
+      throw new HttpError(404, "FAVORITE_NOT_FOUND", "Favorito não encontrado.");
+    }
+    const sel = (fav.selectionJson ?? {}) as { items?: MealLogItemSpec[] };
+    saved = {
+      mealPlanMealId: fav.mealPlanMealId,
+      planVersion: fav.planVersion,
+      modality: fav.modality,
+      selectedOptionId: fav.selectedOptionId,
+      items: Array.isArray(sel.items) ? sel.items : [],
+    };
+  } else if (input.logId) {
+    const log = await db.mealLog.findUnique({ where: { id: input.logId } });
+    if (!log || log.studentId !== studentId) {
+      throw new HttpError(404, "MEAL_LOG_NOT_FOUND", "Registro não encontrado.");
+    }
+    saved = {
+      mealPlanMealId: log.mealPlanMealId,
+      planVersion: log.planVersion,
+      items: Array.isArray(log.itemsJson) ? (log.itemsJson as unknown as MealLogItemSpec[]) : [],
+    };
+  }
+
+  if (!saved) {
+    throw new HttpError(400, "MISSING_SOURCE", "Informe favoriteId ou logId.");
+  }
+
+  const targetMealId = input.targetMealPlanMealId ?? saved.mealPlanMealId;
+  const activeMeal = activePlan.meals.find((m) => m.id === targetMealId);
+  if (!activeMeal) {
+    return {
+      valid: false,
+      versionChanged: true,
+      reasons: ["A refeição original não existe mais no plano alimentar vigente."],
+    };
+  }
+
+  const hydratedConfig = await hydrateMealConfigWithFoodItems(
+    (activeMeal.configJson ?? {}) as MealConfigSpec,
+  );
+  const check = validatePlateAgainstActiveMeal(
+    saved,
+    { modality: activeMeal.modality, config: hydratedConfig },
+    activePlan.version,
+  );
+
+  return {
+    ...check,
+    activePlanId: activePlan.id,
+    activePlanVersion: activePlan.version,
+    targetMealId: activeMeal.id,
+    items: saved.items,
+  };
 }
 
 export async function generateShoppingListForStudent(

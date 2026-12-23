@@ -12,27 +12,14 @@ import {
   requireAuth,
 } from "@/modules/tenant/guard";
 
-const WORKOUT_TYPES = [
-  "CONTINUOUS",
-  "DISTANCE",
-  "DURATION",
-  "RECOVERY",
-  "LONG_RUN",
-  "INTERVAL",
-  "FARTLEK",
-  "PROGRESSIVE",
-  "TEMPO_RUN",
-  "WALK",
-  "RUN_WALK",
-  "TREADMILL",
-  "HYBRID",
-] as const;
+import { RUNNING_WORKOUT_TYPES } from "@/modules/running/schemas";
 
 const createRunningSessionSchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("TIMER"),
     environment: z.enum(["STREET", "TREADMILL"]),
-    workoutType: z.enum(WORKOUT_TYPES).optional(),
+    workoutType: z.enum(RUNNING_WORKOUT_TYPES).optional(),
+    scheduledWorkoutId: z.string().nullable().optional(),
     linkedWorkoutDayId: z.string().nullable().optional(),
     clientSessionUuid: z.string().min(1).max(120).optional(),
     notes: z.string().max(400).nullable().optional(),
@@ -40,13 +27,14 @@ const createRunningSessionSchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("MANUAL"),
     environment: z.enum(["STREET", "TREADMILL"]),
-    workoutType: z.enum(WORKOUT_TYPES).optional(),
+    workoutType: z.enum(RUNNING_WORKOUT_TYPES).optional(),
+    scheduledWorkoutId: z.string().nullable().optional(),
     localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    distanceKm: z.number().min(0.05).max(200),
+    distanceKm: z.number().min(0.05).max(250),
     durationSeconds: z.number().int().min(10).max(43200),
     treadmillSpeedKmH: z.number().min(1).max(35).nullable().optional(),
     treadmillInclinePct: z.number().min(0).max(30).nullable().optional(),
-    rpe: z.number().int().min(1).max(10).nullable().optional(),
+    rpe: z.number().int().min(0).max(10).nullable().optional(),
     feedbackComment: z.string().max(400).nullable().optional(),
     linkedWorkoutDayId: z.string().nullable().optional(),
     clientSessionUuid: z.string().min(1).max(120).optional(),
@@ -67,6 +55,7 @@ export async function POST(request: NextRequest) {
         ? await startRunningSession(studentId, {
             environment: parsed.environment,
             workoutType: parsed.workoutType,
+            scheduledWorkoutId: parsed.scheduledWorkoutId,
             linkedWorkoutDayId: parsed.linkedWorkoutDayId,
             clientSessionUuid: parsed.clientSessionUuid,
             notes: parsed.notes,
@@ -74,6 +63,7 @@ export async function POST(request: NextRequest) {
         : await recordManualRunningSession(studentId, {
             environment: parsed.environment,
             workoutType: parsed.workoutType,
+            scheduledWorkoutId: parsed.scheduledWorkoutId,
             localDate: parsed.localDate,
             distanceKm: parsed.distanceKm,
             durationSeconds: parsed.durationSeconds,

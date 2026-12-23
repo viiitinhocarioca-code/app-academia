@@ -1,0 +1,98 @@
+{
+  "ativos/originais/mascote-f-correndo.png": {
+    "largura": 1024,
+    "altura": 1536,
+    "bytes": 1796965,
+    "transparente": true
+  },
+  "ativos/originais/mascote-f-pausado.png": {
+    "largura": 1199,
+    "altura": 1312,
+    "bytes": 1449291,
+    "transparente": true
+  },
+  "ativos/originais/mascote-m-correndo.png": {
+    "largura": 1024,
+    "altura": 1536,
+    "bytes": 1663827,
+    "transparente": true
+  },
+  "ativos/originais/mascote-m-pausado.png": {
+    "largura": 1199,
+    "altura": 1312,
+    "bytes": 1333735,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-f-correndo-384.webp": {
+    "largura": 384,
+    "altura": 576,
+    "bytes": 41400,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-f-correndo-640.webp": {
+    "largura": 640,
+    "altura": 960,
+    "bytes": 89502,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-f-correndo-960.webp": {
+    "largura": 960,
+    "altura": 1440,
+    "bytes": 163116,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-f-pausado-384.webp": {
+    "largura": 384,
+    "altura": 420,
+    "bytes": 36550,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-f-pausado-640.webp": {
+    "largura": 640,
+    "altura": 700,
+    "bytes": 80300,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-f-pausado-960.webp": {
+    "largura": 960,
+    "altura": 1050,
+    "bytes": 146376,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-m-correndo-384.webp": {
+    "largura": 384,
+    "altura": 576,
+    "bytes": 36252,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-m-correndo-640.webp": {
+    "largura": 640,
+    "altura": 960,
+    "bytes": 77856,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-m-correndo-960.webp": {
+    "largura": 960,
+    "altura": 1440,
+    "bytes": 136794,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-m-pausado-384.webp": {
+    "largura": 384,
+    "altura": 420,
+    "bytes": 31954,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-m-pausado-640.webp": {
+    "largura": 640,
+    "altura": 700,
+    "bytes": 69128,
+    "transparente": true
+  },
+  "ativos/responsivos/mascote-m-pausado-960.webp": {
+    "largura": 960,
+    "altura": 1050,
+    "bytes": 124914,
+    "transparente": true
+  }
+}

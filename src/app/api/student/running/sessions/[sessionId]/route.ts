@@ -11,6 +11,8 @@ import {
   requireAuth,
 } from "@/modules/tenant/guard";
 
+import { executedStageSchema } from "@/modules/running/schemas";
+
 const routePointSchema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
@@ -37,7 +39,7 @@ const patchSessionSchema = z.object({
     "UPDATE_PRIVACY",
     "DELETE_LOCATION_HISTORY",
   ]),
-  distanceKm: z.number().min(0.05).max(200).optional(),
+  distanceKm: z.number().min(0.05).max(250).optional(),
   durationSeconds: z.number().int().min(1).max(43200).optional(),
   activeDurationSeconds: z.number().int().min(0).max(43200).optional(),
   autoPausedSeconds: z.number().int().min(0).max(43200).optional(),
@@ -47,10 +49,24 @@ const patchSessionSchema = z.object({
   routePoints: z.array(routePointSchema).max(15000).nullable().optional(),
   splits: z.array(splitSchema).max(100).optional(),
   dataQualityFlag: z.enum(["COMPLETE", "PARTIAL_GPS_GAP"]).optional(),
-  rpe: z.number().int().min(1).max(10).nullable().optional(),
+  rpe: z.number().int().min(0).max(10).nullable().optional(),
   feedbackComment: z.string().max(400).nullable().optional(),
   routePrivate: z.boolean().optional(),
   hideStartEndOnShare: z.boolean().optional(),
+  shareWithNutritionist: z.boolean().optional(),
+  stageTimes: z
+    .object({
+      warmupSec: z.number().int().min(0),
+      walkSec: z.number().int().min(0),
+      runSec: z.number().int().min(0),
+      sprintSec: z.number().int().min(0),
+      recoverySec: z.number().int().min(0),
+      restSec: z.number().int().min(0),
+      cooldownSec: z.number().int().min(0),
+    })
+    .nullable()
+    .optional(),
+  executedStages: z.array(executedStageSchema).max(200).optional(),
   notes: z.string().max(400).nullable().optional(),
 });
 
@@ -85,6 +101,9 @@ export async function PATCH(
         feedbackComment: parsed.feedbackComment,
         routePrivate: parsed.routePrivate,
         hideStartEndOnShare: parsed.hideStartEndOnShare,
+        shareWithNutritionist: parsed.shareWithNutritionist,
+        stageTimes: parsed.stageTimes,
+        executedStages: parsed.executedStages,
         notes: parsed.notes,
       },
     );

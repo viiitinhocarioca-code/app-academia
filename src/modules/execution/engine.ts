@@ -70,13 +70,18 @@ function findNextPendingExerciseIndex(
   exercises: ExecutionExerciseState[],
   afterIndex: number,
 ): number {
+  const isEligible = (ex: ExecutionExerciseState) =>
+    ex.status !== "COMPLETED" &&
+    ex.status !== "PARTIAL" &&
+    ex.status !== "SKIPPED";
+
   for (let i = afterIndex + 1; i < exercises.length; i += 1) {
-    if (exercises[i].status !== "COMPLETED" && exercises[i].status !== "SKIPPED") {
+    if (isEligible(exercises[i])) {
       return i;
     }
   }
   for (let i = 0; i < exercises.length; i += 1) {
-    if (exercises[i].status !== "COMPLETED" && exercises[i].status !== "SKIPPED") {
+    if (isEligible(exercises[i])) {
       return i;
     }
   }
@@ -85,6 +90,7 @@ function findNextPendingExerciseIndex(
 
 function deriveExerciseStatus(ex: ExecutionExerciseState): ExecutionExerciseState["status"] {
   if (ex.status === "SKIPPED") return "SKIPPED";
+  if (ex.status === "PARTIAL") return "PARTIAL";
   if (ex.sets.length >= ex.prescribedSets) return "COMPLETED";
   if (ex.sets.length > 0) return "IN_PROGRESS";
   return "PENDING";
@@ -289,6 +295,7 @@ export function applyExecutionCommand(
       const updatedExercise: ExecutionExerciseState = {
         ...target,
         status: allSetsDone ? "COMPLETED" : "IN_PROGRESS",
+        deferred: false,
         skippedReason: null,
         completedAt: allSetsDone ? new Date(nowMs).toISOString() : null,
         sets: updatedSets,
@@ -299,22 +306,44 @@ export function applyExecutionCommand(
       );
 
       // Inicia o descanso automaticamente se houver descanso prescrito e ainda faltarem séries
-      // (ou mesmo entre a última série e o próximo exercício, se não for o último exercício do treino).
+      // (ou entre a última série e o próximo exercício elegível).
       const hasMoreExercises = nextExercises.some(
         (ex, idx) =>
-          idx !== targetIndex && ex.status !== "COMPLETED" && ex.status !== "SKIPPED",
+          idx !== targetIndex &&
+          ex.status !== "COMPLETED" &&
+          ex.status !== "PARTIAL" &&
+          ex.status !== "SKIPPED",
       );
-      const remainingGroup = nextExercises.filter(ex=>target.blockId && ex.blockId===target.blockId && ex.status!=="SKIPPED" && ex.status!=="COMPLETED")
-        .sort((a,b)=>a.sets.length-b.sets.length || a.orderIndex-b.orderIndex);
+      const remainingGroup = nextExercises
+        .filter(
+          (ex) =>
+            target.blockId &&
+            ex.blockId === target.blockId &&
+            ex.status !== "SKIPPED" &&
+            ex.status !== "PARTIAL" &&
+            ex.status !== "COMPLETED",
+        )
+        .sort((a, b) => a.sets.length - b.sets.length || a.orderIndex - b.orderIndex);
       const nextMember = remainingGroup[0];
-      const nextStepIndex = nextMember ? nextExercises.indexOf(nextMember) : targetIndex;
-      const shouldStartRest = (!nextMember || nextMember.sets.length===updatedSets.length) &&
-        restSeconds > 0 && (!allSetsDone || hasMoreExercises);
 
+      // Avança automaticamente para o próximo exercício elegível quando a última série prescrita é concluída
+      let nextStepIndex = targetIndex;
+      if (nextMember) {
+        nextStepIndex = nextExercises.indexOf(nextMember);
+      } else if (allSetsDone && hasMoreExercises) {
+        nextStepIndex = findNextPendingExerciseIndex(nextExercises, targetIndex);
+      }
+
+      const shouldStartRest =
+        (!nextMember || nextMember.sets.length === updatedSets.length) &&
+        restSeconds > 0 &&
+        (!allSetsDone || hasMoreExercises);
+
+      const restTargetExercise = nextExercises[nextStepIndex] ?? target;
       const nextRest: RestTimerState | null = shouldStartRest
         ? {
-            exerciseSessionId: target.id,
-            exerciseName: target.name,
+            exerciseSessionId: restTargetExercise.id,
+            exerciseName: restTargetExercise.name,
             durationSeconds: restSeconds,
             startedAtMs: nowMs,
             endsAtMs: nowMs + restSeconds * 1000,
@@ -325,7 +354,7 @@ export function applyExecutionCommand(
 
       const nextMachineState: ExecutionMachineState = nextRest
         ? "RESTING"
-        : allSetsDone && !nextMember
+        : allSetsDone && !nextMember && !hasMoreExercises
           ? "EXERCISE_COMPLETED"
           : "SET_IN_PROGRESS";
 
@@ -561,6 +590,16 @@ export function applyExecutionCommand(
     }
 
     case "NEXT_EXERCISE": {
+      if (command.fromExerciseSessionId) {
+        const currentEx = state.exercises[state.currentExerciseIndex];
+        if (currentEx && currentEx.id !== command.fromExerciseSessionId) {
+          return {
+            state,
+            applied: false,
+            reason: "Exercício já avançado anteriormente.",
+          };
+        }
+      }
       const nextIdx = findNextPendingExerciseIndex(
         state.exercises,
         state.currentExerciseIndex,
@@ -570,6 +609,78 @@ export function applyExecutionCommand(
         rest: null,
         currentExerciseIndex: nextIdx,
         machineState: deriveActiveMachineState(state.exercises, nextIdx, null, nowMs),
+      });
+    }
+
+    case "FINISH_EXERCISE_EARLY": {
+      const targetIndex = state.exercises.findIndex(
+        (ex) => ex.id === command.exerciseSessionId,
+      );
+      if (targetIndex === -1) {
+        return { state, applied: false, reason: "Exercício não encontrado." };
+      }
+      const target = state.exercises[targetIndex];
+      if (
+        target.status === "COMPLETED" ||
+        target.status === "PARTIAL" ||
+        target.status === "SKIPPED"
+      ) {
+        return {
+          state,
+          applied: false,
+          reason: "Exercício já finalizado.",
+        };
+      }
+
+      const nowIso = new Date(nowMs).toISOString();
+      const nextStatus: ExecutionExerciseState["status"] =
+        target.sets.length >= target.prescribedSets
+          ? "COMPLETED"
+          : target.sets.length > 0
+            ? "PARTIAL"
+            : "SKIPPED";
+
+      const nextExercises = state.exercises.map((ex, idx) =>
+        idx === targetIndex
+          ? {
+              ...ex,
+              status: nextStatus,
+              deferred: false,
+              completedAt: nextStatus === "SKIPPED" ? null : nowIso,
+              skippedReason:
+                nextStatus === "SKIPPED"
+                  ? command.reason?.trim() ||
+                    "Finalizado antecipadamente sem séries registradas"
+                  : ex.skippedReason,
+            }
+          : ex,
+      );
+
+      const nextRest =
+        state.rest?.exerciseSessionId === command.exerciseSessionId
+          ? null
+          : state.rest;
+
+      const hasMoreExercises = nextExercises.some(
+        (ex, idx) =>
+          idx !== targetIndex &&
+          ex.status !== "COMPLETED" &&
+          ex.status !== "PARTIAL" &&
+          ex.status !== "SKIPPED",
+      );
+
+      const nextIndex = hasMoreExercises
+        ? findNextPendingExerciseIndex(nextExercises, targetIndex)
+        : targetIndex;
+
+      return withMutation({
+        ...state,
+        exercises: nextExercises,
+        rest: nextRest,
+        currentExerciseIndex: nextIndex,
+        machineState: hasMoreExercises
+          ? deriveActiveMachineState(nextExercises, nextIndex, nextRest, nowMs)
+          : "EXERCISE_COMPLETED",
       });
     }
 
@@ -670,7 +781,11 @@ export function applyExecutionCommand(
       }
 
       const withoutTarget = state.exercises.filter((_, idx) => idx !== targetIndex);
-      const reordered = [...withoutTarget, target].map((ex, idx) => ({
+      const deferredTarget: ExecutionExerciseState = {
+        ...target,
+        deferred: true,
+      };
+      const reordered = [...withoutTarget, deferredTarget].map((ex, idx) => ({
         ...ex,
         orderIndex: idx,
       }));
@@ -795,6 +910,7 @@ export function buildExecutionSummary(
   const durationSeconds = Math.max(0, Math.round((endMs - state.startedAtMs) / 1000));
 
   let completedExercises = 0;
+  let partialExercises = 0;
   let skippedExercises = 0;
   let pendingExercises = 0;
   let totalSetsCompleted = 0;
@@ -804,6 +920,7 @@ export function buildExecutionSummary(
   const exerciseBreakdown = state.exercises.map((ex) => {
     const status = deriveExerciseStatus(ex);
     if (status === "COMPLETED") completedExercises += 1;
+    else if (status === "PARTIAL") partialExercises += 1;
     else if (status === "SKIPPED") skippedExercises += 1;
     else pendingExercises += 1;
 
@@ -835,7 +952,10 @@ export function buildExecutionSummary(
   });
 
   const finalStatus: "COMPLETED" | "PARTIALLY_COMPLETED" =
-    state.machineState === "COMPLETED" && skippedExercises === 0 && pendingExercises === 0
+    state.machineState === "COMPLETED" &&
+    partialExercises === 0 &&
+    skippedExercises === 0 &&
+    pendingExercises === 0
       ? "COMPLETED"
       : "PARTIALLY_COMPLETED";
 
@@ -845,6 +965,7 @@ export function buildExecutionSummary(
     durationSeconds,
     totalExercises: state.exercises.length,
     completedExercises,
+    partialExercises,
     skippedExercises,
     pendingExercises,
     totalSetsCompleted,

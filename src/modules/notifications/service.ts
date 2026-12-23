@@ -53,6 +53,10 @@ const CATEGORY_EVENT_MAP: Record<
     "CONSULTATION_SCHEDULED",
     "STUDENT_INACTIVE",
     "STUDENT_RETURNED",
+    "WEIGHING_SCHEDULED",
+    "BODY_ASSESSMENT_SYNCED",
+    "BODY_COMPARISON_AVAILABLE",
+    "SCALE_RECONNECT_NEEDED",
   ],
 };
 
@@ -562,6 +566,13 @@ export async function evaluateUserAutomatedNotifications(user: SessionUser) {
     const fiveDaysAheadDateObj = new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000);
 
     await processDueScheduledNotifications(user, now, tz);
+
+    try {
+      const { evaluateDueRoutineReminders } = await import("@/modules/reminders/service");
+      await evaluateDueRoutineReminders(user, now);
+    } catch (remErr) {
+      console.warn("[ROUTINE_REMINDERS_EVAL_WARNING]", remErr);
+    }
 
     const [
       hydrationGoal,

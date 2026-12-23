@@ -48,7 +48,17 @@ const executionCommandSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("SKIP_REST"), ...baseCmd }),
   z.object({ type: z.literal("FINISH_REST_ELAPSED"), ...baseCmd }),
-  z.object({ type: z.literal("NEXT_EXERCISE"), ...baseCmd }),
+  z.object({
+    type: z.literal("NEXT_EXERCISE"),
+    ...baseCmd,
+    fromExerciseSessionId: z.string().min(1).optional(),
+  }),
+  z.object({
+    type: z.literal("FINISH_EXERCISE_EARLY"),
+    ...baseCmd,
+    exerciseSessionId: z.string().min(1),
+    reason: z.string().max(300).optional().nullable(),
+  }),
   z.object({
     type: z.literal("SELECT_EXERCISE"),
     ...baseCmd,

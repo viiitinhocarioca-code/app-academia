@@ -45,3 +45,46 @@ export function generateOpaqueToken(bytes = 32): string {
 export function sha256(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
+
+function getIntegrationEncryptionKey(): Buffer {
+  const raw =
+    process.env.INTEGRATION_ENCRYPTION_KEY ||
+    process.env.SESSION_SECRET ||
+    "apexfit-local-dev-integration-key";
+  return crypto.createHash("sha256").update(raw).digest();
+}
+
+/**
+ * Criptografa segredos/tokens OAuth com AES-256-GCM.
+ * Formato: v1:<ivHex>:<authTagHex>:<cipherHex>
+ */
+export function encryptSecret(plaintext: string): string {
+  const key = getIntegrationEncryptionKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([
+    cipher.update(plaintext, "utf8"),
+    cipher.final(),
+  ]);
+  const tag = cipher.getAuthTag();
+  return `v1:${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
+}
+
+/**
+ * Descriptografa segredo cifrado com encryptSecret (AES-256-GCM).
+ */
+export function decryptSecret(ciphertext: string): string {
+  const parts = ciphertext.split(":");
+  if (parts.length !== 4 || parts[0] !== "v1") {
+    throw new Error("Formato de segredo criptografado inválido.");
+  }
+  const [, ivHex, tagHex, dataHex] = parts;
+  const key = getIntegrationEncryptionKey();
+  const iv = Buffer.from(ivHex, "hex");
+  const tag = Buffer.from(tagHex, "hex");
+  const encrypted = Buffer.from(dataHex, "hex");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+  decipher.setAuthTag(tag);
+  const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+  return decrypted.toString("utf8");
+}
