@@ -40,6 +40,11 @@ import type {
 } from "@/modules/execution/contracts";
 import { computeRemainingRestSeconds, reconcileExecutionClock } from "@/modules/execution/engine";
 import {
+  isExerciseTransitionRest,
+  shouldAutoFinishMinimizedRest,
+  shouldShowRestFullscreen,
+} from "@/modules/execution/rest-overlay";
+import {
   createOfflineExecutionStore,
   generateMutationId,
 } from "@/modules/execution/offline-store";
@@ -112,6 +117,8 @@ export default function WorkoutExecutionPage({
   const [showRestConfig, setShowRestConfig] = useState(false);
   const [customRestInput, setCustomRestInput] = useState("");
   const [minimizedRestStartedAtMs, setMinimizedRestStartedAtMs] = useState<number | null>(null);
+  // Descanso de troca de exercício começa minimizado; guarda o que o aluno abriu em tela cheia
+  const [expandedRestStartedAtMs, setExpandedRestStartedAtMs] = useState<number | null>(null);
   const [miniRestSec, setMiniRestSec] = useState(0);
 
   const setExerciseManualRest = useCallback(
@@ -503,10 +510,35 @@ export default function WorkoutExecutionPage({
       ? activeManualRest
       : currentExercise?.prescribedRestSeconds ?? 0;
 
+  // Entre séries: tela cheia. Ao concluir o exercício: minimizado, mostrando o próximo exercício.
+  const isTransitionRest = isExerciseTransitionRest(state?.rest ?? null, restExercise ?? null);
   const isRestOverlayOpen =
     state?.machineState === "RESTING" &&
-    Boolean(state.rest) &&
-    minimizedRestStartedAtMs !== state.rest?.startedAtMs;
+    shouldShowRestFullscreen({
+      rest: state.rest ?? null,
+      target: restExercise ?? null,
+      minimizedAtMs: minimizedRestStartedAtMs,
+      expandedAtMs: expandedRestStartedAtMs,
+    });
+
+  // Descanso minimizado que zerou encerra sozinho (em tela cheia, o RestTimer já faz isso)
+  const autoFinishedRestRef = useRef<number | null>(null);
+  useEffect(() => {
+    const rest = state?.rest;
+    if (state?.machineState !== "RESTING" || !rest) return;
+    const remaining = computeRemainingRestSeconds(rest, Date.now());
+    if (
+      shouldAutoFinishMinimizedRest({
+        rest,
+        remainingSeconds: remaining,
+        fullscreen: isRestOverlayOpen,
+        alreadyFinishedAtMs: autoFinishedRestRef.current,
+      })
+    ) {
+      autoFinishedRestRef.current = rest.startedAtMs;
+      void dispatchCommand({ type: "FINISH_REST_ELAPSED", clientMutationId: generateMutationId("relap") });
+    }
+  }, [miniRestSec, state?.machineState, state?.rest, isRestOverlayOpen, dispatchCommand]);
 
   const heroCoverSlug = currentExercise
     ? resolveExerciseCover({
@@ -706,7 +738,10 @@ export default function WorkoutExecutionPage({
               instructions={restExercise?.instructions ?? []}
               nextSetLabel={restNextSetLabel}
               prescribedRestSeconds={restPrescribedForTarget}
-              onMinimize={() => setMinimizedRestStartedAtMs(state.rest!.startedAtMs)}
+              onMinimize={() => {
+                setMinimizedRestStartedAtMs(state.rest!.startedAtMs);
+                setExpandedRestStartedAtMs(null);
+              }}
               onSelectManualDefault={(secs) => {
                 if (restExercise) setExerciseManualRest(restExercise.id, secs);
               }}
@@ -747,7 +782,9 @@ export default function WorkoutExecutionPage({
             <div className="flex items-center justify-between gap-2 rounded-[16px] border border-[#CCEC7D]/45 bg-[#1B2216] px-3.5 py-2.5">
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold text-[#CCEC7D]">
-                  Descanso ativo · {restNextSetLabel}
+                  {isTransitionRest
+                    ? `Descanso · próximo: ${restExercise?.name ?? state.rest.exerciseName}`
+                    : `Descanso ativo · ${restNextSetLabel}`}
                 </p>
                 <p className="text-lg font-black leading-tight tabular-nums text-[#F4F5F1]">
                   {formatShortRestDuration(miniRestSec)}
@@ -756,7 +793,10 @@ export default function WorkoutExecutionPage({
               <div className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setMinimizedRestStartedAtMs(null)}
+                  onClick={() => {
+                    setMinimizedRestStartedAtMs(null);
+                    setExpandedRestStartedAtMs(state.rest!.startedAtMs);
+                  }}
                   className="min-h-[36px] rounded-full bg-[#CCEC7D] px-3 text-xs font-bold text-[#0E1110]"
                 >
                   Abrir relógio
