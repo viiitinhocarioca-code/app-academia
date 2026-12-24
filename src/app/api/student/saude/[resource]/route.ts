@@ -291,7 +291,14 @@ async function handlePOST(request: Request, ctx: Ctx) {
         return NextResponse.json({ item: await gestao.saveExam(studentId, userId, examInput.parse(body), undefined, "EXTRACTED_CONFIRMED") }, { status: 201 });
       case "dispositivo-desconectar": {
         const keys = Object.keys(devices.PROVIDERS) as [devices.ProviderKey, ...devices.ProviderKey[]];
-        await devices.disconnectProvider(studentId, z.object({ provider: z.enum(keys) }).parse(body).provider);
+        const provider = z.object({ provider: z.enum(keys) }).parse(body).provider;
+        if (provider === "POLAR") {
+          // Polar: revoga também na própria Polar (DELETE /v3/users/{id}) antes de apagar o token
+          const { polarDisconnect } = await import("@/modules/activities/polar");
+          await polarDisconnect(studentId);
+        } else {
+          await devices.disconnectProvider(studentId, provider);
+        }
         return NextResponse.json({ ok: true });
       }
       case "dado-revisao": {

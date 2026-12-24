@@ -5,13 +5,25 @@ import { useEffect, useState } from "react";
 import { Watch } from "lucide-react";
 import { SOURCE_LABELS, type ActivityDTO, type ActivitySource } from "@/modules/activities/contracts";
 
-/** "Dados do relógio" num treino do app: só aparece quando há atividade do relógio vinculada. */
-export function LinkedWatchDataCard({ workoutSessionId }: { workoutSessionId: string }) {
+/** "Dados do relógio" num treino ou corrida do app: só aparece quando há atividade do relógio vinculada. */
+export function LinkedWatchDataCard({
+  workoutSessionId,
+  runningSessionId,
+}: {
+  workoutSessionId?: string;
+  runningSessionId?: string;
+}) {
   const [a, setA] = useState<ActivityDTO | null>(null);
+  const query = workoutSessionId
+    ? `workoutSessionId=${encodeURIComponent(workoutSessionId)}`
+    : runningSessionId
+      ? `runningSessionId=${encodeURIComponent(runningSessionId)}`
+      : null;
 
   useEffect(() => {
+    if (!query) return;
     let alive = true;
-    fetch(`/api/student/atividades/vinculada?workoutSessionId=${encodeURIComponent(workoutSessionId)}`, { cache: "no-store" })
+    fetch(`/api/student/atividades/vinculada?${query}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (alive && json?.activity) setA(json.activity);
@@ -20,7 +32,7 @@ export function LinkedWatchDataCard({ workoutSessionId }: { workoutSessionId: st
     return () => {
       alive = false;
     };
-  }, [workoutSessionId]);
+  }, [query]);
 
   if (!a) return null;
   const zonesTotal = a.hrZonesJson?.reduce((s, z) => s + z, 0) ?? 0;

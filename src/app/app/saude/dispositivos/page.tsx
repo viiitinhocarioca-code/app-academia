@@ -28,13 +28,25 @@ export default function DispositivosPage() {
   );
 }
 
+const POLAR_MESSAGES: Record<string, { tone: "success" | "error"; text: string }> = {
+  ok: { tone: "success", text: "Polar conectada. Os treinos dos últimos 30 dias foram trazidos para Atividades." },
+  negado: { tone: "error", text: "Conexão com a Polar cancelada." },
+  invalido: { tone: "error", text: "Retorno da Polar inválido ou expirado. Tente de novo." },
+  consentimento: { tone: "error", text: "Aceite os termos de compartilhamento em account.polar.com e tente de novo." },
+  erro: { tone: "error", text: "Não foi possível conectar a Polar." },
+};
+
 function Content() {
   const search = useSearchParams();
   const center = useResource<{ items: Item[] }>("dispositivos");
   const data = useResource<{ items: DataRow[] }>("dados");
   const [token, setToken] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(
-    search.get("strava") === "ok" ? { tone: "success", text: "Strava conectado." } : search.get("strava") ? { tone: "error", text: "Não foi possível conectar o Strava." } : null,
+    search.get("strava") === "ok"
+      ? { tone: "success", text: "Strava conectado." }
+      : search.get("strava")
+        ? { tone: "error", text: "Não foi possível conectar o Strava." }
+        : POLAR_MESSAGES[search.get("polar") ?? ""] ?? null,
   );
 
   async function act(fn: () => Promise<unknown>, ok: string) {
@@ -78,6 +90,23 @@ function Content() {
                   {i.key === "STRAVA" && i.state === "NOT_CONNECTED" && <a href="/api/student/saude/strava/conectar" className="inline-flex min-h-[40px] items-center rounded-full bg-[#FC4C02] px-4 text-[13px] font-bold text-white">Conectar com Strava</a>}
                   {i.key === "STRAVA" && ["CONNECTED", "SYNCED", "SYNC_ERROR", "PERMISSION_REQUIRED"].includes(i.state) && (
                     <SecondaryButton onClick={() => act(() => api("strava-sync", { method: "POST", json: {} }), "Sincronização concluída.")}>Sincronizar agora</SecondaryButton>
+                  )}
+                  {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- OAuth exige navegação completa */}
+                  {i.key === "POLAR" && i.state === "NOT_CONNECTED" && <a href="/api/student/atividades/polar/conectar" className="inline-flex min-h-[40px] items-center rounded-full bg-[#D90429] px-4 text-[13px] font-bold text-white">Conectar com Polar</a>}
+                  {i.key === "POLAR" && ["CONNECTED", "SYNCED", "SYNC_ERROR", "PERMISSION_REQUIRED"].includes(i.state) && (
+                    <SecondaryButton
+                      onClick={() =>
+                        act(async () => {
+                          const res = await fetch("/api/student/atividades/buscar", { method: "POST" });
+                          const json = await res.json();
+                          if (!res.ok) throw new Error(json?.error ?? "Não foi possível sincronizar.");
+                          const polar = (json.sources as Array<{ provider: string; state: string; message?: string }>).find((s) => s.provider === "POLAR");
+                          if (polar?.state === "ERROR") throw new Error(polar.message ?? "Falha ao sincronizar com a Polar.");
+                        }, "Treinos da Polar sincronizados.")
+                      }
+                    >
+                      Sincronizar agora
+                    </SecondaryButton>
                   )}
                   {(i.key === "APPLE_HEALTHKIT" || i.key === "ANDROID_HEALTH_CONNECT") && i.state !== "EXTERNAL_DEPENDENCY" && i.state !== "UNAVAILABLE" && (
                     <SecondaryButton onClick={() => act(async () => setToken((await api<{ token: string }>("ponte-token", { method: "POST", json: { provider: i.key, label: null } })).token), "Código gerado. Cole no app nativo.")}>Gerar código para o app</SecondaryButton>

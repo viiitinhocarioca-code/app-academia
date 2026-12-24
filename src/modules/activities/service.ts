@@ -288,7 +288,7 @@ export async function fetchFromDevices(studentId: string): Promise<{
 }> {
   const [connections, bridgeTokens] = await Promise.all([
     db.integrationConnection.findMany({
-      where: { studentId, provider: { in: ["STRAVA", "GARMIN"] }, revokedAt: null },
+      where: { studentId, provider: { in: ["STRAVA", "GARMIN", "POLAR"] }, revokedAt: null },
       select: { provider: true, status: true },
     }),
     db.healthDeviceToken.findMany({ where: { studentId, revokedAt: null }, select: { provider: true } }),
@@ -316,10 +316,25 @@ export async function fetchFromDevices(studentId: string): Promise<{
     sources.push({ provider: "STRAVA", state: "NOT_CONNECTED", imported: 0 });
   }
 
-  // Garmin e Polar enviam avisos automáticos quando conectados (adaptadores na entrega 2)
-  for (const provider of ["GARMIN", "POLAR"] as const) {
-    sources.push({ provider, state: connected.has(provider) ? "AUTOMATIC" : "NOT_CONNECTED", imported: 0 });
+  // Polar: além do aviso automático, busca agora os treinos dos últimos 30 dias
+  if (connected.has("POLAR")) {
+    try {
+      const { polarSync } = await import("./polar");
+      const r = await polarSync(studentId);
+      sources.push({ provider: "POLAR", state: "SYNCED", imported: r.created });
+    } catch (err) {
+      sources.push({
+        provider: "POLAR",
+        state: "ERROR",
+        imported: 0,
+        message: err instanceof Error ? err.message : "Falha ao sincronizar.",
+      });
+    }
+  } else {
+    sources.push({ provider: "POLAR", state: "NOT_CONNECTED", imported: 0 });
   }
+  // Garmin envia avisos automáticos quando conectado (depende da aprovação da Garmin)
+  sources.push({ provider: "GARMIN", state: connected.has("GARMIN") ? "AUTOMATIC" : "NOT_CONNECTED", imported: 0 });
   sources.push({
     provider: "APPLE_HEALTH",
     state: bridges.has("APPLE_HEALTHKIT") ? "AUTOMATIC" : "NOT_CONNECTED",

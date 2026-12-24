@@ -33,13 +33,21 @@ function formatDate(iso: string): string {
 }
 
 /** Seção do painel do personal: atividades livres do aluno (relógio, arquivo ou manual). */
-export function StudentActivitiesSection({ studentId }: { studentId: string }) {
+export function StudentActivitiesSection({
+  studentId,
+  endpoint = `/api/trainer/students/${studentId}/atividades`,
+  title = "Atividades do aluno",
+}: {
+  studentId: string;
+  endpoint?: string;
+  title?: string;
+}) {
   const [data, setData] = useState<{ items: ActivityDTO[]; weekly: Weekly[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    fetch(`/api/trainer/students/${studentId}/atividades`, { cache: "no-store" })
+    fetch(endpoint, { cache: "no-store" })
       .then(async (res) => {
         const json = await res.json();
         if (!res.ok) throw new Error(json?.error ?? "Não foi possível carregar as atividades.");
@@ -51,7 +59,7 @@ export function StudentActivitiesSection({ studentId }: { studentId: string }) {
     return () => {
       alive = false;
     };
-  }, [studentId]);
+  }, [endpoint]);
 
   const week = data?.weekly[0];
   const kpis = [
@@ -65,7 +73,7 @@ export function StudentActivitiesSection({ studentId }: { studentId: string }) {
     <Card>
       <div className="flex items-center gap-2">
         <Activity className="h-4 w-4 text-[#CDEF7F]" aria-hidden="true" />
-        <h2 className="text-base font-semibold text-[#F5F5F5]">Atividades do aluno</h2>
+        <h2 className="text-base font-semibold text-[#F5F5F5]">{title}</h2>
       </div>
       <p className="mt-1 text-xs text-[#A1A1AA]">
         Bike, natação, esportes e outras atividades registradas pelo aluno ou trazidas do relógio. Semana mais recente:

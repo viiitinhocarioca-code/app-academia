@@ -3307,6 +3307,7 @@ enum HealthIntegrationProvider {
   BLE_GENERIC
   STRAVA
   FITBIT
+  POLAR
 }
 
 enum WeighingFrequency {

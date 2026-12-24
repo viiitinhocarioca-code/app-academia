@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AlertTriangle, EyeOff, Trash2, X } from "lucide-react";
 import { RunningRouteMap } from "@/components/running/RunningRouteMap";
+import { LinkedWatchDataCard } from "@/components/student/atividades/LinkedWatchDataCard";
 import { formatDateHeadingBr, formatKmPtBr } from "@/modules/running/calendar-utils";
 import {
   computePaceSecPerKm,
@@ -176,6 +177,11 @@ export function RunningSessionReportModal({
                 : "Não coletado"}
             </p>
           </div>
+        </div>
+
+        {/* Dados do relógio vinculados a esta corrida (só aparece quando existem) */}
+        <div className="py-3 empty:hidden">
+          <LinkedWatchDataCard runningSessionId={session.id} />
         </div>
 
         {/* Dados da esteira */}

@@ -92,6 +92,7 @@ export const EXTERNAL_TYPE_MAP: Record<string, ActivityModality> = {
   // Bike
   ride: "BIKE_ROAD",
   roadbike: "BIKE_ROAD",
+  roadbiking: "BIKE_ROAD",
   cycling: "BIKE_ROAD",
   road: "BIKE_ROAD",
   gravelride: "BIKE_ROAD",
@@ -106,6 +107,7 @@ export const EXTERNAL_TYPE_MAP: Record<string, ActivityModality> = {
   swim: "SWIM_POOL",
   swimming: "SWIM_POOL",
   lapswimming: "SWIM_POOL",
+  poolswimming: "SWIM_POOL",
   openwater: "SWIM_OPEN",
   openwaterswimming: "SWIM_OPEN",
   rowing: "ROWING",
@@ -120,6 +122,7 @@ export const EXTERNAL_TYPE_MAP: Record<string, ActivityModality> = {
   trailrun: "RUN",
   virtualrun: "RUN",
   treadmill: "RUN",
+  treadmillrunning: "RUN",
   // Academia
   weighttraining: "STRENGTH",
   traditionalstrengthtraining: "STRENGTH",
@@ -128,6 +131,7 @@ export const EXTERNAL_TYPE_MAP: Record<string, ActivityModality> = {
   training: "FUNCTIONAL",
   crossfit: "FUNCTIONAL",
   crosstraining: "FUNCTIONAL",
+  circuittraining: "FUNCTIONAL",
   workout: "FUNCTIONAL",
   highintensityintervaltraining: "HIIT",
   hiit: "HIIT",

@@ -34,7 +34,8 @@ export type HealthIntegrationProvider =
   | "EUFY"
   | "BLE_GENERIC"
   | "STRAVA"
-  | "FITBIT";
+  | "FITBIT"
+  | "POLAR";
 
 export type WeighingFrequency = "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "CUSTOM";
 

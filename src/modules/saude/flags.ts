@@ -20,6 +20,7 @@ export const FEATURE_FLAGS = {
   HEALTH_CONNECT_BRIDGE: { label: "Google Health Connect (app nativo)", defaultOn: false, requires: "app Android nativo publicado" },
   GARMIN: { label: "Garmin", defaultOn: false, requires: "aprovação no Garmin Connect Developer Program" },
   FITBIT: { label: "Fitbit", defaultOn: false, requires: "FITBIT_CLIENT_ID e FITBIT_CLIENT_SECRET" },
+  POLAR: { label: "Polar", defaultOn: false, requires: "POLAR_CLIENT_ID e POLAR_CLIENT_SECRET" },
   AI_ASSISTANT: { label: "Assistente com IA", defaultOn: false, requires: "AI_PROVIDER e chave do provedor" },
   AI_OCR: { label: "OCR de exames e receitas (IA)", defaultOn: false, requires: "provedor de IA com leitura de imagem" },
   MODEL_3D: { label: "Modelos corporais 3D", defaultOn: false, requires: "public/models/mascote-masculino.glb e mascote-feminino.glb" },
@@ -32,6 +33,8 @@ export function infrastructureReady(key: FeatureKey): boolean {
   switch (key) {
     case "STRAVA":
       return Boolean(env.STRAVA_CLIENT_ID && env.STRAVA_CLIENT_SECRET);
+    case "POLAR":
+      return Boolean(env.POLAR_CLIENT_ID && env.POLAR_CLIENT_SECRET);
     case "FITBIT":
       return Boolean(env.FITBIT_CLIENT_ID && env.FITBIT_CLIENT_SECRET);
     case "GARMIN":

@@ -259,7 +259,7 @@ export default function ActivityDetailPage({ params }: { params: Promise<{ id: s
               <label className="flex min-h-[44px] items-center justify-between gap-3 text-[13px] text-[#F3F5F1]">
                 <span className="flex items-center gap-2">
                   <EyeOff className="h-4 w-4 text-[#A7ADA7]" aria-hidden="true" />
-                  Ocultar do meu personal
+                  Ocultar dos profissionais
                 </span>
                 <input
                   type="checkbox"

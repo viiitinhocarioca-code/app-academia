@@ -14,6 +14,7 @@ import { NutritionistShell } from "@/components/layout/NutritionistShell";
 import { ProBodyEvolutionCard } from "@/components/shared/ProBodyEvolutionCard";
 import { ForcaProCard } from "@/components/forca/ForcaProCard";
 import { RaioXCard } from "@/components/shared/RaioXCard";
+import { StudentActivitiesSection } from "@/components/trainer/StudentActivitiesSection";
 import { Badge, Button, Card, Input } from "@/components/ui/primitives";
 
 interface PatientDetailPayload {
@@ -204,6 +205,11 @@ export default function NutriPatientDetailPage() {
         <div className="space-y-6">
           <RaioXCard role="NUTRITIONIST" studentId={studentId} />
           <ForcaProCard role="NUTRITIONIST" studentId={studentId} />
+          <StudentActivitiesSection
+            studentId={studentId}
+            endpoint={`/api/nutritionist/patients/${studentId}/atividades`}
+            title="Atividades do paciente"
+          />
 
           {msg && (
             <div className="rounded-[12px] border border-[#CDFA48]/30 bg-[#CDFA48]/10 px-4 py-2.5 text-sm text-[#CDFA48]">

@@ -24,6 +24,7 @@ export const PROVIDERS = {
   SAMSUNG_HEALTH: { label: "Samsung Health / Galaxy Watch", kind: "NATIVE", flag: "HEALTH_CONNECT_BRIDGE", note: "Pelo Health Connect, quando o app Samsung compartilha os dados." },
   GARMIN: { label: "Garmin", kind: "PARTNER", flag: "GARMIN", note: "Requer aprovação no programa de desenvolvedores Garmin." },
   FITBIT: { label: "Fitbit", kind: "OAUTH", flag: "FITBIT", note: "Requer credenciais do aplicativo Fitbit." },
+  POLAR: { label: "Polar", kind: "OAUTH", flag: "POLAR", note: "Treinos dos relógios Polar pelo Polar Flow (API oficial AccessLink)." },
   WITHINGS: { label: "Balança Withings", kind: "EXISTING", flag: null, note: "Conector já existente em Evolução corporal." },
   BLE_GENERIC: { label: "Balança Bluetooth (peso)", kind: "EXISTING", flag: null, note: "Leitura por Bluetooth em Evolução corporal (Chrome/Android)." },
   NUTRITION_SCALE: { label: "Balança de cozinha Bluetooth", kind: "WEB_BLUETOOTH", flag: "NUTRITION_BLE_SCALE", note: "Pesagem de alimentos na nutrição (Weight Scale padrão BLE)." },
