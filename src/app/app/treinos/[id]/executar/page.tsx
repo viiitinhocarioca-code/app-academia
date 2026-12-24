@@ -1035,11 +1035,13 @@ export default function WorkoutExecutionPage({
                 </div>
               )}
 
-            {/* 9. Ação contextual Finalizar exercício e avançar (idempotente) */}
+            {/* 9. Ação contextual Finalizar exercício e avançar (idempotente).
+                Só aparece na última série do exercício: antes disso o fluxo normal é concluir a série. */}
             {!isTerminal &&
               currentExercise.status !== "PARTIAL" &&
               currentExercise.status !== "SKIPPED" &&
-              state.exercises.length > 1 && (
+              state.exercises.length > 1 &&
+              currentExercise.sets.length >= Math.max(0, currentExercise.prescribedSets - 1) && (
                 <button
                   type="button"
                   onClick={() => {

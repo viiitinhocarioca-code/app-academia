@@ -11,7 +11,7 @@ import {
 import type { StudentHomePayload } from "./types";
 
 interface RecentActivityProps {
-  /** Os treinos concluídos mais recentes (histórico real), do mais novo ao mais antigo. */
+  /** Treinos concluídos e atividades livres mais recentes, do mais novo ao mais antigo. */
   sessions: NonNullable<StudentHomePayload["recentCompleted"]>;
   timeZone?: string;
 }
@@ -53,7 +53,10 @@ export function RecentActivity({
       ) : (
         <ol className="list-none">
           {items.map((sess, idx) => {
-            const { title, subtitle } = splitDayLabel(sess.dayLabel);
+            const isActivity = sess.kind === "ACTIVITY";
+            const { title, subtitle } = isActivity
+              ? { title: "Atividade", subtitle: sess.dayLabel }
+              : splitDayLabel(sess.dayLabel);
             const groups = subtitle ?? (sess.muscleGroups.length > 0 ? sess.muscleGroups.join(", ") : null);
             const mins = sessionDurationMinutes(sess.durationSeconds);
             const { day, monthShort } = timelineDateParts(sess.startedAt, timeZone);
@@ -62,7 +65,9 @@ export function RecentActivity({
               sess.completedSets > 0
                 ? `${sess.completedSets} ${sess.completedSets === 1 ? "série" : "séries"}`
                 : null,
+              sess.detail ?? null,
             ].filter(Boolean) as string[];
+            const href = sess.href ?? `/app/historico/${sess.id}?from=${encodeURIComponent("/app")}`;
             return (
               <TimelineRow
                 key={sess.id}
@@ -73,7 +78,7 @@ export function RecentActivity({
                 isLast={idx === items.length - 1}
               >
                 <Link
-                  href={`/app/historico/${sess.id}?from=${encodeURIComponent("/app")}`}
+                  href={href}
                   aria-label={`${title}${groups ? `, ${groups}` : ""}, concluído${
                     stats.length ? `, ${stats.join(", ")}` : ""
                   }. Abrir detalhes`}

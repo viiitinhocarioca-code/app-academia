@@ -594,6 +594,7 @@ model StudentProfile {
   healthCycleEntries           HealthCycleEntry[]
   healthFemaleLogs             HealthFemaleLog[]
   healthHabits                 HealthHabit[]
+  activitySessions             ActivitySession[]
   bodyAssessmentAuditLogs   BodyAssessmentAuditLog[]
   strengthCareEnrollment    StrengthCareEnrollment?
   dailyWellness             DailyWellness[]
@@ -898,6 +899,10 @@ model WorkoutSession {
   lastSyncedAt         DateTime?
   // NORMAL | SHORT (treino curto em dia difícil, fora das comparações de força)
   sessionMode          String        @default("NORMAL")
+  // Encerramento automático de sessão esquecida aberta após 23:59:59 do dia local do aluno
+  autoClosedAt         DateTime?
+  // Quando o aluno respondeu "o treino foi concluído?" na home
+  autoCloseReviewedAt  DateTime?
 
   trainer   TrainerProfile    @relation(fields: [trainerId], references: [id], onDelete: Cascade)
   student   StudentProfile    @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -4345,4 +4350,56 @@ model HealthHabitLog {
   habit HealthHabit @relation(fields: [habitId], references: [id], onDelete: Cascade)
 
   @@unique([habitId, localDate])
+}
+
+// ─── Atividades: qualquer modalidade, manual ou trazida de relógios/apps ───
+model ActivitySession {
+  id                          String    @id @default(cuid())
+  studentId                   String
+  // Chave de ACTIVITY_MODALITIES (src/modules/activities/contracts.ts)
+  modality                    String
+  title                       String?
+  // MANUAL | FILE_IMPORT | GARMIN | POLAR | APPLE_HEALTH | HEALTH_CONNECT | STRAVA
+  source                      String
+  externalId                  String
+  startedAt                   DateTime
+  endedAt                     DateTime?
+  localDate                   String
+  durationSeconds             Int?
+  movingSeconds               Int?
+  distanceM                   Float?
+  calories                    Int?
+  // DEVICE | MANUAL (nunca estimado sem marcação)
+  caloriesSource              String?
+  avgHr                       Int?
+  maxHr                       Int?
+  elevationGainM              Float?
+  avgSpeedKmh                 Float?
+  avgPaceSecPerKm             Int?
+  avgCadence                  Int?
+  avgPowerW                   Int?
+  lapsJson                    Json?
+  hrZonesJson                 Json?
+  routeJson                   Json?
+  extraJson                   Json?
+  rpe                         Int?
+  notes                       String?
+  // Restrição do provedor (ex.: Strava): só o próprio aluno vê
+  ownerOnly                   Boolean   @default(false)
+  hiddenFromProfessional      Boolean   @default(false)
+  routeSharedWithProfessional Boolean   @default(false)
+  // ACTIVE | DUPLICATE | LINKED | DELETED
+  status                      String    @default("ACTIVE")
+  duplicateOfId               String?
+  linkedWorkoutSessionId      String?
+  linkedRunningSessionId      String?
+  healthDataRecordId          String?   @unique
+  createdAt                   DateTime  @default(now())
+  updatedAt                   DateTime  @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, source, externalId])
+  @@index([studentId, localDate])
+  @@index([studentId, status, startedAt])
 }

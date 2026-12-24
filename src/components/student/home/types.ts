@@ -44,8 +44,20 @@ export interface StudentHomePayload {
   }>;
   /** Fuso do aluno (datas da linha do tempo). */
   timeZone?: string;
-  /** Os 4 treinos concluídos mais recentes, vindos do histórico real. */
+  /** Treino que ficou aberto e foi encerrado após 23:59:59, aguardando a resposta do aluno. */
+  pendingAutoCloseReview?: {
+    sessionId: string;
+    dayLabel: string;
+    localDate: string;
+    completedSets: number;
+    status: "PARTIALLY_COMPLETED" | "ABANDONED";
+  } | null;
+  /** Os 4 itens mais recentes: treinos concluídos (histórico real) e atividades livres. */
   recentCompleted?: Array<{
+    kind?: "WORKOUT" | "ACTIVITY";
+    href?: string;
+    /** Atividade livre: distância e calorias já formatadas. */
+    detail?: string | null;
     id: string;
     dayLabel: string;
     startedAt: string;

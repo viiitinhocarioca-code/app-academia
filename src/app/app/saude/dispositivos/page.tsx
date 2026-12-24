@@ -52,6 +52,15 @@ function Content() {
   return (
     <SaudeShell title="Dispositivos e integrações" subtitle="Conexões reais e suas permissões" active="perfil">
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      <Card className="space-y-1.5">
+        <p className="text-[16px] font-bold text-[#F3F5F1]">Importar arquivo de relógio</p>
+        <p className="text-[13px] text-[#A7ADA7]">
+          Garmin, Coros, Suunto, Polar e outros: exporte o treino em .FIT, .GPX ou .TCX no app do relógio e importe em Treinos → Atividades.
+        </p>
+        <Link href="/app/treinos?tab=atividades" className="inline-flex min-h-[40px] items-center text-[13px] font-semibold text-[#CDEF7F]">
+          Ir para Atividades
+        </Link>
+      </Card>
       {center.loading && !center.data ? <LoadingState /> : center.error ? <ErrorState error={center.error} onRetry={center.reload} /> : (
         <ul className="space-y-2">
           {center.data!.items.map((i) => (

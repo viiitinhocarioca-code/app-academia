@@ -21,6 +21,7 @@ import { StudentHeader } from "@/components/student/home/StudentHeader";
 import { MascotBanner } from "@/components/student/home/MascotBanner";
 import { QuickActions } from "@/components/student/home/QuickActions";
 import { ActiveWorkoutCard } from "@/components/student/home/ActiveWorkoutCard";
+import { AutoCloseReviewCard } from "@/components/student/home/AutoCloseReviewCard";
 import { DailyGoals } from "@/components/student/home/DailyGoals";
 import { NextWorkoutCard } from "@/components/student/home/NextWorkoutCard";
 import { RecentActivity } from "@/components/student/home/RecentActivity";
@@ -226,6 +227,13 @@ export default function StudentHomePage() {
             <div className="rounded-[14px] border border-red-400/30 bg-red-400/10 px-4 py-3 text-xs text-red-300">
               {error}
             </div>
+          )}
+
+          {data.pendingAutoCloseReview && (
+            <AutoCloseReviewCard
+              review={data.pendingAutoCloseReview}
+              onAnswered={loadHome}
+            />
           )}
 
           <ForcaHomeCard />

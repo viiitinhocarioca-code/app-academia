@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Apple, Calendar, Droplet, Trophy } from "lucide-react";
+import { Calendar, Droplet, Syringe, Trophy } from "lucide-react";
 
+// Nutrição continua na barra inferior; o atalho leva ao Minha saúde (tratamento e aplicações).
 const QUICK_ACTIONS = [
   { href: "/app/rotina", label: "Rotina", ariaLabel: "Abrir minha rotina", icon: Calendar },
   { href: "/app/hidratacao", label: "Água", ariaLabel: "Registrar água", icon: Droplet },
-  { href: "/app/alimentacao", label: "Nutrição", ariaLabel: "Abrir nutrição e alimentação", icon: Apple },
+  { href: "/app/saude", label: "Saúde", ariaLabel: "Abrir Minha saúde: tratamento e aplicações", icon: Syringe },
   { href: "/app/conquistas", label: "Conquistas", ariaLabel: "Ver conquistas e medalhas", icon: Trophy },
 ] as const;
 

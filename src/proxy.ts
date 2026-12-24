@@ -21,7 +21,7 @@ export function proxy(request: NextRequest) {
   );
   const frameAncestors = isProd
     ? "frame-ancestors 'none'"
-    : "frame-ancestors 'self' http://localhost:* http://127.0.0.1:* http://192.168.*:* https://*.googleusercontent.com file: null";
+    : "frame-ancestors 'self' http://localhost:* http://127.0.0.1:* https://*.googleusercontent.com file: null";
   response.headers.set(
     "Content-Security-Policy",
     `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-src 'self'; ${frameAncestors}; base-uri 'self'; form-action 'self'`,

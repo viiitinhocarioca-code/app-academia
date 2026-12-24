@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, RefreshCw, X } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { SessionBackground } from "@/components/student/treinos/history/SessionBackground";
+import { LinkedWatchDataCard } from "@/components/student/atividades/LinkedWatchDataCard";
 import type { HistoryExerciseDTO, HistorySessionDTO } from "@/modules/workouts/protocol-history";
 import {
   formatKgPt,
@@ -261,6 +262,8 @@ function SessionDetailBody({
           </span>
         </div>
       </section>
+
+      <LinkedWatchDataCard workoutSessionId={session.id} />
 
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-[22px] font-bold text-[#F4F5F0]">Exercícios da sessão</h2>

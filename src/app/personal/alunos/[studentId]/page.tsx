@@ -21,6 +21,7 @@ import { TrainerAuthPrompt } from "@/components/trainer/TrainerAuthGate";
 import { StudentAssessmentManager } from "@/components/trainer/StudentAssessmentManager";
 import { StudentCheckInsAndHydrationCard } from "@/components/trainer/StudentCheckInsAndHydrationCard";
 import { StudentRunningScheduleCard } from "@/components/trainer/StudentRunningScheduleCard";
+import { StudentActivitiesSection } from "@/components/trainer/StudentActivitiesSection";
 import { ProBodyEvolutionCard } from "@/components/shared/ProBodyEvolutionCard";
 import { ForcaProCard } from "@/components/forca/ForcaProCard";
 import { RaioXCard } from "@/components/shared/RaioXCard";
@@ -630,6 +631,7 @@ export default function PersonalStudentDetailPage({
 
             <StudentCheckInsAndHydrationCard studentId={studentId} />
             <StudentRunningScheduleCard studentId={studentId} />
+            <StudentActivitiesSection studentId={studentId} />
             <ProBodyEvolutionCard role="TRAINER" studentId={studentId} />
             <StudentAssessmentManager studentId={studentId} />
           </div>

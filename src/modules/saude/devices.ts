@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { formatLocalDate, normalizeTimezone } from "@/lib/timezone";
 import { HttpError } from "@/modules/tenant/guard";
+import { syncActivityFromRecord } from "@/modules/activities/from-health-record";
 import { isFeatureEnabled, infrastructureReady, type FeatureKey } from "./flags";
 import { notifyHealthEvent } from "./notifications";
 
@@ -211,12 +212,17 @@ export async function ingestRecords(studentId: string, provider: string, records
       linkedEntityId,
       syncedAt: new Date(),
     };
+    let saved;
     if (existing) {
-      await db.healthDataRecord.update({ where: { id: existing.id }, data });
+      saved = await db.healthDataRecord.update({ where: { id: existing.id }, data });
       out.updated += 1;
     } else {
-      await db.healthDataRecord.create({ data: { studentId, provider, externalId: r.externalId, ...data } });
+      saved = await db.healthDataRecord.create({ data: { studentId, provider, externalId: r.externalId, ...data } });
       out.created += 1;
+    }
+    // Atividades físicas também alimentam o módulo Atividades (Treinos → Atividades)
+    if (saved.dataType === "ACTIVITY") {
+      await syncActivityFromRecord(saved);
     }
     if (validationStatus === "DUPLICATE") out.duplicates += 1;
     if (validationStatus === "CONFLICT") out.conflicts += 1;

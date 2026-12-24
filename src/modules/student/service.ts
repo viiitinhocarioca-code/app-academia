@@ -11,6 +11,15 @@ import {
   type SessionStatus,
 } from "@/generated/prisma/client";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  autoCloseStaleSessions,
+  getPendingAutoCloseReview,
+} from "@/modules/workouts/auto-close";
+import {
+  formatActivityDistance,
+  formatCalories,
+  modalityLabel,
+} from "@/modules/activities/contracts";
 import { db } from "@/lib/db";
 import { normalizeTimezone } from "@/lib/timezone";
 import type {
@@ -96,6 +105,8 @@ function normalizeMachineState(
 ): ExecutionMachineState {
   if (status === "COMPLETED") return "COMPLETED";
   if (status === "PARTIALLY_COMPLETED") return "PARTIALLY_COMPLETED";
+  // Treino não feito/encerrado sem finalização: tela de execução mostra como terminal
+  if (status === "ABANDONED") return "PARTIALLY_COMPLETED";
   if (status === "PAUSED") return "PAUSED";
 
   const allowed: ExecutionMachineState[] = [
@@ -443,6 +454,15 @@ async function loadHomeFase2Summaries(studentId: string, userId: string) {
 // ─── Home do Aluno ───────────────────────────────────────────────
 
 export async function getStudentHomeData(studentId: string) {
+  // Treino esquecido aberto de um dia anterior é encerrado antes de montar a home
+  await autoCloseStaleSessions(studentId);
+  const pendingAutoCloseReview = await getPendingAutoCloseReview(studentId);
+  const recentActivities = await db.activitySession.findMany({
+    where: { studentId, status: "ACTIVE" },
+    orderBy: { startedAt: "desc" },
+    take: 4,
+    select: { id: true, modality: true, title: true, startedAt: true, durationSeconds: true, distanceM: true, calories: true },
+  });
   const [
     student,
     activeLink,
@@ -616,23 +636,49 @@ export async function getStudentHomeData(studentId: string) {
         }
       : null,
     timeZone: normalizeTimezone(student.timezone),
-    recentCompleted: recentCompleted.map((s) => {
-      const muscleGroups: string[] = [];
-      for (const ex of s.exercises) {
-        if (ex.muscleGroupSnapshot && !muscleGroups.includes(ex.muscleGroupSnapshot)) {
-          muscleGroups.push(ex.muscleGroupSnapshot);
+    pendingAutoCloseReview,
+    // Treinos concluídos e atividades livres (Treinos → Atividades) juntos, do mais novo ao mais antigo
+    recentCompleted: [
+      ...recentCompleted.map((s) => {
+        const muscleGroups: string[] = [];
+        for (const ex of s.exercises) {
+          if (ex.muscleGroupSnapshot && !muscleGroups.includes(ex.muscleGroupSnapshot)) {
+            muscleGroups.push(ex.muscleGroupSnapshot);
+          }
         }
-      }
-      return {
-        id: s.id,
-        dayLabel:
-          s.dayLabelSnapshot ?? (s.day ? `${s.day.label} — ${s.day.name}` : "Treino"),
-        startedAt: s.startedAt,
-        durationSeconds: s.durationSeconds ?? 0,
-        completedSets: s.exercises.reduce((sum, ex) => sum + ex._count.sets, 0),
-        muscleGroups,
-      };
-    }),
+        return {
+          kind: "WORKOUT" as const,
+          id: s.id,
+          href: `/app/historico/${s.id}?from=${encodeURIComponent("/app")}`,
+          dayLabel:
+            s.dayLabelSnapshot ?? (s.day ? `${s.day.label} — ${s.day.name}` : "Treino"),
+          startedAt: s.startedAt,
+          durationSeconds: s.durationSeconds ?? 0,
+          completedSets: s.exercises.reduce((sum, ex) => sum + ex._count.sets, 0),
+          muscleGroups,
+          detail: null as string | null,
+        };
+      }),
+      ...recentActivities.map((a) => ({
+        kind: "ACTIVITY" as const,
+        id: a.id,
+        href: `/app/atividades/${a.id}`,
+        dayLabel: a.title || modalityLabel(a.modality),
+        startedAt: a.startedAt,
+        durationSeconds: a.durationSeconds ?? 0,
+        completedSets: 0,
+        muscleGroups: [] as string[],
+        detail:
+          [
+            a.distanceM ? formatActivityDistance(a.distanceM) : null,
+            a.calories != null ? formatCalories(a.calories) : null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || null,
+      })),
+    ]
+      .sort((x, y) => y.startedAt.getTime() - x.startedAt.getTime())
+      .slice(0, 4),
     evolutionPreview:
       evolutionSeries && evolutionComparable
         ? {
@@ -664,6 +710,7 @@ export async function getStudentHomeData(studentId: string) {
 // ─── Fichas do Aluno ─────────────────────────────────────────────
 
 export async function getStudentPlansData(studentId: string) {
+  await autoCloseStaleSessions(studentId);
   const [plans, activeSessions] = await Promise.all([
     db.workoutPlan.findMany({
       where: { studentId, status: "PUBLISHED" },
@@ -755,6 +802,8 @@ export async function startOrResumeStudentSession(params: {
   forceNew?: boolean;
   ipAddress?: string | null;
 }) {
+  // Não retoma treino de um dia anterior: encerra antes e começa sessão nova
+  await autoCloseStaleSessions(params.studentId);
   // Se o cliente enviou UUID idempotente, retorna a sessão já criada
   if (params.clientSessionUuid) {
     const existingByUuid = await db.workoutSession.findUnique({
@@ -1074,6 +1123,7 @@ export async function getStudentExecutionSession(params: {
     params.actorUserId,
     params.ipAddress,
   );
+  await autoCloseStaleSessions(params.studentId);
   const full = await fetchFullSession(params.sessionId);
   const executionState = mapSessionToExecutionState(full);
   const summary = buildExecutionSummary(executionState);
@@ -1096,7 +1146,23 @@ export async function applyServerExecutionBatch(params: {
     params.ipAddress,
   );
 
+  await autoCloseStaleSessions(params.studentId);
   const existing = await fetchFullSession(params.sessionId);
+  if (existing.autoClosedAt) {
+    // Treino encerrado automaticamente: comandos atrasados não reabrem a sessão
+    const executionState = mapSessionToExecutionState(existing);
+    const rejectedClosed = params.commands.map((c) => ({
+      clientMutationId: c.clientMutationId,
+      reason: "Treino encerrado automaticamente após 23:59:59.",
+    }));
+    return {
+      executionState,
+      summary: buildExecutionSummary(executionState),
+      processedIds: [] as string[],
+      rejectedIds: rejectedClosed.map((r) => r.clientMutationId),
+      rejected: rejectedClosed,
+    };
+  }
   let state = mapSessionToExecutionState(existing);
 
   const processedIds: string[] = [];

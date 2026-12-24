@@ -8,6 +8,7 @@ import {
   getStudentScopeId,
   requireAuth,
 } from "@/modules/tenant/guard";
+import { buildActivitiesExport } from "@/modules/activities/service";
 
 export async function GET() {
   try {
@@ -285,6 +286,7 @@ export async function GET() {
       notificationPreference,
       strengthCare,
       minhaSaude,
+      atividades: await buildActivitiesExport(studentId),
     };
 
     return new NextResponse(JSON.stringify(payload, null, 2), {
