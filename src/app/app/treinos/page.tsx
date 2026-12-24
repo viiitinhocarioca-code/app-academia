@@ -22,6 +22,7 @@ import {
 } from "@/components/student/treinos/TreinosDayCard";
 import { TreinosPlanBanner } from "@/components/student/treinos/TreinosPlanBanner";
 import { WorkoutHistoryPanel } from "@/components/student/treinos/WorkoutHistoryPanel";
+import { ActivitiesPanel } from "@/components/student/atividades/ActivitiesPanel";
 import {
   createOfflineExecutionStore,
   generateMutationId,
@@ -46,13 +47,15 @@ interface PlansResponse {
 function StudentPlansPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activeTab = searchParams.get("tab") === "historico" ? "history" : "plans";
+  const tabParam = searchParams.get("tab");
+  const activeTab: "plans" | "history" | "activities" =
+    tabParam === "historico" ? "history" : tabParam === "atividades" ? "activities" : "plans";
 
   const switchTab = useCallback(
-    (tab: "plans" | "history") => {
-      router.replace(tab === "history" ? "/app/treinos?tab=historico" : "/app/treinos", {
-        scroll: false,
-      });
+    (tab: "plans" | "history" | "activities") => {
+      const href =
+        tab === "history" ? "/app/treinos?tab=historico" : tab === "activities" ? "/app/treinos?tab=atividades" : "/app/treinos";
+      router.replace(href, { scroll: false });
     },
     [router],
   );
@@ -234,11 +237,11 @@ function StudentPlansPageContent() {
       <div className="space-y-5">
         <TrainingModeSwitcher active="strength" />
 
-        {/* Navegação interna do módulo Treinos: Meus treinos | Histórico */}
+        {/* Navegação interna do módulo Treinos: Meus treinos | Histórico | Atividades */}
         <div
           role="tablist"
-          aria-label="Seções de musculação"
-          className="grid grid-cols-2 border-b border-white/[0.08]"
+          aria-label="Seções de treinos"
+          className="grid grid-cols-3 border-b border-white/[0.08]"
         >
           <button
             type="button"
@@ -278,12 +281,33 @@ function StudentPlansPageContent() {
               />
             )}
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "activities"}
+            onClick={() => switchTab("activities")}
+            className={`relative flex min-h-[44px] items-center justify-center text-[14px] transition-colors ${
+              activeTab === "activities"
+                ? "font-bold text-[#F5F5F5]"
+                : "font-medium text-[#A1A1AA]"
+            }`}
+          >
+            Atividades
+            {activeTab === "activities" && (
+              <span
+                aria-hidden="true"
+                className="absolute bottom-0 h-[3px] w-14 rounded-full bg-[#CBEF6D]"
+              />
+            )}
+          </button>
         </div>
 
         {needsAuth ? (
           <StudentAuthPrompt onAuthenticated={loadPlans} />
         ) : activeTab === "history" ? (
           <WorkoutHistoryPanel />
+        ) : activeTab === "activities" ? (
+          <ActivitiesPanel />
         ) : loading ? (
           <div className="space-y-4" aria-busy="true" aria-label="Carregando fichas">
             <div className="mt-5 h-[160px] animate-pulse rounded-[20px] border border-white/[0.06] bg-[#171918]" />
