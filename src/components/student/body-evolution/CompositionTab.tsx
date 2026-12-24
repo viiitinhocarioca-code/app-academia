@@ -9,10 +9,10 @@ import {
 import { formatBrDate, type BodyEvolutionOverviewPayload } from "./types";
 
 const ORIGIN_BADGE: Record<BodyMetricOrigin, string> = {
-  MEASURED: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  ESTIMATED: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-  CALCULATED: "bg-violet-500/15 text-violet-300 border-violet-500/30",
-  MANUAL: "bg-[#222422] text-[#D4D4D8] border-[#2D302D]",
+  MEASURED: "text-emerald-300",
+  ESTIMATED: "text-sky-300",
+  CALCULATED: "text-violet-300",
+  MANUAL: "text-[#A1A1AA]",
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -79,66 +79,58 @@ export function CompositionTab({ data }: { data: BodyEvolutionOverviewPayload })
 
   return (
     <div className="space-y-4">
-      <div className="rounded-[14px] border border-[#2D302D] bg-[#141615] p-3 text-[11px] leading-relaxed text-[#A1A1AA] flex items-start gap-2">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#CBEA77]" />
+      <div className="flex items-start gap-2 rounded-[14px] bg-[#141615] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#A1A1AA]">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#CBEA77]" />
         <p>
-          Dados de bioimpedância são apresentados como estimativas e não geram diagnósticos clínicos automáticos. Massa magra e massa muscular são tratadas separadamente.
+          Bioimpedância é estimativa e não gera diagnóstico clínico. Massa magra e massa muscular ficam separadas.
           {latestAssessment
-            ? ` Exibindo registro de ${formatBrDate(latestAssessment.localDate)}.`
+            ? ` Registro de ${formatBrDate(latestAssessment.localDate)}.`
             : ""}
         </p>
       </div>
 
       {Array.from(grouped.entries()).map(([cat, items]) => (
         <section key={cat} className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+          <h3 className="px-1 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
             {CATEGORY_LABELS[cat] ?? cat}
           </h3>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <ul className="divide-y divide-[#2D302D]/60 overflow-hidden rounded-[18px] border border-[#2D302D] bg-[#181A19]">
             {items.map((def) => {
               const info = resolveValue(def.code);
               return (
-                <div
+                <li
                   key={def.code}
-                  className="rounded-[14px] border border-[#2D302D] bg-[#181A19] p-3 flex flex-col justify-between gap-2"
+                  className="flex items-center justify-between gap-3 px-4 py-3"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#F5F5F5]">{def.namePt}</p>
-                      <p className="mt-0.5 text-[10px] leading-snug text-[#A1A1AA]">
-                        {def.descriptionPt}
-                      </p>
-                    </div>
-                    <p className="shrink-0 text-sm font-bold tabular-nums text-[#F5F5F5]">
-                      {info.value !== null
-                        ? `${info.value.toLocaleString("pt-BR")} ${info.unit}`
-                        : "—"}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-[#F5F5F5]">
+                      {def.namePt}
+                    </p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-[#A1A1AA]">
+                      {info.origin && (
+                        <span className={ORIGIN_BADGE[info.origin]}>
+                          {formatOriginLabelPt(info.origin)}
+                        </span>
+                      )}
+                      {def.isProprietaryIndex && (
+                        <span className="text-amber-300">Índice próprio</span>
+                      )}
+                      {info.tag && <span className="truncate">{info.tag}</span>}
+                      {!info.origin && !def.isProprietaryIndex && (
+                        <span>Sem registro</span>
+                      )}
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {info.origin && (
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${ORIGIN_BADGE[info.origin]}`}
-                      >
-                        {formatOriginLabelPt(info.origin)}
-                      </span>
-                    )}
-                    {def.isProprietaryIndex && (
-                      <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-300">
-                        Índice proprietário
-                      </span>
-                    )}
-                    {info.tag && (
-                      <span className="truncate text-[10px] text-[#A1A1AA]">
-                        {info.tag}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                  <p className="shrink-0 text-sm font-bold tabular-nums text-[#F5F5F5]">
+                    {info.value !== null
+                      ? `${info.value.toLocaleString("pt-BR")} ${info.unit}`
+                      : "—"}
+                  </p>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </section>
       ))}
     </div>

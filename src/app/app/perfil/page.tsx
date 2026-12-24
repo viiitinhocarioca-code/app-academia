@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import {
   Bell,
   CalendarCheck,
-  Dumbbell,
+  CreditCard,
+  HeartPulse,
   Download,
   Droplets,
   LogOut,
@@ -281,85 +282,93 @@ export default function StudentProfilePage() {
             </p>
           </Card>
 
-          <Card padding="sm" className="space-y-2">
+          <section className="space-y-3 rounded-[18px] border border-[#2D302D] bg-[#181A19] p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
-              Atalhos & Configurações
+              Atalhos e Configurações
             </p>
             <div className="grid grid-cols-2 gap-2">
-              {!DEMO_MODE && <Link href="/app/consultoria" className="block py-3 text-sm text-[#CDFA48]">Mensalidades de consultoria</Link>}
               <Link
                 href="/app/forca"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-[12px] border border-[#2D302D] bg-[#222422] px-3 text-xs font-medium text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
               >
-                <Dumbbell className="h-4 w-4 text-[#CDFA48]" />
-                Força no emagrecimento
-              </Link>
-              <Link
-                href="/app/rotina"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
-              >
-                <CalendarCheck className="h-4 w-4 text-[#CDFA48]" />
-                Minha Rotina
-              </Link>
-              <Link
-                href="/app/hidratacao"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-sky-400/20 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
-              >
-                <Droplets className="h-4 w-4 text-sky-400" />
-                Hidratação
+                <HeartPulse className="h-4 w-4 shrink-0 text-[#CBEA77]" />
+                <span className="truncate">Força</span>
               </Link>
               <Link
                 href="/app/evolucao-corporal"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[#CDFA48]/30 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-[12px] border border-[#2D302D] bg-[#222422] px-3 text-xs font-medium text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
               >
-                <Scale className="h-4 w-4 text-[#CDFA48]" />
-                Evolução Corporal
+                <Scale className="h-4 w-4 shrink-0 text-[#CBEA77]" />
+                <span className="truncate">Evolução Corporal</span>
+              </Link>
+              <Link
+                href="/app/rotina"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-[12px] border border-[#2D302D] bg-[#222422] px-3 text-xs font-medium text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
+              >
+                <CalendarCheck className="h-4 w-4 shrink-0 text-[#CBEA77]" />
+                <span className="truncate">Minha Rotina</span>
+              </Link>
+              <Link
+                href="/app/hidratacao"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-[12px] border border-[#2D302D] bg-[#222422] px-3 text-xs font-medium text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
+              >
+                <Droplets className="h-4 w-4 shrink-0 text-sky-400" />
+                <span className="truncate">Hidratação</span>
               </Link>
               <Link
                 href="/app/evolucao"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-[12px] border border-[#2D302D] bg-[#222422] px-3 text-xs font-medium text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
               >
-                <TrendingUp className="h-4 w-4 text-[#CDFA48]" />
-                Evolução
+                <TrendingUp className="h-4 w-4 shrink-0 text-[#CBEA77]" />
+                <span className="truncate">Evolução de cargas</span>
               </Link>
               <Link
                 href="/app/notificacoes"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-[12px] border border-[#2D302D] bg-[#222422] px-3 text-xs font-medium text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
               >
-                <Bell className="h-4 w-4 text-[#CDFA48]" />
-                Notificações
+                <Bell className="h-4 w-4 shrink-0 text-[#CBEA77]" />
+                <span className="truncate">Notificações</span>
               </Link>
               <Link
                 href="/app/avaliacoes"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-[12px] border border-[#2D302D] bg-[#222422] px-3 text-xs font-medium text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
               >
-                <Ruler className="h-4 w-4 text-[#CDFA48]" />
-                Avaliações
+                <Ruler className="h-4 w-4 shrink-0 text-[#CBEA77]" />
+                <span className="truncate">Avaliações</span>
               </Link>
               <Link
                 href="/app/conquistas"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[#CDFA48]/25 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-[12px] border border-[#2D302D] bg-[#222422] px-3 text-xs font-medium text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
               >
-                <Trophy className="h-4 w-4 text-[#CDFA48]" />
-                Conquistas
+                <Trophy className="h-4 w-4 shrink-0 text-[#CBEA77]" />
+                <span className="truncate">Conquistas</span>
               </Link>
               <Link
                 href="/app/permissoes"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-[12px] border border-[#2D302D] bg-[#222422] px-3 text-xs font-medium text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
               >
-                <Shield className="h-4 w-4 text-[#CDFA48]" />
-                Permissões
+                <Shield className="h-4 w-4 shrink-0 text-[#CBEA77]" />
+                <span className="truncate">Permissões</span>
               </Link>
+              {!DEMO_MODE && (
+                <Link
+                  href="/app/consultoria"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-[12px] border border-[#2D302D] bg-[#222422] px-3 text-xs font-medium text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
+                >
+                  <CreditCard className="h-4 w-4 shrink-0 text-[#CBEA77]" />
+                  <span className="truncate">Consultoria</span>
+                </Link>
+              )}
               <a
                 href="/api/student/privacy/export"
                 download="apexfit-lgpd-export.json"
-                className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border border-white/10 bg-[#202020] px-3 text-xs font-medium text-[#F5F5F5]"
+                className="col-span-2 inline-flex min-h-[46px] items-center justify-center gap-2 rounded-[12px] border border-[#2D302D] bg-[#222422] px-3 text-xs font-medium text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
               >
-                <Download className="h-4 w-4 text-[#CDFA48]" />
+                <Download className="h-4 w-4 shrink-0 text-[#CBEA77]" />
                 Exportar meus dados (LGPD)
               </a>
             </div>
-          </Card>
+          </section>
 
           <div className="grid grid-cols-2 gap-2.5">
             <Link

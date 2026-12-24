@@ -47,6 +47,8 @@ function newId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+type ForcaTab = "today" | "tracking" | "medication";
+
 export function ForcaStudent() {
   const params = useSearchParams();
   const dayId = params.get("treino");
@@ -54,6 +56,7 @@ export function ForcaStudent() {
   const [needsAuth, setNeedsAuth] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "error" | "warn" } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [activeTab, setActiveTab] = useState<ForcaTab>("today");
 
   const load = useCallback(async () => {
     const res = await fetch("/api/student/forca", { cache: "no-store" }).catch(() => null);
@@ -72,9 +75,17 @@ export function ForcaStudent() {
 
   const loaded = data !== null;
   useEffect(() => {
-    if (loaded && window.location.hash) {
-      document.querySelector(window.location.hash)?.scrollIntoView();
+    if (!loaded || !window.location.hash) return;
+    if (window.location.hash === "#aplicacao") {
+      const t = window.setTimeout(() => {
+        setActiveTab("medication");
+        window.setTimeout(() => {
+          document.querySelector("#aplicacao")?.scrollIntoView({ behavior: "smooth" });
+        }, 60);
+      }, 0);
+      return () => window.clearTimeout(t);
     }
+    document.querySelector(window.location.hash)?.scrollIntoView();
   }, [loaded]);
 
   useEffect(() => {
@@ -111,55 +122,100 @@ export function ForcaStudent() {
   return (
     <StudentShell
       header={
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <Link
             href="/app"
             aria-label="Voltar ao início"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#2D302D] bg-[#181A19] text-[#F5F5F5]"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-4 w-4" />
           </Link>
-          <h1 className="text-xl font-bold tracking-tight">Força</h1>
+          <h1 className="text-base font-bold tracking-tight text-[#F5F5F5]">Força</h1>
         </div>
       }
     >
-      <fieldset disabled={busy} className="min-w-0 space-y-8 disabled:opacity-60">
+      <fieldset disabled={busy} className="min-w-0 space-y-4 disabled:opacity-60">
         {needsAuth ? (
           <StudentAuthPrompt onAuthenticated={load} />
         ) : !data ? (
-          <div className="h-48 animate-pulse rounded-[16px] bg-[#181A19]" />
+          <div className="space-y-3">
+            <div className="h-10 animate-pulse rounded-full bg-[#181A19]" />
+            <div className="h-48 animate-pulse rounded-[18px] bg-[#181A19]" />
+          </div>
         ) : !data.enrollment ? (
           <Screening send={send} />
         ) : (
           <>
-            <Today data={data} dayId={dayId} send={send} />
-            <Weekly key={data.today} data={data} send={send} />
-            <Medication data={data} send={send} />
-            <Protein data={data} />
-            <ChairTest data={data} send={send} />
-            <Section
-              title="Para a consulta"
-              hint="Um PDF com peso, força, aplicações e sintomas das últimas 12 semanas. Só você baixa."
+            <div
+              role="tablist"
+              aria-label="Seções de Força"
+              className="grid grid-cols-3 gap-1 rounded-full border border-[#2D302D] bg-[#181A19] p-1"
             >
-              <a
-                href="/api/student/forca/report"
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[12px] border border-white/15 text-sm font-semibold"
-              >
-                <Download className="h-4 w-4" aria-hidden="true" />
-                Baixar relatório para o médico
-              </a>
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm("Sair do acompanhamento? Seus registros continuam guardados.")) {
-                    void send({ type: "LEAVE" }, "Você saiu do acompanhamento.");
-                  }
-                }}
-                className="min-h-[44px] text-sm text-[#A1A1AA] underline"
-              >
-                Sair do acompanhamento
-              </button>
-            </Section>
+              {(
+                [
+                  { id: "today", label: "Hoje" },
+                  { id: "tracking", label: "Check-in" },
+                  { id: "medication", label: "Medicamento" },
+                ] as const
+              ).map((tab) => {
+                const selected = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`min-h-[36px] rounded-full px-2 text-xs font-semibold transition-colors ${
+                      selected
+                        ? "bg-[#CBEA77] text-[#0D0F0F]"
+                        : "text-[#A1A1AA] hover:text-[#F5F5F5]"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeTab === "today" && (
+              <div className="space-y-4">
+                <Today data={data} dayId={dayId} send={send} />
+                <Protein data={data} />
+              </div>
+            )}
+
+            {activeTab === "tracking" && (
+              <div className="space-y-4">
+                <Weekly key={data.today} data={data} send={send} />
+                <ChairTest data={data} send={send} />
+                <Section
+                  title="Para a consulta"
+                  hint="Um PDF com peso, força, aplicações e sintomas das últimas 12 semanas. Só você baixa."
+                >
+                  <a
+                    href="/api/student/forca/report"
+                    className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-[#2D302D] bg-[#222422] px-4 text-sm font-semibold text-[#F5F5F5] transition-colors hover:border-[#CBEA77]/45"
+                  >
+                    <Download className="h-4 w-4 text-[#CBEA77]" aria-hidden="true" />
+                    Baixar relatório para o médico
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm("Sair do acompanhamento? Seus registros continuam guardados.")) {
+                        void send({ type: "LEAVE" }, "Você saiu do acompanhamento.");
+                      }
+                    }}
+                    className="inline-flex min-h-[40px] w-full items-center justify-center rounded-full border border-[#2D302D] text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/25 hover:text-[#F5F5F5]"
+                  >
+                    Sair do acompanhamento
+                  </button>
+                </Section>
+              </div>
+            )}
+
+            {activeTab === "medication" && <Medication data={data} send={send} />}
           </>
         )}
       </fieldset>
@@ -196,18 +252,20 @@ function Screening({ send }: { send: Send }) {
     })),
   ];
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Emagreça de olho na força</h2>
-        <p className="mt-2 text-sm text-[#D4D4D8]">
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <h2 className="text-xl font-bold tracking-tight text-[#F5F5F5]">
+          Emagreça de olho na força
+        </h2>
+        <p className="text-sm leading-relaxed text-[#A1A1AA]">
           Para quem está emagrecendo com acompanhamento, usando ou não medicamento. Responda para o
           app saber se você precisa de liberação médica antes de treinar.
         </p>
       </div>
-      <ul className="space-y-5">
+      <ul className="divide-y divide-[#2D302D]/70 rounded-[18px] border border-[#2D302D] bg-[#181A19] px-4">
         {questions.map((q) => (
-          <li key={q.key} className="space-y-2">
-            <p className="text-sm font-medium">{q.text}</p>
+          <li key={q.key} className="space-y-2.5 py-3.5">
+            <p className="text-sm font-medium text-[#F5F5F5]">{q.text}</p>
             <div className="grid grid-cols-2 gap-2">
               <Choice selected={q.value === true} onClick={() => q.set(true)}>
                 Sim
@@ -219,20 +277,20 @@ function Screening({ send }: { send: Send }) {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-[#A1A1AA]">
+      <p className="text-xs leading-relaxed text-[#A1A1AA]">
         Seu personal e seu nutricionista não veem as respostas. Eles só sabem se falta liberação
         médica.
       </p>
-      <Button
-        size="lg"
-        fullWidth
+      <button
+        type="button"
         disabled={!complete}
         onClick={() =>
           void send({ type: "SCREENING", isAdult: adult, answers }, "Pronto, você está no acompanhamento.")
         }
+        className="min-h-[48px] w-full rounded-full bg-[#CBEA77] text-sm font-bold text-[#0D0F0F] transition-colors hover:bg-[#d6f189] disabled:cursor-not-allowed disabled:opacity-45"
       >
         Começar acompanhamento
-      </Button>
+      </button>
     </div>
   );
 }
@@ -295,32 +353,41 @@ function Today({ data, dayId, send }: { data: StudentForcaDTO; dayId: string | n
       },
     }[decision];
     return (
-      <div className="space-y-4">
-        <h2
-          className={`text-2xl font-bold tracking-tight ${decision === "EMERGENCY" ? "text-red-300" : ""}`}
-        >
-          {copy.title}
-        </h2>
-        <p className="text-sm text-[#D4D4D8]">{copy.text}</p>
+      <section className="space-y-4 rounded-[18px] border border-[#2D302D] bg-[#181A19] p-4">
+        <div className="space-y-1.5">
+          <h2
+            className={`text-xl font-bold tracking-tight ${
+              decision === "EMERGENCY" ? "text-red-300" : "text-[#F5F5F5]"
+            }`}
+          >
+            {copy.title}
+          </h2>
+          <p className="text-sm leading-relaxed text-[#A1A1AA]">{copy.text}</p>
+        </div>
         {decision === "EMERGENCY" && (
           <a
             href="tel:192"
-            className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[12px] bg-red-500 text-base font-bold text-white"
+            className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-red-500 text-sm font-bold text-white"
           >
-            <Phone className="h-5 w-5" aria-hidden="true" />
+            <Phone className="h-4 w-4" aria-hidden="true" />
             Ligar para o SAMU (192)
           </a>
         )}
         {(decision === "NORMAL" || decision === "SHORT") &&
           (dayId ? (
-            <Button size="lg" fullWidth loading={starting} onClick={() => void start()}>
+            <button
+              type="button"
+              disabled={starting}
+              onClick={() => void start()}
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#CBEA77] text-sm font-bold text-[#0D0F0F] transition-colors hover:bg-[#d6f189] disabled:opacity-60"
+            >
               <Play className="h-4 w-4 fill-current" aria-hidden="true" />
               {decision === "SHORT" ? "Começar treino curto" : "Começar treino"}
-            </Button>
+            </button>
           ) : (
             <Link
               href="/app/treinos"
-              className="inline-flex min-h-[50px] w-full items-center justify-center rounded-[14px] bg-[#CDFA48] text-base font-semibold text-[#090909]"
+              className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#CBEA77] text-sm font-bold text-[#0D0F0F] transition-colors hover:bg-[#d6f189]"
             >
               Ver meus treinos
             </Link>
@@ -330,18 +397,18 @@ function Today({ data, dayId, send }: { data: StudentForcaDTO; dayId: string | n
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="min-h-[44px] text-sm text-[#A1A1AA] underline"
+            className="inline-flex min-h-[40px] w-full items-center justify-center rounded-full border border-[#2D302D] text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/25 hover:text-[#F5F5F5]"
           >
             Mudei: responder de novo
           </button>
         )}
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="space-y-5">
-      <h2 className="text-2xl font-bold tracking-tight">Como você está hoje?</h2>
+    <section className="space-y-4 rounded-[18px] border border-[#2D302D] bg-[#181A19] p-4">
+      <h2 className="text-xl font-bold tracking-tight text-[#F5F5F5]">Como você está hoje?</h2>
       <div className="grid grid-cols-3 gap-2">
         {(Object.keys(FEELING_LABELS) as Feeling[]).map((f) => (
           <Choice key={f} selected={feeling === f} onClick={() => setFeeling(f)}>
@@ -374,9 +441,8 @@ function Today({ data, dayId, send }: { data: StudentForcaDTO; dayId: string | n
           ))}
         </div>
       </div>
-      <Button
-        size="lg"
-        fullWidth
+      <button
+        type="button"
         disabled={!feeling && redFlags.length === 0}
         onClick={async () => {
           const ok = await send(
@@ -385,10 +451,11 @@ function Today({ data, dayId, send }: { data: StudentForcaDTO; dayId: string | n
           );
           if (ok) setEditing(false);
         }}
+        className="min-h-[48px] w-full rounded-full bg-[#CBEA77] text-sm font-bold text-[#0D0F0F] transition-colors hover:bg-[#d6f189] disabled:cursor-not-allowed disabled:opacity-45"
       >
         Continuar
-      </Button>
-    </div>
+      </button>
+    </section>
   );
 }
 
@@ -547,7 +614,7 @@ function Medication({ data, send }: { data: StudentForcaDTO; send: Send }) {
         Registrar aplicação
       </Button>
       {data.applications.length > 0 && (
-        <ul className="divide-y divide-white/10 text-sm">
+        <ul className="divide-y divide-[#2D302D]/70 text-sm">
           {data.applications.slice(0, 5).map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-3 py-1.5">
               <span>

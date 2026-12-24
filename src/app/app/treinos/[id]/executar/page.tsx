@@ -31,14 +31,14 @@ import {
 import { ExerciseMediaViewer } from "@/components/workout/ExerciseMediaViewer";
 import { ExecutionExerciseGrid } from "@/components/workout/ExecutionExerciseGrid";
 import { ExerciseLoadHistoryModal } from "@/components/workout/ExerciseLoadHistoryModal";
-import { RestTimer } from "@/components/workout/RestTimer";
+import { RestTimer, formatShortRestDuration } from "@/components/workout/RestTimer";
 import { getTrainingMethodDefinition, stageInfo } from "@/modules/biomechanics/training-methods";
 import type {
   ExecutionCommand,
   ExecutionMachineState,
   WorkoutExecutionState,
 } from "@/modules/execution/contracts";
-import { reconcileExecutionClock } from "@/modules/execution/engine";
+import { computeRemainingRestSeconds, reconcileExecutionClock } from "@/modules/execution/engine";
 import {
   createOfflineExecutionStore,
   generateMutationId,
@@ -99,6 +99,42 @@ export default function WorkoutExecutionPage({
   const [confirmEarlyFinishExId, setConfirmEarlyFinishExId] = useState<string | null>(null);
   const [confirmSkipExerciseId, setConfirmSkipExerciseId] = useState<string | null>(null);
   const [confirmFinishModal, setConfirmFinishModal] = useState(false);
+
+  const [manualRestByExId, setManualRestByExId] = useState<Record<string, number>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const raw = window.sessionStorage.getItem(`apexfit:rest-override:${id}`);
+      return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [showRestConfig, setShowRestConfig] = useState(false);
+  const [customRestInput, setCustomRestInput] = useState("");
+  const [minimizedRestStartedAtMs, setMinimizedRestStartedAtMs] = useState<number | null>(null);
+  const [miniRestSec, setMiniRestSec] = useState(0);
+
+  const setExerciseManualRest = useCallback(
+    (exerciseSessionId: string, seconds: number | null) => {
+      setManualRestByExId((prev) => {
+        const next = { ...prev };
+        if (seconds === null) delete next[exerciseSessionId];
+        else next[exerciseSessionId] = Math.max(0, Math.min(600, Math.round(seconds)));
+        if (typeof window !== "undefined") {
+          try {
+            window.sessionStorage.setItem(
+              `apexfit:rest-override:${id}`,
+              JSON.stringify(next),
+            );
+          } catch {
+            // ignora erro de quota
+          }
+        }
+        return next;
+      });
+    },
+    [id],
+  );
 
   const clickLockRef = useRef(false);
   const syncInFlightRef = useRef(false);
@@ -413,16 +449,64 @@ export default function WorkoutExecutionPage({
       return;
     }
 
+    const overrideRest = manualRestByExId[currentExercise.id];
     void dispatchCommand({
       type: "COMPLETE_SET",
       clientMutationId: generateMutationId("set"),
       exerciseSessionId: currentExercise.id,
       reps,
       loadKg,
+      ...(overrideRest !== undefined ? { restSecondsOverride: overrideRest } : {}),
       notes: setNotesInput.trim() || null,
     });
     setSetNotesInput("");
   };
+
+  useEffect(() => {
+    const rest = state?.rest;
+    if (!rest || state?.machineState !== "RESTING") return;
+    const tick = () => setMiniRestSec(computeRemainingRestSeconds(rest, Date.now()));
+    const initTimer = window.setTimeout(tick, 0);
+    const interval = window.setInterval(tick, 500);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(interval);
+    };
+  }, [state?.machineState, state?.rest]);
+
+  const restExercise =
+    state?.rest && state.exercises.length > 0
+      ? state.exercises.find((e) => e.id === state.rest!.exerciseSessionId) ??
+        currentExercise
+      : currentExercise;
+
+  const restNextSetLabel = (() => {
+    if (!restExercise) return "Próxima";
+    const nextNum = restExercise.sets.length + 1;
+    if (nextNum <= restExercise.prescribedSets) {
+      return `Série ${nextNum}/${restExercise.prescribedSets}`;
+    }
+    return "Próx. exerc.";
+  })();
+
+  const restPrescribedForTarget = restExercise
+    ? (stageInfo(
+        restExercise.trainingMethod,
+        restExercise.methodConfig,
+        Math.max(0, restExercise.sets.length - 1),
+      )?.restSeconds ?? restExercise.prescribedRestSeconds)
+    : undefined;
+
+  const activeManualRest = currentExercise ? manualRestByExId[currentExercise.id] : undefined;
+  const effectiveRestSeconds =
+    currentExercise && activeManualRest !== undefined
+      ? activeManualRest
+      : currentExercise?.prescribedRestSeconds ?? 0;
+
+  const isRestOverlayOpen =
+    state?.machineState === "RESTING" &&
+    Boolean(state.rest) &&
+    minimizedRestStartedAtMs !== state.rest?.startedAtMs;
 
   const heroCoverSlug = currentExercise
     ? resolveExerciseCover({
@@ -609,11 +693,23 @@ export default function WorkoutExecutionPage({
             </section>
           )}
 
-          {/* Cronômetro de descanso ativo */}
-          {state.machineState === "RESTING" && state.rest && (
+          {/* Cronômetro de descanso ativo (tela cheia sobre a foto do exercício ou faixa minimizada) */}
+          {state.machineState === "RESTING" && state.rest && isRestOverlayOpen && (
             <RestTimer
               rest={state.rest}
-              nextLabel={`Próxima: ${state.rest.exerciseName}`}
+              fullscreen
+              exerciseId={restExercise?.exerciseId}
+              exerciseName={restExercise?.name ?? state.rest.exerciseName}
+              muscleGroup={restExercise?.muscleGroup}
+              equipment={restExercise?.equipment}
+              mediaUrl={restExercise?.mediaUrl}
+              instructions={restExercise?.instructions ?? []}
+              nextSetLabel={restNextSetLabel}
+              prescribedRestSeconds={restPrescribedForTarget}
+              onMinimize={() => setMinimizedRestStartedAtMs(state.rest!.startedAtMs)}
+              onSelectManualDefault={(secs) => {
+                if (restExercise) setExerciseManualRest(restExercise.id, secs);
+              }}
               onAdjust={(delta) =>
                 dispatchCommand({
                   type: "ADJUST_REST",
@@ -630,19 +726,56 @@ export default function WorkoutExecutionPage({
                   clientMutationId: generateMutationId("rpause"),
                 })
               }
-              onSkip={() =>
-                dispatchCommand({
+              onSkip={() => {
+                setMinimizedRestStartedAtMs(null);
+                void dispatchCommand({
                   type: "SKIP_REST",
                   clientMutationId: generateMutationId("rskip"),
-                })
-              }
-              onElapsed={() =>
-                dispatchCommand({
+                });
+              }}
+              onElapsed={() => {
+                setMinimizedRestStartedAtMs(null);
+                void dispatchCommand({
                   type: "FINISH_REST_ELAPSED",
                   clientMutationId: generateMutationId("relap"),
-                })
-              }
+                });
+              }}
             />
+          )}
+
+          {state.machineState === "RESTING" && state.rest && !isRestOverlayOpen && (
+            <div className="flex items-center justify-between gap-2 rounded-[16px] border border-[#CCEC7D]/45 bg-[#1B2216] px-3.5 py-2.5">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[#CCEC7D]">
+                  Descanso ativo · {restNextSetLabel}
+                </p>
+                <p className="text-lg font-black leading-tight tabular-nums text-[#F4F5F1]">
+                  {formatShortRestDuration(miniRestSec)}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMinimizedRestStartedAtMs(null)}
+                  className="min-h-[36px] rounded-full bg-[#CCEC7D] px-3 text-xs font-bold text-[#0E1110]"
+                >
+                  Abrir relógio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMinimizedRestStartedAtMs(null);
+                    void dispatchCommand({
+                      type: "SKIP_REST",
+                      clientMutationId: generateMutationId("rskip"),
+                    });
+                  }}
+                  className="min-h-[36px] rounded-full border border-white/15 px-3 text-xs font-semibold text-[#F4F5F1]"
+                >
+                  Pular
+                </button>
+              </div>
+            </div>
           )}
 
           {/* 3. Ficha Visual — Grade de 2 colunas */}
@@ -731,12 +864,21 @@ export default function WorkoutExecutionPage({
                   {currentExercise.prescribedSets} × {currentExercise.prescribedReps}
                 </p>
               </div>
-              <div className="rounded-[14px] border border-[#303730] bg-[#1A1D1A] p-3">
-                <p className="text-[11px] text-[#A5ABA5]">Descanso</p>
-                <p className="mt-1 text-[14px] font-extrabold tabular-nums text-[#F4F5F1]">
-                  {currentExercise.prescribedRestSeconds} s
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomRestInput(String(effectiveRestSeconds));
+                  setShowRestConfig(true);
+                }}
+                className="min-h-[64px] rounded-[14px] border border-[#303730] bg-[#1A1D1A] p-3 text-left transition-colors hover:border-[#CCEC7D]/50"
+              >
+                <p className="text-[11px] text-[#A5ABA5]">
+                  {activeManualRest !== undefined ? "Descanso · Manual" : "Descanso"}
                 </p>
-              </div>
+                <p className="mt-1 text-[14px] font-extrabold tabular-nums text-[#F4F5F1]">
+                  {effectiveRestSeconds === 0 ? "Livre" : `${effectiveRestSeconds} s`}
+                </p>
+              </button>
               <div className="rounded-[14px] border border-[#303730] bg-[#1A1D1A] p-3">
                 <p className="text-[11px] text-[#A5ABA5]">Meta carga</p>
                 <p className="mt-1 text-[14px] font-extrabold tabular-nums text-[#CCEC7D]">
@@ -1340,6 +1482,108 @@ export default function WorkoutExecutionPage({
                 Voltar para a série
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Configurar descanso manual / prescrito para o exercício */}
+      {showRestConfig && currentExercise && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Configurar descanso entre séries"
+          onClick={() => setShowRestConfig(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[460px] space-y-4 rounded-t-[24px] border border-[#303730] bg-[#141715] p-5 pb-[calc(24px+env(safe-area-inset-bottom))] sm:rounded-[24px]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#CCEC7D]">
+                  Descanso entre séries
+                </p>
+                <h3 className="mt-0.5 truncate text-base font-extrabold text-[#F4F5F1]">
+                  {currentExercise.name}
+                </h3>
+                <p className="mt-0.5 text-xs text-[#A5ABA5]">
+                  Prescrito pelo personal: {currentExercise.prescribedRestSeconds} s
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRestConfig(false)}
+                aria-label="Fechar"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#303730] bg-[#1A1D1A] text-[#F4F5F1]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              {[0, 30, 45, 60, 90, 120, 180].map((sec) => {
+                const selected = effectiveRestSeconds === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => {
+                      setExerciseManualRest(
+                        currentExercise.id,
+                        sec === currentExercise.prescribedRestSeconds ? null : sec,
+                      );
+                      setShowRestConfig(false);
+                    }}
+                    className={`min-h-[42px] rounded-full border text-xs font-bold tabular-nums transition-colors ${
+                      selected
+                        ? "border-[#CCEC7D] bg-[#CCEC7D] text-[#0E1110]"
+                        : "border-[#303730] bg-[#1A1D1A] text-[#F4F5F1] hover:border-[#CCEC7D]/50"
+                    }`}
+                  >
+                    {sec === 0 ? "Livre" : formatShortRestDuration(sec)}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="Segundos (ex.: 75)"
+                value={customRestInput}
+                onChange={(e) => setCustomRestInput(e.target.value.replace(/[^0-9]/g, ""))}
+                className="min-h-[44px] min-w-0 flex-1 rounded-[12px] border border-[#303730] bg-[#0E1110] px-3 text-sm tabular-nums text-[#F4F5F1]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const val = Math.max(0, Math.min(600, Number(customRestInput || "0")));
+                  setExerciseManualRest(
+                    currentExercise.id,
+                    val === currentExercise.prescribedRestSeconds ? null : val,
+                  );
+                  setShowRestConfig(false);
+                }}
+                className="min-h-[44px] shrink-0 rounded-full bg-[#CCEC7D] px-5 text-xs font-bold text-[#0E1110]"
+              >
+                Aplicar
+              </button>
+            </div>
+
+            {activeManualRest !== undefined && (
+              <button
+                type="button"
+                onClick={() => {
+                  setExerciseManualRest(currentExercise.id, null);
+                  setShowRestConfig(false);
+                }}
+                className="min-h-[40px] w-full rounded-full border border-[#303730] text-xs font-semibold text-[#A5ABA5] hover:text-[#F4F5F1]"
+              >
+                Voltar ao tempo do personal ({currentExercise.prescribedRestSeconds} s)
+              </button>
+            )}
           </div>
         </div>
       )}

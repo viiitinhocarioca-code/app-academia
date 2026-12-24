@@ -81,6 +81,16 @@ function BodyEvolutionContent() {
     return () => window.clearTimeout(id);
   }, [loadData]);
 
+  useEffect(() => {
+    if (!data || activeTab !== "devices") return;
+    if (window.location.hash === "#privacidade") {
+      const id = window.setTimeout(() => {
+        document.querySelector("#privacidade")?.scrollIntoView({ behavior: "smooth" });
+      }, 60);
+      return () => window.clearTimeout(id);
+    }
+  }, [data, activeTab]);
+
   async function handleConfirmPending(assessmentId: string) {
     const res = await fetch(`/api/student/body-evolution/${assessmentId}`, {
       method: "PATCH",
@@ -135,11 +145,11 @@ function BodyEvolutionContent() {
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Abas sem rolagem horizontal quebrada em telas pequenas */}
+          {/* Abas horizontais deslizáveis sem quebra estranha */}
           <div
             role="tablist"
             aria-label="Seções de Evolução Corporal"
-            className="flex flex-wrap gap-1.5 rounded-[16px] border border-[#2D302D] bg-[#181A19] p-1"
+            className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {TABS.map((t) => {
               const active = activeTab === t.id;
@@ -150,10 +160,10 @@ function BodyEvolutionContent() {
                   aria-selected={active}
                   type="button"
                   onClick={() => setActiveTab(t.id)}
-                  className={`min-h-[34px] flex-1 basis-[30%] rounded-[12px] px-2 text-[11px] font-semibold transition-colors sm:basis-auto ${
+                  className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition-colors ${
                     active
-                      ? "bg-[#CBEA77] text-[#0D0F0F]"
-                      : "text-[#A1A1AA] hover:text-[#F5F5F5]"
+                      ? "border-[#CBEA77] bg-[#CBEA77] text-[#0D0F0F]"
+                      : "border-[#2D302D] bg-[#181A19] text-[#A1A1AA] hover:text-[#F5F5F5]"
                   }`}
                 >
                   {t.label}

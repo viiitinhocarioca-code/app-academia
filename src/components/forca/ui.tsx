@@ -14,10 +14,13 @@ export function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-20 space-y-4 border-t border-white/10 pt-6">
+    <section
+      id={id}
+      className="scroll-mt-20 space-y-4 rounded-[18px] border border-[#2D302D] bg-[#181A19] p-4"
+    >
       <div>
-        <h2 className="text-lg font-bold tracking-tight text-[#F5F5F5]">{title}</h2>
-        {hint && <p className="mt-1 text-sm text-[#A1A1AA]">{hint}</p>}
+        <h2 className="text-base font-bold tracking-tight text-[#F5F5F5]">{title}</h2>
+        {hint && <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">{hint}</p>}
       </div>
       {children}
     </section>
@@ -37,15 +40,17 @@ export function Choice({
 }) {
   const on =
     tone === "alert"
-      ? "border-red-400 bg-red-500/15 text-red-100"
+      ? "border-red-400/70 bg-red-500/15 text-red-100"
       : "border-[#CBEA77] bg-[#CBEA77]/15 text-[#CBEA77]";
   return (
     <button
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={`min-h-[44px] rounded-[12px] border px-3 text-sm font-medium ${
-        selected ? on : "border-white/15 text-[#D4D4D8] hover:bg-white/5"
+      className={`min-h-[44px] rounded-[12px] border px-3 py-2 text-sm font-medium transition-colors ${
+        selected
+          ? on
+          : "border-[#2D302D] bg-[#222422] text-[#D4D4D8] hover:border-[#3c413c] hover:text-[#F5F5F5]"
       }`}
     >
       {children}
@@ -81,17 +86,17 @@ export function Scale({
             type="button"
             aria-pressed={value === n}
             onClick={() => onChange(n)}
-            className={`h-11 min-w-0 flex-1 rounded-[10px] border text-sm font-semibold tabular-nums ${
+            className={`h-11 min-w-0 flex-1 rounded-[10px] border text-sm font-semibold tabular-nums transition-colors ${
               value === n
                 ? "border-[#CBEA77] bg-[#CBEA77] text-[#0D0F0F]"
-                : "border-white/15 text-[#D4D4D8]"
+                : "border-[#2D302D] bg-[#222422] text-[#D4D4D8] hover:border-[#3c413c]"
             }`}
           >
             {n}
           </button>
         ))}
       </div>
-      <p className="flex justify-between text-xs text-[#A1A1AA]">
+      <p className="flex justify-between text-[11px] text-[#A1A1AA]">
         <span>{low}</span>
         <span>{high}</span>
       </p>

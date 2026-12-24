@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { AlertCircle, CalendarClock, Plus } from "lucide-react";
+import { AlertCircle, Plus } from "lucide-react";
 import {
   formatDeltaPt,
   type EvolutionPeriodFilter,
@@ -20,7 +20,7 @@ const PERIODS: Array<{ value: EvolutionPeriodFilter; label: string }> = [
   { value: "6m", label: "6 meses" },
   { value: "1y", label: "1 ano" },
   { value: "all", label: "Tudo" },
-  { value: "custom", label: "Personalizado" },
+  { value: "custom", label: "Período" },
 ];
 
 interface OverviewTabProps {
@@ -51,9 +51,9 @@ export function OverviewTab({
 
   const hasChart = series.length >= 2;
   const chartW = 320;
-  const chartH = 128;
+  const chartH = 132;
   const padX = 24;
-  const padY = 20;
+  const padY = 22;
 
   let polyline = "";
   let areaPath = "";
@@ -79,7 +79,7 @@ export function OverviewTab({
   return (
     <div className="space-y-4">
       {pendingConfirmations.length > 0 && (
-        <div className="rounded-[16px] border border-amber-400/35 bg-amber-500/10 p-3.5 space-y-2">
+        <div className="space-y-2 rounded-[16px] border border-amber-400/35 bg-amber-500/10 p-3.5">
           <div className="flex items-start gap-2">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
             <div className="min-w-0 text-xs text-amber-100">
@@ -119,55 +119,64 @@ export function OverviewTab({
         </div>
       )}
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="rounded-[16px] border border-[#2D302D] bg-[#181A19] p-3.5">
-          <p className="text-[11px] text-[#A1A1AA]">Peso inicial</p>
-          <p className="mt-1 text-lg font-bold tabular-nums text-[#F5F5F5]">
-            {formatKgPt(summary.initialWeightKg)}
-          </p>
-          <p className="mt-0.5 text-[10px] text-[#A1A1AA]">
-            {summary.initialDate ? formatBrDate(summary.initialDate) : "Sem registro"}
-          </p>
-        </div>
-
-        <div className="rounded-[16px] border border-[#2D302D] bg-[#181A19] p-3.5">
-          <p className="text-[11px] text-[#A1A1AA]">Peso atual</p>
-          <p className="mt-1 text-lg font-bold tabular-nums text-[#CBEA77]">
-            {formatKgPt(summary.currentWeightKg)}
-          </p>
-          <p className="mt-0.5 truncate text-[10px] text-[#A1A1AA]">
-            {summary.lastSourceLabel ?? "Sem registro"}
-          </p>
-        </div>
-
-        <div className="rounded-[16px] border border-[#2D302D] bg-[#181A19] p-3.5">
-          <p className="text-[11px] text-[#A1A1AA]">Variação total</p>
-          <p className="mt-1 text-base font-bold tabular-nums text-[#F5F5F5]">
-            {formatDeltaPt(summary.totalDeltaKg, "kg")}
+      {/* Superfície resumo única — zero cards aninhados */}
+      <section className="overflow-hidden rounded-[18px] border border-[#2D302D] bg-[#181A19]">
+        <div className="p-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <div>
+              <p className="text-xs text-[#A1A1AA]">Peso atual</p>
+              <p className="mt-1 text-3xl font-bold leading-none tracking-tight tabular-nums text-[#F5F5F5]">
+                {formatKgPt(summary.currentWeightKg)}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-[#A1A1AA]">Variação total</p>
+              <p className="mt-1 text-lg font-bold leading-none tabular-nums text-[#CBEA77]">
+                {formatDeltaPt(summary.totalDeltaKg, "kg")}
+              </p>
+            </div>
+          </div>
+          <p className="mt-2.5 text-[11px] text-[#A1A1AA]">
+            {summary.lastWeighingDate
+              ? `Última pesagem em ${formatBrDate(summary.lastWeighingDate)}${summary.lastSourceLabel ? ` · ${summary.lastSourceLabel}` : ""}`
+              : "Nenhuma pesagem registrada ainda."}
           </p>
         </div>
 
-        <div className="rounded-[16px] border border-[#2D302D] bg-[#181A19] p-3.5">
-          <p className="text-[11px] text-[#A1A1AA]">Desde a última</p>
-          <p className="mt-1 text-base font-bold tabular-nums text-[#F5F5F5]">
-            {formatDeltaPt(summary.deltaFromPreviousKg, "kg")}
-          </p>
+        <div className="grid grid-cols-3 divide-x divide-[#2D302D] border-t border-[#2D302D] bg-[#141615] text-center">
+          <div className="px-2 py-2.5">
+            <p className="text-[10px] text-[#A1A1AA]">Inicial</p>
+            <p className="mt-0.5 text-xs font-semibold tabular-nums text-[#F5F5F5]">
+              {formatKgPt(summary.initialWeightKg)}
+            </p>
+          </div>
+          <div className="px-2 py-2.5">
+            <p className="text-[10px] text-[#A1A1AA]">Última var.</p>
+            <p className="mt-0.5 text-xs font-semibold tabular-nums text-[#F5F5F5]">
+              {formatDeltaPt(summary.deltaFromPreviousKg, "kg")}
+            </p>
+          </div>
+          <div className="px-2 py-2.5">
+            <p className="text-[10px] text-[#A1A1AA]">Próxima</p>
+            <p className="mt-0.5 text-xs font-semibold tabular-nums text-[#F5F5F5]">
+              {summary.nextWeighingDate ? formatBrDate(summary.nextWeighingDate) : "—"}
+            </p>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* Filtros de período + Indicador + Gráfico */}
-      <div className="rounded-[18px] border border-[#2D302D] bg-[#181A19] p-4 space-y-3.5">
-        <div className="flex flex-wrap gap-1.5">
+      <section className="space-y-3.5 rounded-[18px] border border-[#2D302D] bg-[#181A19] p-4">
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {PERIODS.map((p) => (
             <button
               key={p.value}
               type="button"
               onClick={() => onChangePeriod(p.value)}
-              className={`min-h-[32px] rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
+              className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
                 period === p.value
                   ? "border-[#CBEA77] bg-[#CBEA77]/15 text-[#CBEA77]"
-                  : "border-[#2D302D] bg-[#222422] text-[#A1A1AA]"
+                  : "border-[#2D302D] bg-[#222422] text-[#A1A1AA] hover:text-[#F5F5F5]"
               }`}
             >
               {p.label}
@@ -195,7 +204,7 @@ export function OverviewTab({
         )}
 
         <label className="block space-y-1 text-xs">
-          <span className="text-[#A1A1AA]">Indicador no gráfico</span>
+          <span className="text-[#A1A1AA]">Indicador</span>
           <select
             aria-label="Indicador no gráfico"
             value={selectedMetricCode}
@@ -211,26 +220,26 @@ export function OverviewTab({
         </label>
 
         {!hasChart ? (
-          <div className="rounded-[14px] border border-dashed border-[#2D302D] bg-[#141615] p-5 text-center space-y-2">
+          <div className="space-y-2 rounded-[14px] bg-[#141615] p-5 text-center">
             <p className="text-xs font-semibold text-[#F5F5F5]">
               {series.length === 0
                 ? "Nenhum registro real neste período"
-                : "Apenas 1 registro encontrado neste período"}
+                : "Apenas 1 registro neste período"}
             </p>
             <p className="text-[11px] text-[#A1A1AA]">
-              O gráfico exibe exclusivamente medições reais — lacunas não são preenchidas com zeros ou estimativas fictícias.
+              O gráfico exibe apenas medições reais — lacunas não viram zero.
             </p>
             <button
               type="button"
               onClick={onOpenWeighModal}
-              className="mt-1 inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#CBEA77] px-4 text-xs font-bold text-[#0D0F0F]"
+              className="mt-1 inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#CBEA77] px-4 text-xs font-bold text-[#0D0F0F] transition-colors hover:bg-[#d6f189]"
             >
               <Plus className="h-3.5 w-3.5" />
               Registrar pesagem
             </button>
           </div>
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 pt-1">
             <svg
               viewBox={`0 0 ${chartW} ${chartH}`}
               className="h-36 w-full overflow-visible"
@@ -239,7 +248,7 @@ export function OverviewTab({
             >
               <defs>
                 <linearGradient id="evoBodyGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#CBEA77" stopOpacity="0.28" />
+                  <stop offset="0%" stopColor="#CBEA77" stopOpacity="0.24" />
                   <stop offset="100%" stopColor="#CBEA77" stopOpacity="0" />
                 </linearGradient>
               </defs>
@@ -262,7 +271,7 @@ export function OverviewTab({
               />
               {coords.map((c, idx) => (
                 <g key={`${c.date}-${idx}`}>
-                  <circle cx={c.x} cy={c.y} r="3.8" fill="#CBEA77" />
+                  <circle cx={c.x} cy={c.y} r="3.6" fill="#CBEA77" />
                   {(coords.length <= 7 || idx === 0 || idx === coords.length - 1) && (
                     <text
                       x={c.x}
@@ -285,35 +294,7 @@ export function OverviewTab({
             </div>
           </div>
         )}
-      </div>
-
-      {/* Última avaliação & Próxima pesagem */}
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        <div className="rounded-[16px] border border-[#2D302D] bg-[#181A19] p-3.5 text-xs">
-          <p className="text-[#A1A1AA]">Última avaliação corporal</p>
-          <p className="mt-1 font-semibold text-[#F5F5F5]">
-            {summary.lastWeighingDate ? formatBrDate(summary.lastWeighingDate) : "Nenhuma"}
-          </p>
-          <p className="mt-0.5 text-[11px] text-[#A1A1AA]">
-            Origem: {summary.lastSourceLabel ?? "—"}
-          </p>
-        </div>
-
-        <div className="rounded-[16px] border border-[#2D302D] bg-[#181A19] p-3.5 text-xs">
-          <p className="flex items-center gap-1.5 text-[#A1A1AA]">
-            <CalendarClock className="h-3.5 w-3.5 text-[#CBEA77]" />
-            Próxima pesagem
-          </p>
-          <p className="mt-1 font-semibold text-[#F5F5F5]">
-            {summary.nextWeighingDate
-              ? formatBrDate(summary.nextWeighingDate)
-              : "Não agendada"}
-          </p>
-          <p className="mt-0.5 text-[11px] text-[#A1A1AA]">
-            Configure na aba Dispositivos
-          </p>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

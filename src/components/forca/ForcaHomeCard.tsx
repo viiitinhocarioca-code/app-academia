@@ -28,10 +28,20 @@ export function ForcaHomeCard() {
     };
   }, []);
   if (!data?.enrollment) return null;
+
+  const decision = data.wellness?.decision;
+  const dotColor = data.enrollment.needsClearance
+    ? "bg-amber-400"
+    : decision === "EMERGENCY"
+      ? "bg-red-400"
+      : decision === "REST" || decision === "SHORT"
+        ? "bg-amber-400"
+        : "bg-[#CBEA77]";
+
   const title = data.enrollment.needsClearance
     ? "Falta a liberação do médico"
-    : data.wellness
-      ? TODAY[data.wellness.decision]
+    : decision
+      ? TODAY[decision]
       : "Como você está hoje?";
   const next = data.treatment?.nextDate;
   const detail = [
@@ -41,16 +51,20 @@ export function ForcaHomeCard() {
   ]
     .filter(Boolean)
     .join(" · ");
+
   return (
     <Link
       href="/app/forca"
-      className="flex min-h-[64px] items-center justify-between gap-3 rounded-[16px] border border-white/10 bg-[#181A19] px-4 py-3"
+      className="flex min-h-[64px] items-center justify-between gap-3 rounded-[16px] border border-[#2D302D] bg-[#181A19] px-4 py-3 transition-colors hover:bg-[#222422]"
     >
-      <span className="min-w-0">
-        <strong className="block text-base font-bold text-[#F5F5F5]">{title}</strong>
-        {detail && <span className="text-xs text-[#A1A1AA]">{detail}</span>}
+      <span className="flex min-w-0 items-center gap-3">
+        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotColor}`} aria-hidden="true" />
+        <span className="min-w-0">
+          <strong className="block truncate text-sm font-bold text-[#F5F5F5]">{title}</strong>
+          {detail && <span className="mt-0.5 block truncate text-xs text-[#A1A1AA]">{detail}</span>}
+        </span>
       </span>
-      <ChevronRight className="h-5 w-5 shrink-0 text-[#CBEA77]" aria-hidden="true" />
+      <ChevronRight className="h-4 w-4 shrink-0 text-[#A1A1AA]" aria-hidden="true" />
     </Link>
   );
 }

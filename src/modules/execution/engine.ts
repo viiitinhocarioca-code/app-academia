@@ -277,7 +277,15 @@ export function applyExecutionCommand(
 
       const nextSetNumber = target.sets.length + 1;
       const stage = stageInfo(target.trainingMethod,target.methodConfig,nextSetNumber-1);
-      const restSeconds = stage?.restSeconds ?? target.prescribedRestSeconds;
+      const prescribedRest = stage?.restSeconds ?? target.prescribedRestSeconds;
+      const hasManualOverride =
+        command.restSecondsOverride !== undefined &&
+        command.restSecondsOverride !== null &&
+        Number.isFinite(command.restSecondsOverride);
+      const restSeconds = hasManualOverride
+        ? Math.max(0, Math.min(600, Math.round(command.restSecondsOverride as number)))
+        : prescribedRest;
+      const isManualDuration = hasManualOverride && restSeconds !== prescribedRest;
       const newSet = {
         subSetIndex: stage?.subSetIndex ?? 0,
         stageLabel: stage?.stageLabel ?? null,
@@ -345,6 +353,7 @@ export function applyExecutionCommand(
             exerciseSessionId: restTargetExercise.id,
             exerciseName: restTargetExercise.name,
             durationSeconds: restSeconds,
+            ...(isManualDuration ? { isManualDuration: true } : {}),
             startedAtMs: nowMs,
             endsAtMs: nowMs + restSeconds * 1000,
             pausedAtMs: null,

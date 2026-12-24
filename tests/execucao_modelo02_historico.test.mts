@@ -431,4 +431,57 @@ describe("Modelo 02 — Execução Automática, Idempotência e Histórico por P
       await db.workoutSession.delete({ where: { id: tempSession.id } });
     }
   });
+
+  it("7. COMPLETE_SET respeita descanso prescrito por padrão, override manual e override 0 (sem descanso)", () => {
+    const t0 = Date.now();
+    const base = makeDynamicState([4]);
+    base.exercises[0].prescribedRestSeconds = 60;
+    const exId = base.exercises[0].id;
+
+    // Padrão: usa 60s prescrito pelo personal
+    const rDefault = applyExecutionCommand(base, {
+      type: "COMPLETE_SET",
+      clientMutationId: "rest-default-1",
+      exerciseSessionId: exId,
+      reps: 10,
+      loadKg: 40,
+      nowMs: t0,
+    }).state;
+    assert.equal(rDefault.machineState, "RESTING");
+    assert.equal(rDefault.rest?.durationSeconds, 60);
+    assert.equal(Boolean(rDefault.rest?.isManualDuration), false);
+
+    // Override manual: 90s
+    const rManual = applyExecutionCommand(
+      { ...rDefault, rest: null, machineState: "SET_IN_PROGRESS" },
+      {
+        type: "COMPLETE_SET",
+        clientMutationId: "rest-manual-2",
+        exerciseSessionId: exId,
+        reps: 10,
+        loadKg: 40,
+        restSecondsOverride: 90,
+        nowMs: t0 + 10_000,
+      },
+    ).state;
+    assert.equal(rManual.machineState, "RESTING");
+    assert.equal(rManual.rest?.durationSeconds, 90);
+    assert.equal(rManual.rest?.isManualDuration, true);
+
+    // Override 0s: sem descanso (vai direto para próxima série)
+    const rNone = applyExecutionCommand(
+      { ...rManual, rest: null, machineState: "SET_IN_PROGRESS" },
+      {
+        type: "COMPLETE_SET",
+        clientMutationId: "rest-none-3",
+        exerciseSessionId: exId,
+        reps: 10,
+        loadKg: 40,
+        restSecondsOverride: 0,
+        nowMs: t0 + 20_000,
+      },
+    ).state;
+    assert.equal(rNone.rest, null);
+    assert.equal(rNone.machineState, "SET_IN_PROGRESS");
+  });
 });

@@ -25,6 +25,7 @@ export interface RestTimerState {
   exerciseSessionId: string;
   exerciseName: string;
   durationSeconds: number;
+  isManualDuration?: boolean;
   startedAtMs: number;
   endsAtMs: number;
   pausedAtMs: number | null;
@@ -142,6 +143,7 @@ export type ExecutionCommand =
       exerciseSessionId: string;
       reps: number;
       loadKg: number;
+      restSecondsOverride?: number | null;
       notes?: string | null;
       nowMs?: number;
     }
@@ -158,6 +160,7 @@ export type ExecutionCommand =
       setNumber: number;
       reps: number;
       loadKg: number;
+      restSecondsOverride?: number | null;
       notes?: string | null;
       nowMs?: number;
     }

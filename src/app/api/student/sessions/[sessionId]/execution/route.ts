@@ -23,6 +23,7 @@ const executionCommandSchema = z.discriminatedUnion("type", [
     exerciseSessionId: z.string().min(1),
     reps: z.number().min(1).max(500),
     loadKg: z.number().min(0).max(2000),
+    restSecondsOverride: z.number().int().min(0).max(600).optional().nullable(),
     notes: z.string().max(300).optional().nullable(),
   }),
   z.object({
@@ -37,6 +38,7 @@ const executionCommandSchema = z.discriminatedUnion("type", [
     setNumber: z.number().int().min(1).max(100),
     reps: z.number().min(1).max(500),
     loadKg: z.number().min(0).max(2000),
+    restSecondsOverride: z.number().int().min(0).max(600).optional().nullable(),
     notes: z.string().max(300).optional().nullable(),
   }),
   z.object({ type: z.literal("PAUSE_REST"), ...baseCmd }),

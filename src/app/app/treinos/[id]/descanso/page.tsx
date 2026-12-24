@@ -129,43 +129,62 @@ export default function WorkoutRestPage({
         <StudentAuthPrompt onAuthenticated={loadSession} />
       ) : loading && !state ? (
         <div className="h-64 animate-pulse rounded-[24px] bg-[#171717]" />
-      ) : state?.rest ? (
-        <RestTimer
-          rest={state.rest}
-          nextLabel={state.rest.exerciseName}
-          onAdjust={(delta) =>
-            sendCommand({
-              type: "ADJUST_REST",
-              clientMutationId: generateMutationId("adj"),
-              deltaSeconds: delta,
-            })
-          }
-          onTogglePause={() =>
-            sendCommand({
-              type:
-                state.rest?.pausedRemainingSeconds !== null
-                  ? "RESUME_REST"
-                  : "PAUSE_REST",
-              clientMutationId: generateMutationId("rpause"),
-            })
-          }
-          onSkip={() =>
-            sendCommand(
-              { type: "SKIP_REST", clientMutationId: generateMutationId("rskip") },
-              true,
-            )
-          }
-          onElapsed={() =>
-            sendCommand(
-              {
-                type: "FINISH_REST_ELAPSED",
-                clientMutationId: generateMutationId("relap"),
-              },
-              true,
-            )
-          }
-        />
-      ) : (
+      ) : state?.rest ? (() => {
+        const restTarget =
+          state.exercises.find((e) => e.id === state.rest?.exerciseSessionId) ??
+          state.exercises[state.currentExerciseIndex];
+        const nextNum = restTarget ? restTarget.sets.length + 1 : 0;
+        const nextSetLabel =
+          restTarget && nextNum <= restTarget.prescribedSets
+            ? `Série ${nextNum}/${restTarget.prescribedSets}`
+            : "Próx. exerc.";
+        return (
+          <RestTimer
+            rest={state.rest}
+            fullscreen
+            exerciseId={restTarget?.exerciseId}
+            exerciseName={restTarget?.name ?? state.rest.exerciseName}
+            muscleGroup={restTarget?.muscleGroup}
+            equipment={restTarget?.equipment}
+            mediaUrl={restTarget?.mediaUrl}
+            instructions={restTarget?.instructions ?? []}
+            nextSetLabel={nextSetLabel}
+            prescribedRestSeconds={restTarget?.prescribedRestSeconds}
+            onMinimize={() => router.push(`/app/treinos/${state.sessionId}/executar`)}
+            onAdjust={(delta) =>
+              sendCommand({
+                type: "ADJUST_REST",
+                clientMutationId: generateMutationId("adj"),
+                deltaSeconds: delta,
+              })
+            }
+            onTogglePause={() =>
+              sendCommand({
+                type:
+                  state.rest?.pausedRemainingSeconds !== null
+                    ? "RESUME_REST"
+                    : "PAUSE_REST",
+                clientMutationId: generateMutationId("rpause"),
+              })
+            }
+            onSkip={() =>
+              sendCommand(
+                { type: "SKIP_REST", clientMutationId: generateMutationId("rskip") },
+                true,
+              )
+            }
+            onElapsed={() =>
+              sendCommand(
+                {
+                  type: "FINISH_REST_ELAPSED",
+                  clientMutationId: generateMutationId("relap"),
+                },
+                true,
+              )
+            }
+          />
+        );
+      })() : (
         <Card padding="lg" className="text-center">
           <p className="text-sm text-[#A1A1AA]">Nenhum descanso ativo no momento.</p>
           <Link

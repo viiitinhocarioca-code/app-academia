@@ -25,6 +25,8 @@ const ROUTES = [
   { path: "/app/treinos", label: "Treinos" },
   { path: "/app/alimentacao", label: "Alimentação" },
   { path: "/app/evolucao-corporal", label: "Evolução Corporal" },
+  { path: "/app/forca", label: "Força" },
+  { path: "/app/notificacoes", label: "Avisos" },
   { path: "/app/hidratacao", label: "Hidratação" },
   { path: "/app/corrida", label: "Corrida" },
   { path: "/login", label: "Login" },

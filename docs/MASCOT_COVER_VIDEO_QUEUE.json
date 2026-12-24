@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mode": "STATIC_COVERS_ONLY",
-  "updatedAt": "2026-12-21T21:44:47Z",
+  "updatedAt": "2026-12-23T03:15:00Z",
   "styleReference": "docs/video-keyframes/lote-00-base/supino-reto-barra.jpg",
   "mascotReference": "public/rotina-assets/personagens/mascote-960.webp",
   "exporterScript": "scripts/export-mascot-cover.mjs",
@@ -15,22 +15,20 @@
   "totals": {
     "totalCatalogExercises": 1340,
     "activePlanExercises": 14,
-    "coversApprovedAndWired": 23,
+    "coversApprovedAndWired": 33,
     "officialMascotVideosInstalled": 1,
     "batchSize": 10,
-    "remainingWithoutMascotCover": 1317,
+    "remainingWithoutMascotCover": 1307,
     "remainingWithoutMascotVideo": 1339
   },
   "quotaStatus": {
     "tool": "image-generator (Nano Banana)",
     "modelRequested": "flash_lite",
-    "state": "BLOCKED_BY_QUOTA",
-    "httpCode": 429,
-    "error": "RESOURCE_EXHAUSTED (code 429): You have exhausted your capacity on this model. Your quota will reset after 4h53m54s.",
-    "lastCheckedAt": "2026-12-21T21:44:37Z",
-    "estimatedResetAtUtc": "2026-12-22T02:38:31Z",
-    "estimatedResetAtBrt": "2026-12-21T23:38:31-03:00",
-    "note": "Modo STATIC_COVERS_ONLY ativo (sem gerar novos vídeos). Em tentativa única por imagem, esta janela produziu 14 capas aprovadas! Lote 01 ficou 10/10 COMPLETO e Lote 02 ficou 9/10 COMPLETO (resta apenas barra-fixa-pronada)."
+    "state": "AVAILABLE",
+    "httpCode": 200,
+    "error": null,
+    "lastCheckedAt": "2026-12-23T03:14:04Z",
+    "note": "Modo STATIC_COVERS_ONLY ativo (sem gerar novos vídeos). Janela renovada com 10 novas capas aprovadas e publicadas: Lote 02 fechado em 10/10 (barra-fixa-pronada v2 em ângulo 3/4 traseiro) e Lote 03 em 9/10. Houve apenas um HTTP 503 transitório na 1ª tentativa de triceps-testa-barra (resolvido no retry). elevacao-pelvica-barra teve 2 tentativas rejeitadas na revisão visual (posição da barra/quadril) e permanece pendente."
   },
   "completedBaseBatch": [
     {
@@ -79,7 +77,7 @@
     ]
   },
   "lote02": {
-    "status": "PARTIAL_PAUSED_BY_QUOTA (9/10)",
+    "status": "COMPLETED (10/10)",
     "items": [
       { "order": 1, "exerciseId": "cmxo57jcu000wjgohuukdlkyn", "slug": "cadeira-extensora", "namePt": "Cadeira Extensora", "coverStatus": "APPROVED_AND_WIRED" },
       { "order": 2, "exerciseId": "cmxo57jdi0012jgohknvwm80r", "slug": "elevacao-lateral-halteres", "namePt": "Elevação Lateral com Halteres", "coverStatus": "APPROVED_AND_WIRED" },
@@ -89,9 +87,24 @@
       { "order": 6, "exerciseId": "cmxo5u5fm00v1igohe9gvgsqz", "slug": "afundo-halteres", "namePt": "Afundo / Passada com Halteres", "coverStatus": "APPROVED_AND_WIRED" },
       { "order": 7, "exerciseId": "cmxo5u9c101neigoh4z895fgu", "slug": "flexao-bracos", "namePt": "Flexão de Braços", "coverStatus": "APPROVED_AND_WIRED" },
       { "order": 8, "exerciseId": "cmxo5u52m00sbigohy33twhrf", "slug": "crucifixo-reto-halteres", "namePt": "Crucifixo Reto com Halteres", "coverStatus": "APPROVED_AND_WIRED" },
-      { "order": 9, "exerciseId": "cmxo5u9b001n6igohhf812tdh", "slug": "barra-fixa-pronada", "namePt": "Barra Fixa Pronada", "coverStatus": "BLOCKED_BY_QUOTA" },
+      { "order": 9, "exerciseId": "cmxo5u9b001n6igohhf812tdh", "slug": "barra-fixa-pronada", "namePt": "Barra Fixa Pronada", "coverStatus": "APPROVED_AND_WIRED" },
       { "order": 10, "exerciseId": "cmxo5u54a00spigohwny3k9sq", "slug": "rosca-martelo-halteres", "namePt": "Rosca Martelo com Halteres", "coverStatus": "APPROVED_AND_WIRED" }
     ]
   },
-  "nextResumeCommand": "Após reset da cota (~23:38 BRT em 21/12/2026) ou geração via ChatGPT, concluir barra-fixa-pronada (Lote 02 #9) e iniciar o Lote 03 de fotos estáticas (10 exercícios)."
+  "lote03": {
+    "status": "PARTIAL_PENDING_VISUAL_QA (9/10)",
+    "items": [
+      { "order": 1, "exerciseId": "cmxo5u2jw008eigohszjaqtfv", "slug": "triceps-testa-barra", "namePt": "Tríceps Testa Deitado Tríceps extension com Barra", "coverStatus": "APPROVED_AND_WIRED" },
+      { "order": 2, "exerciseId": "cmxo5u2n10092igohmvitlc3h", "slug": "rosca-scott-barra", "namePt": "Rosca Scott com Barra", "coverStatus": "APPROVED_AND_WIRED" },
+      { "order": 3, "exerciseId": "cmxo5u5o500wnigohgcandzdn", "slug": "remada-unilateral-halter", "namePt": "Remada Unilateral com Halter (Serrote)", "coverStatus": "APPROVED_AND_WIRED" },
+      { "order": 4, "exerciseId": "cmxo5u4yg00rdigoh7sgv5z4t", "slug": "rosca-concentrada-halter", "namePt": "Rosca Concentrada com Halteres", "coverStatus": "APPROVED_AND_WIRED" },
+      { "order": 5, "exerciseId": "cmxo5u8oq01ieigohpzsof6h7", "slug": "panturrilha-sentado-maquina", "namePt": "Panturrilha Sentado (Gêmeos Sentado)", "coverStatus": "APPROVED_AND_WIRED" },
+      { "order": 6, "exerciseId": "cmxo5u8r001iwigoh9c2q7z4m", "slug": "cadeira-flexora", "namePt": "Cadeira Flexora", "coverStatus": "APPROVED_AND_WIRED" },
+      { "order": 7, "exerciseId": "cmxo5u2dw0072igoh093nmpfo", "slug": "elevacao-pelvica-barra", "namePt": "Ponte de Glúteos com Barra", "coverStatus": "PENDING_VISUAL_RETRY", "note": "2 tentativas rejeitadas na revisão visual: v1 sentada no banco; v2 com barra acima do tórax em vez da dobra do quadril." },
+      { "order": 8, "exerciseId": "cmxo5u4jm00o5igohuqcc6bzh", "slug": "paralelas-peitoral", "namePt": "Paralelas para Peitoral", "coverStatus": "APPROVED_AND_WIRED" },
+      { "order": 9, "exerciseId": "cmxo5u6jz012jigohfd0epetz", "slug": "encolhimento-halteres", "namePt": "Encolhimento de Ombros com Halteres", "coverStatus": "APPROVED_AND_WIRED" },
+      { "order": 10, "exerciseId": "cmxo5u7mn01adigoh3r8p4hz6", "slug": "elevacao-pernas-barra-fixa", "namePt": "Elevação de Pernas na Barra Fixa", "coverStatus": "APPROVED_AND_WIRED" }
+    ]
+  },
+  "nextResumeCommand": "Cota ativa! Na próxima rodada, gerar elevacao-pelvica-barra (Lote 03 #7, usando vista estritamente lateral com barra encostada na dobra do quadril) e iniciar o Lote 04 de fotos estáticas (10 exercícios)."
 }

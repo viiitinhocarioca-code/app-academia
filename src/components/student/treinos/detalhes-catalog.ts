@@ -21,7 +21,17 @@ export type ExerciseCoverSlug =
   | "afundo-halteres"
   | "flexao-bracos"
   | "crucifixo-reto-halteres"
-  | "rosca-martelo-halteres";
+  | "rosca-martelo-halteres"
+  | "barra-fixa-pronada"
+  | "triceps-testa-barra"
+  | "rosca-scott-barra"
+  | "remada-unilateral-halter"
+  | "rosca-concentrada-halter"
+  | "panturrilha-sentado-maquina"
+  | "cadeira-flexora"
+  | "paralelas-peitoral"
+  | "encolhimento-halteres"
+  | "elevacao-pernas-barra-fixa";
 
 export interface HeroBackdropAsset {
   basePath: "/detalhes-treino-assets/fundos" | "/treinos-assets/fundos";
@@ -84,7 +94,7 @@ export const EXERCISE_COVER_BY_ID: Readonly<Record<string, ExerciseCoverSlug>> =
   cmxo57jdb0010jgoh2oed8qsm: "desenvolvimento-halteres",
   cmxo5u1cv0003igoh7fos22kv: "flexao-lateral-45",
   cmxo5u88d01ewigohtuo9soaq: "kettlebell-windmill",
-  // Lote 02 (9/10)
+  // Lote 02 (10/10)
   cmxo57jcu000wjgohuukdlkyn: "cadeira-extensora",
   cmxo57jdi0012jgohknvwm80r: "elevacao-lateral-halteres",
   cmxo57je50018jgohzrecw8me: "prancha-abdominal",
@@ -93,7 +103,18 @@ export const EXERCISE_COVER_BY_ID: Readonly<Record<string, ExerciseCoverSlug>> =
   cmxo5u5fm00v1igohe9gvgsqz: "afundo-halteres",
   cmxo5u9c101neigoh4z895fgu: "flexao-bracos",
   cmxo5u52m00sbigohy33twhrf: "crucifixo-reto-halteres",
+  cmxo5u9b001n6igohhf812tdh: "barra-fixa-pronada",
   cmxo5u54a00spigohwny3k9sq: "rosca-martelo-halteres",
+  // Lote 03 (9/10)
+  cmxo5u2jw008eigohszjaqtfv: "triceps-testa-barra",
+  cmxo5u2n10092igohmvitlc3h: "rosca-scott-barra",
+  cmxo5u5o500wnigohgcandzdn: "remada-unilateral-halter",
+  cmxo5u4yg00rdigoh7sgv5z4t: "rosca-concentrada-halter",
+  cmxo5u8oq01ieigohpzsof6h7: "panturrilha-sentado-maquina",
+  cmxo5u8r001iwigoh9c2q7z4m: "cadeira-flexora",
+  cmxo5u4jm00o5igohuqcc6bzh: "paralelas-peitoral",
+  cmxo5u6jz012jigohfd0epetz: "encolhimento-halteres",
+  cmxo5u7mn01adigoh3r8p4hz6: "elevacao-pernas-barra-fixa",
 };
 
 function normalizeToken(value: string): string {
@@ -224,6 +245,56 @@ const EXACT_NAME_EQUIPMENT_COVERS: ReadonlyArray<{
     nameNorm: "rosca martelo com halteres",
     equipmentKeywords: ["halter"],
     slug: "rosca-martelo-halteres",
+  },
+  {
+    nameNorm: "barra fixa pronada",
+    equipmentKeywords: ["peso corporal"],
+    slug: "barra-fixa-pronada",
+  },
+  {
+    nameNorm: "triceps testa deitado triceps extension com barra",
+    equipmentKeywords: ["barra"],
+    slug: "triceps-testa-barra",
+  },
+  {
+    nameNorm: "rosca scott com barra",
+    equipmentKeywords: ["barra"],
+    slug: "rosca-scott-barra",
+  },
+  {
+    nameNorm: "remada unilateral com halter serrote",
+    equipmentKeywords: ["halter"],
+    slug: "remada-unilateral-halter",
+  },
+  {
+    nameNorm: "rosca concentrada com halteres",
+    equipmentKeywords: ["halter"],
+    slug: "rosca-concentrada-halter",
+  },
+  {
+    nameNorm: "panturrilha sentado gemeos sentado",
+    equipmentKeywords: ["maquina"],
+    slug: "panturrilha-sentado-maquina",
+  },
+  {
+    nameNorm: "cadeira flexora",
+    equipmentKeywords: ["maquina"],
+    slug: "cadeira-flexora",
+  },
+  {
+    nameNorm: "paralelas para peitoral",
+    equipmentKeywords: ["peso corporal"],
+    slug: "paralelas-peitoral",
+  },
+  {
+    nameNorm: "encolhimento de ombros com halteres",
+    equipmentKeywords: ["halter"],
+    slug: "encolhimento-halteres",
+  },
+  {
+    nameNorm: "elevacao de pernas na barra fixa",
+    equipmentKeywords: ["peso corporal"],
+    slug: "elevacao-pernas-barra-fixa",
   },
 ];
 

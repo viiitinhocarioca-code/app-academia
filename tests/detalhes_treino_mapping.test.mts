@@ -7,7 +7,7 @@ import {
 } from "../src/components/student/treinos/detalhes-catalog";
 
 describe("Detalhes do Treino — Mapeamento de catálogo, hero e séries", () => {
-  it("mapeia os 23 exercícios verificados por ID estável", () => {
+  it("mapeia os 33 exercícios verificados por ID estável", () => {
     const cases: Array<[string, string]> = [
       ["cmxo57ja7000gjgohcv2sp2wc", "supino-reto-barra"],
       ["cmxo57jay000ijgohd9uxhb5i", "supino-inclinado-halteres"],
@@ -32,6 +32,16 @@ describe("Detalhes do Treino — Mapeamento de catálogo, hero e séries", () =>
       ["cmxo5u9c101neigoh4z895fgu", "flexao-bracos"],
       ["cmxo5u52m00sbigohy33twhrf", "crucifixo-reto-halteres"],
       ["cmxo5u54a00spigohwny3k9sq", "rosca-martelo-halteres"],
+      ["cmxo5u9b001n6igohhf812tdh", "barra-fixa-pronada"],
+      ["cmxo5u2jw008eigohszjaqtfv", "triceps-testa-barra"],
+      ["cmxo5u2n10092igohmvitlc3h", "rosca-scott-barra"],
+      ["cmxo5u5o500wnigohgcandzdn", "remada-unilateral-halter"],
+      ["cmxo5u4yg00rdigoh7sgv5z4t", "rosca-concentrada-halter"],
+      ["cmxo5u8oq01ieigohpzsof6h7", "panturrilha-sentado-maquina"],
+      ["cmxo5u8r001iwigoh9c2q7z4m", "cadeira-flexora"],
+      ["cmxo5u4jm00o5igohuqcc6bzh", "paralelas-peitoral"],
+      ["cmxo5u6jz012jigohfd0epetz", "encolhimento-halteres"],
+      ["cmxo5u7mn01adigoh3r8p4hz6", "elevacao-pernas-barra-fixa"],
     ];
     for (const [id, expected] of cases) {
       assert.equal(
@@ -48,9 +58,9 @@ describe("Detalhes do Treino — Mapeamento de catálogo, hero e séries", () =>
   it("retorna null para exercícios não mapeados (sem exibir movimento incorreto)", () => {
     assert.equal(
       resolveExerciseCover({
-        exerciseId: "cmxo5u9b001n6igohhf812tdh",
-        name: "Barra Fixa Pronada",
-        equipment: "Peso Corporal",
+        exerciseId: "cmxo5u2dw0072igoh093nmpfo",
+        name: "Ponte de Glúteos com Barra",
+        equipment: "Barra Livre",
       }),
       null,
     );
